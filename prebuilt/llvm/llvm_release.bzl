@@ -44,19 +44,20 @@ def _concat_mtrees(name, srcs):
         tags = ["manual"],
     )
 
-def llvm_release(name, bin_suffix = "", target_compatible_with = []):
+def llvm_release(name, bin_suffix = "", target_compatible_with = [], binary = "//toolchain/bootstrap/stage3:llvm", binary_name = None):
+    binary_name = binary_name or "llvm" + bin_suffix
     _builtin_headers_mtree(name = name + "_builtin_headers_mtree")
 
     bin_files = {
-        "//toolchain/bootstrap/stage3:llvm": "bin/llvm" + bin_suffix,
+        binary: "bin/" + binary_name,
     } | _RESOURCE_DIR_FILES
 
     mtree(
         name = name + "_bins_mtree",
         files = bin_files,
         symlinks = {
-            "bin/" + binary + bin_suffix: "llvm" + bin_suffix
-            for binary in ["clang-{llvm_major}"] + TOOLCHAIN_BINARIES
+            "bin/" + tool + bin_suffix: binary_name
+            for tool in ["clang-{llvm_major}"] + TOOLCHAIN_BINARIES
         },
         format = {
             "llvm_major": LLVM_VERSION_MAJOR,
