@@ -298,13 +298,13 @@ linkage. The static archive includes the C++ ABI support from libsupc++ and uses
 rules_cc's PIC configuration. The default toolchain configuration produces
 position-independent code suitable for shared libraries.
 
-With libstdc++ 17.0.0 on x86-64 and AArch64, and with libstdc++ 8.1.0 through
-16.1.0 on x86-64, the toolchain also builds libgcc from the same GCC sources and
-links it as GCC's driver does. Static links use `libgcc.a` and `libgcc_eh.a`.
-Dynamic links pass `-lgcc_s`, which finds GCC's `libgcc_s.so` linker script. The
-script names `libgcc_s.so.1` and then `libgcc.a`, which supplies the symbols the
-shared library does not export, such as `__morestack` for `-fsplit-stack` code
-on x86-64. rustc's `-lgcc_s` finds the same script, so the stub that
+With libstdc++ 8.1.0 through 17.0.0 on x86-64 and AArch64, the toolchain also
+builds libgcc from the same GCC sources and links it as GCC's driver does.
+Static links use `libgcc.a` and `libgcc_eh.a`. Dynamic links pass `-lgcc_s`,
+which finds GCC's `libgcc_s.so` linker script. The script names `libgcc_s.so.1`
+and then `libgcc.a`, which supplies the symbols the shared library does not
+export, such as `__morestack` for `-fsplit-stack` code on x86-64. rustc's
+`-lgcc_s` finds the same script, so the stub that
 `--@llvm//config:experimental_stub_libgcc_s` provides is left out. rules_rust
 links the C++ runtime statically, so a Rust binary unwinds with `libgcc_eh.a`,
 and only a shared library that rustc links takes `libgcc_s.so.1`.
@@ -327,8 +327,7 @@ the same exports. The port's 14.3.0 `libgcc_s.so.1` exports the same symbols and
 symbol versions as Ubuntu 24.04's, which comes from GCC 14.2.0.
 
 Decimal floating-point routines (`__bid_*`) are not built, because Clang has no
-decimal floating-point types. With libstdc++ 8.1.0 through 16.1.0 on AArch64,
-the toolchain links LLVM's libunwind.
+decimal floating-point types.
 
 On AArch64, a patch changes libgcc's unwinder to avoid `__builtin_eh_return`,
 which Clang does not implement there.

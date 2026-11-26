@@ -429,107 +429,282 @@ def _x86_64(version):
         ],
     )
 
-_AARCH64 = struct(
-    # The canonical triple configure runs config.gcc and config.host for.
-    triple = "aarch64-unknown-linux-gnu",
-    # gcc/config.gcc for aarch64*-*-linux*.
-    tm_defines = [
-        "LIBC_GLIBC=1",
-        "LIBC_UCLIBC=2",
-        "LIBC_BIONIC=3",
-        "LIBC_MUSL=4",
-        "DEFAULT_LIBC=LIBC_GLIBC",
-        "ANDROID_DEFAULT=0",
-        "HEAP_TRAMPOLINES_INIT=0",
-        "TARGET_DEFAULT_ASYNC_UNWIND_TABLES=1",
-    ],
-    tm_file = [
-        "config/vxworks-dummy.h",
-        "config/aarch64/biarchlp64.h",
-        "config/aarch64/aarch64.h",
-        "config/elfos.h",
-        "config/gnu-user.h",
-        "config/linux.h",
-        "config/glibc-stdint.h",
-        "config/aarch64/aarch64-elf.h",
-        "config/aarch64/aarch64-errata.h",
-        "config/aarch64/aarch64-linux.h",
-        "config/initfini-array.h",
-    ],
-    insn_constants = [],
-    # libgcc/config.host for aarch64*-*-linux*.
-    libgcc_tm_file = [
-        "config/aarch64/value-unwind.h",
-    ],
-    extra_links = {},
-    md_unwind_def_header = "libgcc/config/aarch64/aarch64-unwind-def.h",
-    md_unwind_header = "libgcc/config/aarch64/linux-unwind.h",
-    sfp_machine_header = "libgcc/config/aarch64/sfp-machine.h",
-    shlib_mapfiles = [
-        "libgcc/config/libgcc-glibc.ver",
-        "libgcc/config/aarch64/libgcc-sme.ver",
-        "libgcc/config/aarch64/libgcc-softfp.ver",
-    ],
-    predefines = [
-        "#define __LIBGCC_BF_EPSILON__ ((__bf16) 7.81250000000000000000000000000000000e-3F)",
-        "#define __LIBGCC_BF_EXCESS_PRECISION__ 0",
-        "#define __LIBGCC_BF_FUNC_EXT__ bf16",
-        "#define __LIBGCC_BF_MANT_DIG__ 8",
-        "#define __LIBGCC_BF_MAX__ ((__bf16) 3.38953138925153547590470800371487867e+38F)",
-        "#define __LIBGCC_BF_MIN__ ((__bf16) 1.17549435082228750796873653722224568e-38F)",
-        "#define __LIBGCC_BITINT_LIMB_WIDTH__ 64",
-        "#define __LIBGCC_BITINT_ORDER__ __ORDER_LITTLE_ENDIAN__",
-        "#define __LIBGCC_CTORS_SECTION_ASM_OP__ \"\\t.section\\t.init_array,\\\"aw\\\",%init_array\"",
-        "#define __LIBGCC_DF_EPSILON__ __DBL_EPSILON__",
-        "#define __LIBGCC_DF_EXCESS_PRECISION__ 0",
-        "#define __LIBGCC_DF_FUNC_EXT__",
-        "#define __LIBGCC_DF_MANT_DIG__ 53",
-        "#define __LIBGCC_DF_MAX__ __DBL_MAX__",
-        "#define __LIBGCC_DF_MIN__ __DBL_MIN__",
-        "#define __LIBGCC_DTORS_SECTION_ASM_OP__ \"\\t.section\\t.fini_array,\\\"aw\\\",%fini_array\"",
-        "#define __LIBGCC_DWARF_ALT_FRAME_RETURN_COLUMN__ 96",
-        "#define __LIBGCC_DWARF_CIE_DATA_ALIGNMENT__ -8",
-        "#define __LIBGCC_DWARF_FRAME_REGISTERS__ 97",
-        "#define __LIBGCC_EH_FRAME_SECTION_NAME__ \".eh_frame\"",
-        "#define __LIBGCC_EH_RETURN_STACKADJ_RTX__ 1",
-        "#define __LIBGCC_EH_TABLES_CAN_BE_READ_ONLY__ 1",
-        "#define __LIBGCC_HAS_BF_MODE__ 1",
-        "#define __LIBGCC_HAS_DF_MODE__ 1",
-        "#define __LIBGCC_HAS_HF_MODE__ 1",
-        "#define __LIBGCC_HAS_SF_MODE__ 1",
-        "#define __LIBGCC_HAS_TF_MODE__ 1",
-        "#define __LIBGCC_HAVE_HWDBL__ 1",
-        "#define __LIBGCC_HAVE_LIBATOMIC 0",
-        "#define __LIBGCC_HF_EPSILON__ __FLT16_EPSILON__",
-        "#define __LIBGCC_HF_EXCESS_PRECISION__ 0",
-        "#define __LIBGCC_HF_FUNC_EXT__ f16",
-        "#define __LIBGCC_HF_MANT_DIG__ 11",
-        "#define __LIBGCC_HF_MAX__ __FLT16_MAX__",
-        "#define __LIBGCC_HF_MIN__ __FLT16_MIN__",
-        "#define __LIBGCC_INIT_ARRAY_SECTION_ASM_OP__ 1",
-        "#define __LIBGCC_SF_EPSILON__ __FLT_EPSILON__",
-        "#define __LIBGCC_SF_EXCESS_PRECISION__ 0",
-        "#define __LIBGCC_SF_FUNC_EXT__ f",
-        "#define __LIBGCC_SF_MANT_DIG__ 24",
-        "#define __LIBGCC_SF_MAX__ __FLT_MAX__",
-        "#define __LIBGCC_SF_MIN__ __FLT_MIN__",
-        "#define __LIBGCC_STACK_GROWS_DOWNWARD__ 1",
-        "#define __LIBGCC_STACK_POINTER_REGNUM__ 31",
-        "#define __LIBGCC_TEXT_SECTION_ASM_OP__ \"\\t.text\"",
-        "#define __LIBGCC_TF_EPSILON__ __LDBL_EPSILON__",
-        "#define __LIBGCC_TF_EXCESS_PRECISION__ 0",
-        "#define __LIBGCC_TF_FUNC_EXT__ l",
-        "#define __LIBGCC_TF_MANT_DIG__ 113",
-        "#define __LIBGCC_TF_MAX__ __LDBL_MAX__",
-        "#define __LIBGCC_TF_MIN__ __LDBL_MIN__",
-        "#define __LIBGCC_TRAMPOLINE_SIZE__ 40",
-        "#define __LIBGCC_VTABLE_USES_DESCRIPTORS__ 0",
-        # The libgcc_cmp_return_mode and libgcc_shift_count_mode target hooks
-        # name these modes: SImode and word_mode on AArch64.
-        "#define __libgcc_cmp_return__ __SI__",
-        "#define __libgcc_shift_count__ __word__",
-    ],
-    clang_compat = [
+# What GCC 15.1.0 through 17 predefine under -fbuilding-libgcc for AArch64
+# Linux.
+_AARCH64_PREDEFINES_GCC15 = [
+    "#define __LIBGCC_BF_EPSILON__ ((__bf16) 7.81250000000000000000000000000000000e-3F)",
+    "#define __LIBGCC_BF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_BF_FUNC_EXT__ bf16",
+    "#define __LIBGCC_BF_MANT_DIG__ 8",
+    "#define __LIBGCC_BF_MAX__ ((__bf16) 3.38953138925153547590470800371487867e+38F)",
+    "#define __LIBGCC_BF_MIN__ ((__bf16) 1.17549435082228750796873653722224568e-38F)",
+    "#define __LIBGCC_BITINT_LIMB_WIDTH__ 64",
+    "#define __LIBGCC_BITINT_ORDER__ __ORDER_LITTLE_ENDIAN__",
+    "#define __LIBGCC_CTORS_SECTION_ASM_OP__ \"\\t.section\\t.init_array,\\\"aw\\\",%init_array\"",
+    "#define __LIBGCC_DF_EPSILON__ __DBL_EPSILON__",
+    "#define __LIBGCC_DF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_DF_FUNC_EXT__",
+    "#define __LIBGCC_DF_MANT_DIG__ 53",
+    "#define __LIBGCC_DF_MAX__ __DBL_MAX__",
+    "#define __LIBGCC_DF_MIN__ __DBL_MIN__",
+    "#define __LIBGCC_DTORS_SECTION_ASM_OP__ \"\\t.section\\t.fini_array,\\\"aw\\\",%fini_array\"",
+    "#define __LIBGCC_DWARF_ALT_FRAME_RETURN_COLUMN__ 96",
+    "#define __LIBGCC_DWARF_CIE_DATA_ALIGNMENT__ -8",
+    "#define __LIBGCC_DWARF_FRAME_REGISTERS__ 97",
+    "#define __LIBGCC_EH_FRAME_SECTION_NAME__ \".eh_frame\"",
+    "#define __LIBGCC_EH_RETURN_STACKADJ_RTX__ 1",
+    "#define __LIBGCC_EH_TABLES_CAN_BE_READ_ONLY__ 1",
+    "#define __LIBGCC_HAS_BF_MODE__ 1",
+    "#define __LIBGCC_HAS_DF_MODE__ 1",
+    "#define __LIBGCC_HAS_HF_MODE__ 1",
+    "#define __LIBGCC_HAS_SF_MODE__ 1",
+    "#define __LIBGCC_HAS_TF_MODE__ 1",
+    "#define __LIBGCC_HAVE_HWDBL__ 1",
+    "#define __LIBGCC_HAVE_LIBATOMIC 0",
+    "#define __LIBGCC_HF_EPSILON__ __FLT16_EPSILON__",
+    "#define __LIBGCC_HF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_HF_FUNC_EXT__ f16",
+    "#define __LIBGCC_HF_MANT_DIG__ 11",
+    "#define __LIBGCC_HF_MAX__ __FLT16_MAX__",
+    "#define __LIBGCC_HF_MIN__ __FLT16_MIN__",
+    "#define __LIBGCC_INIT_ARRAY_SECTION_ASM_OP__ 1",
+    "#define __LIBGCC_SF_EPSILON__ __FLT_EPSILON__",
+    "#define __LIBGCC_SF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_SF_FUNC_EXT__ f",
+    "#define __LIBGCC_SF_MANT_DIG__ 24",
+    "#define __LIBGCC_SF_MAX__ __FLT_MAX__",
+    "#define __LIBGCC_SF_MIN__ __FLT_MIN__",
+    "#define __LIBGCC_STACK_GROWS_DOWNWARD__ 1",
+    "#define __LIBGCC_STACK_POINTER_REGNUM__ 31",
+    "#define __LIBGCC_TEXT_SECTION_ASM_OP__ \"\\t.text\"",
+    "#define __LIBGCC_TF_EPSILON__ __LDBL_EPSILON__",
+    "#define __LIBGCC_TF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_TF_FUNC_EXT__ l",
+    "#define __LIBGCC_TF_MANT_DIG__ 113",
+    "#define __LIBGCC_TF_MAX__ __LDBL_MAX__",
+    "#define __LIBGCC_TF_MIN__ __LDBL_MIN__",
+    "#define __LIBGCC_TRAMPOLINE_SIZE__ 40",
+    "#define __LIBGCC_VTABLE_USES_DESCRIPTORS__ 0",
+]
+
+# What GCC 13.1.0 through 13.4.0 predefine under -fbuilding-libgcc for AArch64
+# Linux.
+_AARCH64_PREDEFINES_GCC13 = [
+    "#define __LIBGCC_BF_EPSILON__ ((__bf16) 7.81250000000000000000000000000000000e-3F)",
+    "#define __LIBGCC_BF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_BF_FUNC_EXT__ bf16",
+    "#define __LIBGCC_BF_MANT_DIG__ 8",
+    "#define __LIBGCC_BF_MAX__ ((__bf16) 3.38953138925153547590470800371487867e+38F)",
+    "#define __LIBGCC_BF_MIN__ ((__bf16) 1.17549435082228750796873653722224568e-38F)",
+    "#define __LIBGCC_CTORS_SECTION_ASM_OP__ \"\\t.section\\t.init_array,\\\"aw\\\",%init_array\"",
+    "#define __LIBGCC_DF_EPSILON__ __DBL_EPSILON__",
+    "#define __LIBGCC_DF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_DF_FUNC_EXT__",
+    "#define __LIBGCC_DF_MANT_DIG__ 53",
+    "#define __LIBGCC_DF_MAX__ __DBL_MAX__",
+    "#define __LIBGCC_DF_MIN__ __DBL_MIN__",
+    "#define __LIBGCC_DTORS_SECTION_ASM_OP__ \"\\t.section\\t.fini_array,\\\"aw\\\",%fini_array\"",
+    "#define __LIBGCC_DWARF_ALT_FRAME_RETURN_COLUMN__ 96",
+    "#define __LIBGCC_DWARF_CIE_DATA_ALIGNMENT__ -8",
+    "#define __LIBGCC_DWARF_FRAME_REGISTERS__ 97",
+    "#define __LIBGCC_EH_FRAME_SECTION_NAME__ \".eh_frame\"",
+    "#define __LIBGCC_EH_RETURN_STACKADJ_RTX__ 1",
+    "#define __LIBGCC_EH_TABLES_CAN_BE_READ_ONLY__ 1",
+    "#define __LIBGCC_GCOV_TYPE_SIZE 64",
+    "#define __LIBGCC_HAS_BF_MODE__ 1",
+    "#define __LIBGCC_HAS_DF_MODE__ 1",
+    "#define __LIBGCC_HAS_HF_MODE__ 1",
+    "#define __LIBGCC_HAS_SF_MODE__ 1",
+    "#define __LIBGCC_HAS_TF_MODE__ 1",
+    "#define __LIBGCC_HAVE_HWDBL__ 1",
+    "#define __LIBGCC_HF_EPSILON__ __FLT16_EPSILON__",
+    "#define __LIBGCC_HF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_HF_FUNC_EXT__ f16",
+    "#define __LIBGCC_HF_MANT_DIG__ 11",
+    "#define __LIBGCC_HF_MAX__ __FLT16_MAX__",
+    "#define __LIBGCC_HF_MIN__ __FLT16_MIN__",
+    "#define __LIBGCC_INIT_ARRAY_SECTION_ASM_OP__ 1",
+    "#define __LIBGCC_SF_EPSILON__ __FLT_EPSILON__",
+    "#define __LIBGCC_SF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_SF_FUNC_EXT__ f",
+    "#define __LIBGCC_SF_MANT_DIG__ 24",
+    "#define __LIBGCC_SF_MAX__ __FLT_MAX__",
+    "#define __LIBGCC_SF_MIN__ __FLT_MIN__",
+    "#define __LIBGCC_STACK_GROWS_DOWNWARD__ 1",
+    "#define __LIBGCC_STACK_POINTER_REGNUM__ 31",
+    "#define __LIBGCC_TEXT_SECTION_ASM_OP__ \"\\t.text\"",
+    "#define __LIBGCC_TF_EPSILON__ __LDBL_EPSILON__",
+    "#define __LIBGCC_TF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_TF_FUNC_EXT__ l",
+    "#define __LIBGCC_TF_MANT_DIG__ 113",
+    "#define __LIBGCC_TF_MAX__ __LDBL_MAX__",
+    "#define __LIBGCC_TF_MIN__ __LDBL_MIN__",
+    "#define __LIBGCC_TRAMPOLINE_SIZE__ 40",
+    "#define __LIBGCC_VTABLE_USES_DESCRIPTORS__ 0",
+]
+
+# What GCC 12.1.0 through 12.5.0 predefine under -fbuilding-libgcc for AArch64
+# Linux.
+_AARCH64_PREDEFINES_GCC12 = [
+    "#define __LIBGCC_BF_MANT_DIG__ 8",
+    "#define __LIBGCC_CTORS_SECTION_ASM_OP__ \"\\t.section\\t.init_array,\\\"aw\\\",%init_array\"",
+    "#define __LIBGCC_DF_EPSILON__ __DBL_EPSILON__",
+    "#define __LIBGCC_DF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_DF_FUNC_EXT__",
+    "#define __LIBGCC_DF_MANT_DIG__ 53",
+    "#define __LIBGCC_DF_MAX__ __DBL_MAX__",
+    "#define __LIBGCC_DF_MIN__ __DBL_MIN__",
+    "#define __LIBGCC_DONT_USE_BUILTIN_SETJMP__ 1",
+    "#define __LIBGCC_DTORS_SECTION_ASM_OP__ \"\\t.section\\t.fini_array,\\\"aw\\\",%fini_array\"",
+    "#define __LIBGCC_DWARF_ALT_FRAME_RETURN_COLUMN__ 96",
+    "#define __LIBGCC_DWARF_FRAME_REGISTERS__ 97",
+    "#define __LIBGCC_EH_FRAME_SECTION_NAME__ \".eh_frame\"",
+    "#define __LIBGCC_EH_RETURN_STACKADJ_RTX__ 1",
+    "#define __LIBGCC_EH_TABLES_CAN_BE_READ_ONLY__ 1",
+    "#define __LIBGCC_GCOV_TYPE_SIZE 64",
+    "#define __LIBGCC_HAS_DF_MODE__ 1",
+    "#define __LIBGCC_HAS_HF_MODE__ 1",
+    "#define __LIBGCC_HAS_SF_MODE__ 1",
+    "#define __LIBGCC_HAS_TF_MODE__ 1",
+    "#define __LIBGCC_HAVE_HWDBL__ 1",
+    "#define __LIBGCC_HF_EPSILON__ __FLT16_EPSILON__",
+    "#define __LIBGCC_HF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_HF_FUNC_EXT__ f16",
+    "#define __LIBGCC_HF_MANT_DIG__ 11",
+    "#define __LIBGCC_HF_MAX__ __FLT16_MAX__",
+    "#define __LIBGCC_HF_MIN__ __FLT16_MIN__",
+    "#define __LIBGCC_INIT_ARRAY_SECTION_ASM_OP__ 1",
+    "#define __LIBGCC_SF_EPSILON__ __FLT_EPSILON__",
+    "#define __LIBGCC_SF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_SF_FUNC_EXT__ f",
+    "#define __LIBGCC_SF_MANT_DIG__ 24",
+    "#define __LIBGCC_SF_MAX__ __FLT_MAX__",
+    "#define __LIBGCC_SF_MIN__ __FLT_MIN__",
+    "#define __LIBGCC_STACK_GROWS_DOWNWARD__ 1",
+    "#define __LIBGCC_STACK_POINTER_REGNUM__ 31",
+    "#define __LIBGCC_TEXT_SECTION_ASM_OP__ \"\\t.text\"",
+    "#define __LIBGCC_TF_EPSILON__ __LDBL_EPSILON__",
+    "#define __LIBGCC_TF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_TF_FUNC_EXT__ l",
+    "#define __LIBGCC_TF_MANT_DIG__ 113",
+    "#define __LIBGCC_TF_MAX__ __LDBL_MAX__",
+    "#define __LIBGCC_TF_MIN__ __LDBL_MIN__",
+    "#define __LIBGCC_TRAMPOLINE_SIZE__ 40",
+    "#define __LIBGCC_VTABLE_USES_DESCRIPTORS__ 0",
+]
+
+# What GCC 8.1.0 through 9.3.0 predefine under -fbuilding-libgcc for AArch64
+# Linux.
+_AARCH64_PREDEFINES_GCC8 = [
+    "#define __LIBGCC_CTORS_SECTION_ASM_OP__ \"\\t.section\\t.init_array,\\\"aw\\\",%init_array\"",
+    "#define __LIBGCC_DF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_DF_FUNC_EXT__",
+    "#define __LIBGCC_DF_MANT_DIG__ 53",
+    "#define __LIBGCC_DONT_USE_BUILTIN_SETJMP__ 1",
+    "#define __LIBGCC_DTORS_SECTION_ASM_OP__ \"\\t.section\\t.fini_array,\\\"aw\\\",%fini_array\"",
+    "#define __LIBGCC_DWARF_ALT_FRAME_RETURN_COLUMN__ 96",
+    "#define __LIBGCC_DWARF_FRAME_REGISTERS__ 97",
+    "#define __LIBGCC_EH_FRAME_SECTION_NAME__ \".eh_frame\"",
+    "#define __LIBGCC_EH_RETURN_STACKADJ_RTX__ 1",
+    "#define __LIBGCC_EH_TABLES_CAN_BE_READ_ONLY__ 1",
+    "#define __LIBGCC_HAS_DF_MODE__ 1",
+    "#define __LIBGCC_HAS_HF_MODE__ 1",
+    "#define __LIBGCC_HAS_SF_MODE__ 1",
+    "#define __LIBGCC_HAS_TF_MODE__ 1",
+    "#define __LIBGCC_HF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_HF_FUNC_EXT__ f16",
+    "#define __LIBGCC_HF_MANT_DIG__ 11",
+    "#define __LIBGCC_INIT_ARRAY_SECTION_ASM_OP__ 1",
+    "#define __LIBGCC_SF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_SF_FUNC_EXT__ f",
+    "#define __LIBGCC_SF_MANT_DIG__ 24",
+    "#define __LIBGCC_STACK_GROWS_DOWNWARD__ 1",
+    "#define __LIBGCC_STACK_POINTER_REGNUM__ 31",
+    "#define __LIBGCC_TEXT_SECTION_ASM_OP__ \"\\t.text\"",
+    "#define __LIBGCC_TF_EXCESS_PRECISION__ 0",
+    "#define __LIBGCC_TF_FUNC_EXT__ l",
+    "#define __LIBGCC_TF_MANT_DIG__ 113",
+    "#define __LIBGCC_TRAMPOLINE_SIZE__ 32",
+    "#define __LIBGCC_VTABLE_USES_DESCRIPTORS__ 0",
+]
+
+def _with_define(lines, name, value):
+    """Returns lines with the definition of name set to value."""
+    prefix = "#define {} ".format(name)
+    return [prefix + value if line.startswith(prefix) else line for line in lines]
+
+# GCC 10 adds __LIBGCC_BF_MANT_DIG__. The trampoline grew from 32 to 40 bytes
+# when aarch64.h's TRAMPOLINE_SIZE gained the straight-line speculation barrier
+# (DSB and ISB) in 9.4.0 and 10.3.0. GCC 14 sets __LIBGCC_HAVE_HWDBL__ to 64
+# where other releases set 1.
+_AARCH64_PREDEFINES_GCC10 = ["#define __LIBGCC_BF_MANT_DIG__ 8"] + _AARCH64_PREDEFINES_GCC8
+_AARCH64_PREDEFINES_GCC10_3 = _with_define(_AARCH64_PREDEFINES_GCC10, "__LIBGCC_TRAMPOLINE_SIZE__", "40")
+_AARCH64_PREDEFINES = {
+    "8.1.0": _AARCH64_PREDEFINES_GCC8,
+    "8.2.0": _AARCH64_PREDEFINES_GCC8,
+    "8.3.0": _AARCH64_PREDEFINES_GCC8,
+    "8.4.0": _AARCH64_PREDEFINES_GCC8,
+    "8.5.0": _AARCH64_PREDEFINES_GCC8,
+    "9.1.0": _AARCH64_PREDEFINES_GCC8,
+    "9.2.0": _AARCH64_PREDEFINES_GCC8,
+    "9.3.0": _AARCH64_PREDEFINES_GCC8,
+    "9.4.0": _with_define(_AARCH64_PREDEFINES_GCC8, "__LIBGCC_TRAMPOLINE_SIZE__", "40"),
+    "9.5.0": _with_define(_AARCH64_PREDEFINES_GCC8, "__LIBGCC_TRAMPOLINE_SIZE__", "40"),
+    "10.1.0": _AARCH64_PREDEFINES_GCC10,
+    "10.2.0": _AARCH64_PREDEFINES_GCC10,
+    "10.3.0": _AARCH64_PREDEFINES_GCC10_3,
+    "10.4.0": _AARCH64_PREDEFINES_GCC10_3,
+    "10.5.0": _AARCH64_PREDEFINES_GCC10_3,
+    "11.1.0": _AARCH64_PREDEFINES_GCC10_3,
+    "11.2.0": _AARCH64_PREDEFINES_GCC10_3,
+    "11.3.0": _AARCH64_PREDEFINES_GCC10_3,
+    "11.4.0": _AARCH64_PREDEFINES_GCC10_3,
+    "11.5.0": _AARCH64_PREDEFINES_GCC10_3,
+    "12.1.0": _AARCH64_PREDEFINES_GCC12,
+    "12.2.0": _AARCH64_PREDEFINES_GCC12,
+    "12.3.0": _AARCH64_PREDEFINES_GCC12,
+    "12.4.0": _AARCH64_PREDEFINES_GCC12,
+    "12.5.0": _AARCH64_PREDEFINES_GCC12,
+    "13.1.0": _AARCH64_PREDEFINES_GCC13,
+    "13.2.0": _AARCH64_PREDEFINES_GCC13,
+    "13.3.0": _AARCH64_PREDEFINES_GCC13,
+    "13.4.0": _AARCH64_PREDEFINES_GCC13,
+    "14.2.0": _with_define(_AARCH64_PREDEFINES_GCC15, "__LIBGCC_HAVE_HWDBL__", "64"),
+    "14.3.0": _with_define(_AARCH64_PREDEFINES_GCC15, "__LIBGCC_HAVE_HWDBL__", "64"),
+    "15.1.0": _AARCH64_PREDEFINES_GCC15,
+    "15.2.0": _AARCH64_PREDEFINES_GCC15,
+    "16.1.0": _AARCH64_PREDEFINES_GCC15,
+    "17.0.0": _AARCH64_PREDEFINES_GCC15,
+}
+
+# The DWARF columns, as [first, last] ranges, whose entries GCC's
+# __builtin_init_dwarf_reg_size_table sets to 8 bytes. Always: x0-x30 and sp
+# (0-31), VG (46) and the alternate return column (96). Before GCC 13, also the
+# SVE predicate registers p0-p15 (48-63). Before GCC 10, also all of v0-v31
+# (64-95). From GCC 10, only the callee-saved low halves of v8-v15 (72-79).
+def _aarch64_reg_size_columns(version):
+    if gcc_version_at_least_for(version, "13.0.0"):
+        return [[0, 31], [46, 46], [72, 79], [96, 96]]
+    if gcc_version_at_least_for(version, "10.0.0"):
+        return [[0, 31], [46, 46], [48, 63], [72, 79], [96, 96]]
+    return [[0, 31], [46, 46], [48, 96]]
+
+# The releases whose aarch64-unwind.h signs the handler address with the CFA
+# for the eh_return epilogue to authenticate. 8.5.0, 9.4.0 and 10.2.0 dropped
+# it.
+_AARCH64_SIGNS_EH_HANDLER = [
+    "8.1.0",
+    "8.2.0",
+    "8.3.0",
+    "8.4.0",
+    "9.1.0",
+    "9.2.0",
+    "9.3.0",
+    "10.1.0",
+]
+
+def _aarch64_clang_compat(version):
+    lines = [
         "/* GCC builtins that libgcc's AArch64 unwinder uses.  Clang lacks them,",
         "   or provides them only with +pauth or +gcs.  Each has GCC's type and",
         "   emits what GCC's aarch64.md pattern does, in encodings that assemble",
@@ -573,73 +748,263 @@ _AARCH64 = struct(
         "\t\t\t: \"+r\" (__r) : : \"memory\");",
         "  return __r;",
         "}",
+    ]
+    names = ["autia1716", "autib1716", "chkfeat", "gcspr", "gcspopm"]
+    if version in _AARCH64_SIGNS_EH_HANDLER:
+        lines += [
+            "static __inline__ __attribute__ ((__always_inline__)) void *",
+            "__libgcc_aarch64_pacia1716 (void *__ptr, __UINT64_TYPE__ __salt)",
+            "{",
+            "  register void *__x17 __asm__ (\"x17\") = __ptr;",
+            "  register __UINT64_TYPE__ __x16 __asm__ (\"x16\") = __salt;",
+            "  __asm__ (\"hint\\t8 // pacia1716\" : \"+r\" (__x17) : \"r\" (__x16));",
+            "  return __x17;",
+            "}",
+            "static __inline__ __attribute__ ((__always_inline__)) void *",
+            "__libgcc_aarch64_pacib1716 (void *__ptr, __UINT64_TYPE__ __salt)",
+            "{",
+            "  register void *__x17 __asm__ (\"x17\") = __ptr;",
+            "  register __UINT64_TYPE__ __x16 __asm__ (\"x16\") = __salt;",
+            "  __asm__ (\"hint\\t10 // pacib1716\" : \"+r\" (__x17) : \"r\" (__x16));",
+            "  return __x17;",
+            "}",
+            "static __inline__ __attribute__ ((__always_inline__)) void *",
+            "__libgcc_aarch64_xpaclri (void *__ptr)",
+            "{",
+            "  register void *__x30 __asm__ (\"x30\") = __ptr;",
+            "  __asm__ (\"hint\\t7 // xpaclri\" : \"+r\" (__x30));",
+            "  return __x30;",
+            "}",
+        ]
+        names += ["pacia1716", "pacib1716", "xpaclri"]
+    lines += [
         "/* Clang does not implement __builtin_init_dwarf_reg_size_table for",
-        "   AArch64.  These are the entries GCC 17 sets: x0-x30 and sp, VG, the",
-        "   callee-saved low halves of v8-v15, and the alternate return column.",
-        "   The other entries stay zero.  */",
+        "   AArch64.  These are the entries GCC sets.  The other entries stay",
+        "   zero.  */",
         "static __inline__ __attribute__ ((__always_inline__)) void",
         "__libgcc_aarch64_init_dwarf_reg_size_table (unsigned char *__t)",
         "{",
-        "  for (int __i = 0; __i <= 31; __i++)",
-        "    __t[__i] = 8;",
-        "  __t[46] = 8;",
-        "  for (int __i = 72; __i <= 79; __i++)",
-        "    __t[__i] = 8;",
-        "  __t[96] = 8;",
-        "}",
-        "# define __builtin_aarch64_autia1716 __libgcc_aarch64_autia1716",
-        "# define __builtin_aarch64_autib1716 __libgcc_aarch64_autib1716",
-        "# define __builtin_aarch64_chkfeat __libgcc_aarch64_chkfeat",
-        "# define __builtin_aarch64_gcspr __libgcc_aarch64_gcspr",
-        "# define __builtin_aarch64_gcspopm __libgcc_aarch64_gcspopm",
+    ]
+    for first, last in _aarch64_reg_size_columns(version):
+        if first == last:
+            lines.append("  __t[{}] = 8;".format(first))
+        else:
+            lines += [
+                "  for (int __i = {}; __i <= {}; __i++)".format(first, last),
+                "    __t[__i] = 8;",
+            ]
+    lines.append("}")
+    lines += ["# define __builtin_aarch64_{0} __libgcc_aarch64_{0}".format(n) for n in names]
+    lines += [
         "# define __builtin_init_dwarf_reg_size_table __libgcc_aarch64_init_dwarf_reg_size_table",
         "/* Clang returns the frame pointer for __builtin_dwarf_cfa on AArch64.",
         "   The CFA is the stack pointer at function entry, which",
         "   __builtin_sponentry returns.  */",
         "# define __builtin_dwarf_cfa() __builtin_sponentry ()",
         "#endif",
-    ],
-    # aarch64/t-aarch64 and aarch64/t-softfp add only warning flags.
-    copts = [],
-)
+    ]
+    return lines
+
+def _aarch64(version):
+    gcc10 = gcc_version_at_least_for(version, "10.0.0")
+    gcc11 = gcc_version_at_least_for(version, "11.0.0")
+    gcc13 = gcc_version_at_least_for(version, "13.0.0")
+    gcc14 = gcc_version_at_least_for(version, "14.0.0")
+    return struct(
+        # The canonical triple configure runs config.gcc and config.host for.
+        triple = "aarch64-unknown-linux-gnu",
+        # tm_defines from gcc/config.gcc for aarch64*-*-linux*, with
+        # HEAP_TRAMPOLINES_INIT=0 from GCC 14.
+        tm_defines = [
+            "LIBC_GLIBC=1",
+            "LIBC_UCLIBC=2",
+            "LIBC_BIONIC=3",
+            "LIBC_MUSL=4",
+            "DEFAULT_LIBC=LIBC_GLIBC",
+            "ANDROID_DEFAULT=0",
+        ] + (["HEAP_TRAMPOLINES_INIT=0"] if gcc14 else []) + [
+            "TARGET_DEFAULT_ASYNC_UNWIND_TABLES=1",
+        ],
+        # tm_file from gcc/config.gcc for aarch64*-*-linux*: aarch64-errata.h
+        # from GCC 10, dbxelf.h through GCC 12 and vxworks-dummy.h from GCC 16.
+        tm_file = (["config/vxworks-dummy.h"] if gcc_version_at_least_for(version, "16.0.0") else []) + [
+            "config/aarch64/biarchlp64.h",
+            "config/aarch64/aarch64.h",
+        ] + ([] if gcc13 else ["config/dbxelf.h"]) + [
+            "config/elfos.h",
+            "config/gnu-user.h",
+            "config/linux.h",
+            "config/glibc-stdint.h",
+            "config/aarch64/aarch64-elf.h",
+        ] + (["config/aarch64/aarch64-errata.h"] if gcc10 else []) + [
+            "config/aarch64/aarch64-linux.h",
+            "config/initfini-array.h",
+        ],
+        insn_constants = [],
+        # libgcc/config.host for aarch64*-*-linux*.
+        libgcc_tm_file = [
+            "config/aarch64/value-unwind.h",
+        ],
+        extra_links = {},
+        # config.host sets md_unwind_def_header from GCC 15.
+        md_unwind_def_header = "libgcc/config/aarch64/aarch64-unwind-def.h" if gcc_version_at_least_for(version, "15.0.0") else None,
+        md_unwind_header = "libgcc/config/aarch64/linux-unwind.h",
+        sfp_machine_header = "libgcc/config/aarch64/sfp-machine.h",
+        # t-linux's map, then aarch64/t-aarch64's from GCC 14 and
+        # aarch64/t-softfp's from GCC 11.
+        shlib_mapfiles = ["libgcc/config/libgcc-glibc.ver"] +
+                         (["libgcc/config/aarch64/libgcc-sme.ver"] if gcc14 else []) +
+                         (["libgcc/config/aarch64/libgcc-softfp.ver"] if gcc11 else []),
+        predefines = _AARCH64_PREDEFINES[version] + [
+            # The libgcc_cmp_return_mode and libgcc_shift_count_mode target
+            # hooks name these modes: SImode and word_mode on AArch64.
+            "#define __libgcc_cmp_return__ __SI__",
+            "#define __libgcc_shift_count__ __word__",
+        ],
+        clang_compat = _aarch64_clang_compat(version),
+        # aarch64/t-aarch64 and aarch64/t-softfp add only warning flags.
+        copts = [],
+    )
 
 # The GCC versions these headers and predefines were taken from, with the CPUs
 # of each.
 _PORTED_TARGETS = {
-    "8.1.0": ["x86_64"],
-    "8.2.0": ["x86_64"],
-    "8.3.0": ["x86_64"],
-    "8.4.0": ["x86_64"],
-    "8.5.0": ["x86_64"],
-    "9.1.0": ["x86_64"],
-    "9.2.0": ["x86_64"],
-    "9.3.0": ["x86_64"],
-    "9.4.0": ["x86_64"],
-    "9.5.0": ["x86_64"],
-    "10.1.0": ["x86_64"],
-    "10.2.0": ["x86_64"],
-    "10.3.0": ["x86_64"],
-    "10.4.0": ["x86_64"],
-    "10.5.0": ["x86_64"],
-    "11.1.0": ["x86_64"],
-    "11.2.0": ["x86_64"],
-    "11.3.0": ["x86_64"],
-    "11.4.0": ["x86_64"],
-    "11.5.0": ["x86_64"],
-    "12.1.0": ["x86_64"],
-    "12.2.0": ["x86_64"],
-    "12.3.0": ["x86_64"],
-    "12.4.0": ["x86_64"],
-    "12.5.0": ["x86_64"],
-    "13.1.0": ["x86_64"],
-    "13.2.0": ["x86_64"],
-    "13.3.0": ["x86_64"],
-    "13.4.0": ["x86_64"],
-    "14.2.0": ["x86_64"],
-    "14.3.0": ["x86_64"],
-    "15.1.0": ["x86_64"],
-    "15.2.0": ["x86_64"],
-    "16.1.0": ["x86_64"],
+    "8.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "8.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "8.3.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "8.4.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "8.5.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "9.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "9.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "9.3.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "9.4.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "9.5.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "10.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "10.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "10.3.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "10.4.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "10.5.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "11.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "11.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "11.3.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "11.4.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "11.5.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "12.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "12.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "12.3.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "12.4.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "12.5.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "13.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "13.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "13.3.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "13.4.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "14.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "14.3.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "15.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "15.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "16.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
     "17.0.0": [
         "aarch64",
         "x86_64",
@@ -651,7 +1016,7 @@ def _target(cpu, version):
         fail("libgcc's configuration is not ported for {} in GCC {}".format(cpu, version))
     if cpu == "x86_64":
         return _x86_64(version)
-    return _AARCH64
+    return _aarch64(version)
 
 def libgcc_header_contents(cpu, version):
     """Lists the configuration headers libgcc's build reads.

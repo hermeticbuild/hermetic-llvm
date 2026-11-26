@@ -78,7 +78,6 @@ _LIBGCC_ARCHIVE_INCLUDES = [
 # archive has only the CPUs the version builds libgcc for.
 _LIBGCC_CPU_ARCHIVE_INCLUDES = {
     "aarch64": [
-        "gcc/common/config/aarch64/*.h",
         "gcc/config/aarch64/*.def",
         "gcc/config/aarch64/*.h",
     ],
@@ -88,10 +87,13 @@ _LIBGCC_CPU_ARCHIVE_INCLUDES = {
     ],
 }
 
-# libgcc's config/i386/cpuinfo.c includes gcc/common/config/i386's headers from
-# GCC 11. GCC 10.2.0 and older have no header there for the pattern to match.
-_LIBGCC_GCC11_CPU_ARCHIVE_INCLUDES = {
-    "x86_64": ["gcc/common/config/i386/*.h"],
+# Each CPU's cpuinfo.c includes gcc/common/config/<cpu>'s headers from the GCC
+# version given: GCC 11 for i386 and GCC 14 for AArch64. Older versions have no
+# header there, and an include pattern that matches nothing fails the archive
+# extraction.
+_LIBGCC_CPU_COMMON_ARCHIVE_INCLUDES = {
+    "aarch64": ("14.0.0", ["gcc/common/config/aarch64/*.h"]),
+    "x86_64": ("11.0.0", ["gcc/common/config/i386/*.h"]),
 }
 
 def _libgcc_archive_includes(version):
@@ -100,8 +102,9 @@ def _libgcc_archive_includes(version):
     includes = list(_LIBGCC_ARCHIVE_INCLUDES)
     for cpu in libgcc_cpus(version):
         includes += _LIBGCC_CPU_ARCHIVE_INCLUDES[cpu]
-        if gcc_version_at_least_for(version, "11.0.0"):
-            includes += _LIBGCC_GCC11_CPU_ARCHIVE_INCLUDES.get(cpu, [])
+        since, patterns = _LIBGCC_CPU_COMMON_ARCHIVE_INCLUDES[cpu]
+        if gcc_version_at_least_for(version, since):
+            includes += patterns
     return includes
 
 _GCC_10_ARCHIVE_INCLUDES = [

@@ -45,31 +45,39 @@ main (void)
 }}
 """.format(prologue, body)
 
-# The checks only some CPUs run, under configure.ac's case on the target.
-_CPU_AUTO_TARGET_CHECKS = {
-    "aarch64": [
-        # LIBGCC_CHECK_AS_LSE
-        compile_check(
-            name = "HAVE_AS_LSE",
-            source = _program('asm(".arch armv8-a+lse\\n\\tcas w0, w1, [x2]");'),
-        ),
-        # LIBGCC_CHECK_AS_VARIANT_PCS
-        compile_check(
-            name = "HAVE_AS_VARIANT_PCS",
-            source = _program('asm (".variant_pcs foobar");'),
-        ),
-        # configure.ac sets this for *-linux-gnu without a check, since the
-        # C library may not be built yet.
-        policy_define("HAVE___GETAUXVAL"),
-    ],
-    "x86_64": [
-        # LIBGCC_CHECK_AS_AVX
-        compile_check(
-            name = "HAVE_AS_AVX",
-            source = _program('asm("vzeroupper");'),
-        ),
-    ],
-}
+# The checks only some CPUs run, under configure.ac's case on the target. The
+# AArch64 LSE check came with the out-of-line atomics. The variant-PCS check
+# and the HAVE___GETAUXVAL definition came with GCC 14.
+def _cpu_auto_target_checks(cpu, version):
+    if cpu == "aarch64":
+        checks = []
+        if _has_sys_auxv_h_check(version):
+            # LIBGCC_CHECK_AS_LSE
+            checks.append(compile_check(
+                name = "HAVE_AS_LSE",
+                source = _program('asm(".arch armv8-a+lse\\n\\tcas w0, w1, [x2]");'),
+            ))
+        if gcc_version_at_least_for(version, "14.0.0"):
+            checks += [
+                # LIBGCC_CHECK_AS_VARIANT_PCS
+                compile_check(
+                    name = "HAVE_AS_VARIANT_PCS",
+                    source = _program('asm (".variant_pcs foobar");'),
+                ),
+                # configure.ac sets this for *-linux-gnu without a check, since
+                # the C library may not be built yet.
+                policy_define("HAVE___GETAUXVAL"),
+            ]
+        return checks
+    if cpu == "x86_64":
+        return [
+            # LIBGCC_CHECK_AS_AVX
+            compile_check(
+                name = "HAVE_AS_AVX",
+                source = _program('asm("vzeroupper");'),
+            ),
+        ]
+    fail("libgcc's configure checks are not ported for " + cpu)
 
 # configure.ac checks for sys/auxv.h from GCC 10, where it gates AArch64's
 # lse-init.c, and from 8.5.0 and 9.4.0, which backported that file.
@@ -100,8 +108,7 @@ def _headers(version):
 
 def libgcc_auto_target_checks(cpu, version):
     """The checks that write auto-target.h, in configure.ac's order."""
-    if cpu not in _CPU_AUTO_TARGET_CHECKS:
-        fail("libgcc's configure checks are not ported for " + cpu)
+    cpu_checks = _cpu_auto_target_checks(cpu, version)
     return [
         # AC_INIT
         policy_string_define("PACKAGE_BUGREPORT", ""),
@@ -144,7 +151,7 @@ int bar (int x) { char *y = __builtin_alloca (x); return foo (x + 1, y) + 1; }
             ],
             output_regex = "\\.cfi_sections.*\\.debug_frame",
         ),
-    ] + _CPU_AUTO_TARGET_CHECKS[cpu] + [
+    ] + cpu_checks + [
         # libgcc_cv_init_priority
         compile_check(
             name = "HAVE_INIT_PRIORITY",

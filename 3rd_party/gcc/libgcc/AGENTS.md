@@ -44,9 +44,19 @@ for it. Each libstdc++ version links the libgcc built from its own GCC sources.
   GCC 14's `morestack.S` registers `__stack_split_initialize` in `.init_array`.
   GCC 8 to 11 register it in `.ctors`. lld keeps `.ctors` apart from
   `.init_array`, and compiler-rt's `crtbegin.o` does not run `.ctors`.
-- `3rd_party/gcc/patches/17.x/libgcc-clang-aarch64-unwind.patch` replaces the
-  `__builtin_eh_return` in libgcc's unwinder, which Clang does not implement
-  for AArch64.
+- Each `3rd_party/gcc/patches/<versions>/libgcc-clang-aarch64-unwind.patch`
+  replaces the `__builtin_eh_return` in libgcc's unwinder, which Clang does not
+  implement for AArch64. Each copy is generated from the `15-17` one, by
+  inserting its three blocks at the same anchors in that release's
+  `unwind-dw2.c`: in `uw_init_context_1` after its call to `uw_update_context_1`,
+  before the `uw_install_context` macro, and after `uw_install_context_1`. Each
+  applies to its releases with GNU `patch -F0` and no offset.
+- `3rd_party/gcc/patches/8-13/libgcc-clang-aarch64-sigcontext.patch` backports
+  GCC 14's `(struct sigcontext *)` cast and comment in AArch64's
+  `linux-unwind.h`. Without it Clang rejects the assignment of glibc's
+  `mcontext_t` pointer to a `struct sigcontext` pointer
+  (`-Wincompatible-pointer-types`). The lines around it are identical in 8.1.0
+  to 13.4.0, so one patch applies to all of them.
 
 ## Where the values come from
 
@@ -114,7 +124,7 @@ Derive each value from GCC itself, not from memory:
   tmake fragments that `config.host` selects for it to `makefile.bzl` and
   `_TMAKE_FILES`, its GCC config headers to `_LIBGCC_CPU_ARCHIVE_INCLUDES` in
   `3rd_party/gcc/extension/gcc.bzl`, the checks configure runs only for it to
-  `_CPU_AUTO_TARGET_CHECKS` in `configure.ac.bzl`, and the CPU to the versions
+  `_cpu_auto_target_checks` in `configure.ac.bzl`, and the CPU to the versions
   that build it in `LIBGCC_TARGETS`. `3rd_party/gcc/gcc.BUILD.bazel`,
   `3rd_party/gcc/extension/gcc.bzl` and `runtimes/libgcc/BUILD.bazel` follow
   `LIBGCC_TARGETS`. If its `config.host` or `config.gcc` entry reads another
@@ -165,7 +175,11 @@ Derive each value from GCC itself, not from memory:
   types. Build the tests with a GCC of the same version where the host has one.
   For AArch64, build them with a cross GCC, such as Ubuntu's
   `aarch64-linux-gnu-g++-10`, and run them with
-  `qemu-aarch64-static -L /usr/aarch64-linux-gnu`, at `-O0` and `-O2`.
+  `qemu-aarch64-static -L /usr/aarch64-linux-gnu`, at `-O0` and `-O2`. GCC 10's
+  `libstdc++.a` calls the out-of-line atomics, such as `__aarch64_swp8_acq_rel`.
+  The libgcc of 8.1.0 to 8.4.0 and 9.1.0 to 9.3.0 lacks them, as GCC's own
+  build of those releases does. The tests' static links of those releases
+  therefore also link GCC 10's atomics objects with `-Wl,--whole-archive`.
 - Compare each `libgcc_s.so.1`'s exports with those of a distribution's
   `libgcc_s.so.1` built from the same GCC release, such as Ubuntu's. The system
   library may be loaded first, and the loader loads one library per soname, so
@@ -173,9 +187,9 @@ Derive each value from GCC itself, not from memory:
 
 ## Targets
 
-x86-64 is supported for GCC 8.1.0 through 17, and AArch64 for GCC 17. On
-AArch64, Clang returns the frame pointer for `__builtin_dwarf_cfa` and emits
-nothing for `__builtin_eh_return`, and libgcc's unwinder relies on both:
+x86-64 and AArch64 are supported for GCC 8.1.0 through 17. On AArch64, Clang
+returns the frame pointer for `__builtin_dwarf_cfa` and emits nothing for
+`__builtin_eh_return`, and libgcc's unwinder relies on both:
 
 - `uw_init_context` takes the caller's CFA from `__builtin_dwarf_cfa`.
   `libgcc_clang_compat.h` maps it to `__builtin_sponentry`, the stack pointer
@@ -185,10 +199,16 @@ nothing for `__builtin_eh_return`, and libgcc's unwinder relies on both:
   `libgcc-clang-aarch64-unwind.patch` loads the registers GCC's eh_return
   epilogue restores (x0-x3, x19-x30, d8-d15 and sp) from the target context
   with inline assembly and branches to the handler with `br`, as that epilogue
-  does. The assembly is in the caller, `_Unwind_RaiseException` and the like,
-  because a call would push a guarded control stack entry that is never popped.
-  `uw_init_context_1` keeps the EH data registers x0-x3 as values, because
-  without `__builtin_eh_return` the caller's frame has no save slots for them.
+  does. In every version it branches to the unsigned address,
+  `__builtin_frob_return_addr (target->ra)`. GCC 8.1.0 to 8.4.0, 9.1.0 to 9.3.0
+  and 10.1.0 define `MD_POST_FROB_EH_HANDLER_ADDR`, which signs the handler's
+  address with `__builtin_aarch64_pacia1716` (and `pacib1716` in 10.1.0) and the
+  current CFA, for the epilogue to authenticate. GCC 8.5.0, 9.4.0 and 10.2.0
+  dropped it. The assembly is in the caller, `_Unwind_RaiseException` and the
+  like, because a call would push a guarded control stack entry that is never
+  popped. `uw_init_context_1` keeps the EH data registers x0-x3 as values,
+  because without `__builtin_eh_return` the caller's frame has no save slots for
+  them.
 
 On an x86-64 host, the AArch64 tests run their binaries under qemu-user with
 `rules_qemu`, and use CentOS 8's glibc 2.28 and `libgcc_s.so.1` as the system

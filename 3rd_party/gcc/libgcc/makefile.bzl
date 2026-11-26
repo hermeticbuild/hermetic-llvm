@@ -386,7 +386,30 @@ def _x86_64_linux_gnu(version):
         file_copts = {f: ["-msse2"] for f in sse2_files},
     )
 
+def _aarch64_features(version):
+    """The AArch64 libgcc features of a GCC version that change its object lists.
+
+    The out-of-line atomics and their fifth memory model were backported to
+    point releases. The fields below therefore name each release that has them.
+    """
+    return struct(
+        # aarch64/t-lse and t-slibgcc-libgcc, which config.host adds together:
+        # 10.1.0 onward, and the backports in 8.5.0, 9.4.0 and 9.5.0.
+        lse = version == "8.5.0" or gcc_version_at_least_for(version, "9.4.0"),
+        # t-lse's memory model 5, for the __sync builtins: 9.5.0, 10.4.0 and
+        # 10.5.0, 11.4.0 and 11.5.0, and 12.2.0 onward. The other LSE releases
+        # build models 1 to 4.
+        lse_sync = (version == "9.5.0" or
+                    (gcc_version_at_least_for(version, "10.4.0") and not gcc_version_at_least_for(version, "11.0.0")) or
+                    (gcc_version_at_least_for(version, "11.4.0") and not gcc_version_at_least_for(version, "12.0.0")) or
+                    gcc_version_at_least_for(version, "12.2.0")),
+        # __arm_get_current_vg.S in aarch64/t-aarch64, from 16.1.0.
+        get_current_vg = gcc_version_at_least_for(version, "16.0.0"),
+    )
+
 def _aarch64_linux_gnu(version):
+    features = _features(version)
+    aarch64 = _aarch64_features(version)
     lib2add = []
     lib2addeh = [
         # t-eh-dw2-dip
@@ -397,62 +420,77 @@ def _aarch64_linux_gnu(version):
     ]
     lib2funcs_exclude = []
 
-    # aarch64/t-aarch64
-    lib2add += [
-        "libgcc/config/aarch64/sync-cache.c",
-        "libgcc/config/aarch64/cpuinfo.c",
-    ]
-    lib2addeh += [
-        "libgcc/config/aarch64/__aarch64_have_sme.c",
-        "libgcc/config/aarch64/__arm_get_current_vg.S",
-        "libgcc/config/aarch64/__arm_sme_state.S",
-        "libgcc/config/aarch64/__arm_tpidr2_restore.S",
-        "libgcc/config/aarch64/__arm_tpidr2_save.S",
-        "libgcc/config/aarch64/__arm_za_disable.S",
-    ]
+    # aarch64/t-aarch64: sync-cache.c, and from GCC 14 cpuinfo.c and the SME
+    # support routines.
+    lib2add.append("libgcc/config/aarch64/sync-cache.c")
+    if features.gcc14:
+        lib2add.append("libgcc/config/aarch64/cpuinfo.c")
+        lib2addeh.append("libgcc/config/aarch64/__aarch64_have_sme.c")
+        if aarch64.get_current_vg:
+            lib2addeh.append("libgcc/config/aarch64/__arm_get_current_vg.S")
+        lib2addeh += [
+            "libgcc/config/aarch64/__arm_sme_state.S",
+            "libgcc/config/aarch64/__arm_tpidr2_restore.S",
+            "libgcc/config/aarch64/__arm_tpidr2_save.S",
+            "libgcc/config/aarch64/__arm_za_disable.S",
+        ]
 
     # aarch64/t-lse: the out-of-line atomics (one object per operation, size and
     # memory model, compiled from lse.S by their own rule) and lse-init.
     lse = []
-    for op, sizes in [
-        ("cas", [1, 2, 4, 8, 16]),
-        ("swp", [1, 2, 4, 8]),
-        ("ldadd", [1, 2, 4, 8]),
-        ("ldclr", [1, 2, 4, 8]),
-        ("ldeor", [1, 2, 4, 8]),
-        ("ldset", [1, 2, 4, 8]),
-    ]:
-        for model in [1, 2, 3, 4, 5]:
-            for size in sizes:
-                lse.append(struct(
-                    name = "{}_{}_{}".format(op, size, model),
-                    src = "libgcc/config/aarch64/lse.S",
-                    defines = ["L_" + op, "SIZE={}".format(size), "MODEL={}".format(model)],
-                ))
-    lse.append(struct(name = "lse-init", src = "libgcc/config/aarch64/lse-init.c", defines = []))
+    if aarch64.lse:
+        models = [1, 2, 3, 4, 5] if aarch64.lse_sync else [1, 2, 3, 4]
+        for op, sizes in [
+            ("cas", [1, 2, 4, 8, 16]),
+            ("swp", [1, 2, 4, 8]),
+            ("ldadd", [1, 2, 4, 8]),
+            ("ldclr", [1, 2, 4, 8]),
+            ("ldeor", [1, 2, 4, 8]),
+            ("ldset", [1, 2, 4, 8]),
+        ]:
+            for model in models:
+                for size in sizes:
+                    lse.append(struct(
+                        name = "{}_{}_{}".format(op, size, model),
+                        src = "libgcc/config/aarch64/lse.S",
+                        defines = ["L_" + op, "SIZE={}".format(size), "MODEL={}".format(model)],
+                    ))
+        lse.append(struct(name = "lse-init", src = "libgcc/config/aarch64/lse-init.c", defines = []))
 
-    # aarch64/t-softfp
-    softfp = struct(
-        float_modes = ["tf"],
-        int_modes = ["si", "di", "ti"],
-        extensions = ["sftf", "dftf", "hftf", "bfsf"],
-        truncations = ["tfsf", "tfdf", "tfhf", "tfbf", "dfbf", "sfbf", "hfbf"],
-        extras = [
-            "fixhfti",
-            "fixunshfti",
-            "floattihf",
-            "floatuntihf",
+    # aarch64/t-softfp: the __bf16 conversions from GCC 13, and the _BitInt
+    # ones from GCC 14.
+    extensions = ["sftf", "dftf", "hftf"]
+    truncations = ["tfsf", "tfdf", "tfhf"]
+    extras = [
+        "fixhfti",
+        "fixunshfti",
+        "floattihf",
+        "floatuntihf",
+    ]
+    if features.bf16:
+        extensions.append("bfsf")
+        truncations += ["tfbf", "dfbf", "sfbf", "hfbf"]
+        extras += [
             "floatdibf",
             "floatundibf",
             "floattibf",
             "floatuntibf",
+        ]
+    if features.gcc14:
+        extras += [
             "floatbitinthf",
             "floatbitintbf",
             "floatbitinttf",
             "fixtfbitint",
-        ],
+        ]
+    softfp = struct(
+        float_modes = ["tf"],
+        int_modes = ["si", "di", "ti"],
+        extensions = extensions,
+        truncations = truncations,
+        extras = extras,
         exclude_libgcc2 = False,
-        bitint = True,
+        bitint = features.gcc14,
     )
     lib2add.append("libgcc/config/aarch64/sfp-exceptions.c")
 
@@ -461,8 +499,9 @@ def _aarch64_linux_gnu(version):
     lib2add += ["libgcc/soft-fp/{}.c".format(f) for f in softfp_funcs]
     lib2funcs_exclude += softfp_exclude
 
-    # aarch64/t-heap-trampoline
-    lib2addeh.append("libgcc/config/aarch64/heap-trampoline.c")
+    # aarch64/t-heap-trampoline, from GCC 14.
+    if features.gcc14:
+        lib2addeh.append("libgcc/config/aarch64/heap-trampoline.c")
 
     return _makefile_in(
         version = version,
@@ -595,7 +634,7 @@ def libgcc_objects(cpu, version):
         fail("libgcc's object lists are ported for GCC {}, not {}".format(", ".join(_PORTED_VERSIONS), version))
     if cpu == "x86_64":
         return _x86_64_linux_gnu(version)
-    if cpu == "aarch64" and version == "17.0.0":
+    if cpu == "aarch64":
         return _aarch64_linux_gnu(version)
     fail("libgcc's object lists are not ported for {} in GCC {}".format(cpu, version))
 
@@ -632,11 +671,23 @@ def libgcc_tmake_files(cpu, version):
     features = _features(version)
     dropped = []
     if not features.gcc14:
-        dropped.append("i386/t-heap-trampoline")
+        dropped += [
+            "aarch64/t-heap-trampoline",
+            "i386/t-heap-trampoline",
+        ]
     if not features.float16:
         # config.host adds it from GCC 12. Older ones add i386/32/t-softfp for
         # 32-bit hosts only.
         dropped.append("i386/64/t-softfp")
+    if cpu == "aarch64":
+        if not features.bf16:
+            # config.host adds t-dfprules for AArch64 from GCC 13.
+            dropped.append("t-dfprules")
+        if not _aarch64_features(version).lse:
+            dropped += [
+                "aarch64/t-lse",
+                "t-slibgcc-libgcc",
+            ]
     return [f for f in _TMAKE_FILES[cpu] if f not in dropped]
 
 def _flag_key(copts):

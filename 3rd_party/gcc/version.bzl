@@ -304,40 +304,142 @@ LIBGCC_TARGETS = {
         "aarch64",
         "x86_64",
     ],
-    "16.1.0": ["x86_64"],
-    "15.2.0": ["x86_64"],
-    "15.1.0": ["x86_64"],
-    "14.3.0": ["x86_64"],
-    "14.2.0": ["x86_64"],
-    "13.4.0": ["x86_64"],
-    "13.3.0": ["x86_64"],
-    "13.2.0": ["x86_64"],
-    "13.1.0": ["x86_64"],
-    "12.5.0": ["x86_64"],
-    "12.4.0": ["x86_64"],
-    "12.3.0": ["x86_64"],
-    "12.2.0": ["x86_64"],
-    "12.1.0": ["x86_64"],
-    "11.5.0": ["x86_64"],
-    "11.4.0": ["x86_64"],
-    "11.3.0": ["x86_64"],
-    "11.2.0": ["x86_64"],
-    "11.1.0": ["x86_64"],
-    "10.5.0": ["x86_64"],
-    "10.4.0": ["x86_64"],
-    "10.3.0": ["x86_64"],
-    "10.2.0": ["x86_64"],
-    "10.1.0": ["x86_64"],
-    "9.5.0": ["x86_64"],
-    "9.4.0": ["x86_64"],
-    "9.3.0": ["x86_64"],
-    "9.2.0": ["x86_64"],
-    "9.1.0": ["x86_64"],
-    "8.5.0": ["x86_64"],
-    "8.4.0": ["x86_64"],
-    "8.3.0": ["x86_64"],
-    "8.2.0": ["x86_64"],
-    "8.1.0": ["x86_64"],
+    "16.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "15.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "15.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "14.3.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "14.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "13.4.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "13.3.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "13.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "13.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "12.5.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "12.4.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "12.3.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "12.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "12.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "11.5.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "11.4.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "11.3.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "11.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "11.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "10.5.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "10.4.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "10.3.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "10.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "10.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "9.5.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "9.4.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "9.3.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "9.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "9.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "8.5.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "8.4.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "8.3.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "8.2.0": [
+        "aarch64",
+        "x86_64",
+    ],
+    "8.1.0": [
+        "aarch64",
+        "x86_64",
+    ],
 }
 
 LIBGCC_VERSIONS = [version for version in GCC_VERSIONS if version in LIBGCC_TARGETS]
@@ -349,129 +451,192 @@ def libgcc_cpus(version):
 LIBGCC_PATCHES = {
     "17.0.0": [
         _libstdcxx_patch("14-17/libgcc-clang-compat.patch"),
-        _libstdcxx_patch("17.x/libgcc-clang-aarch64-unwind.patch"),
+        _libstdcxx_patch("15-17/libgcc-clang-aarch64-unwind.patch"),
     ],
     "16.1.0": [
         _libstdcxx_patch("14-17/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("15-17/libgcc-clang-aarch64-unwind.patch"),
     ],
     "15.2.0": [
         _libstdcxx_patch("14-17/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("15-17/libgcc-clang-aarch64-unwind.patch"),
     ],
     "15.1.0": [
         _libstdcxx_patch("14-17/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("15-17/libgcc-clang-aarch64-unwind.patch"),
     ],
     "14.3.0": [
         _libstdcxx_patch("14-17/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("13-14/libgcc-clang-aarch64-unwind.patch"),
     ],
     "14.2.0": [
         _libstdcxx_patch("14-17/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("13-14/libgcc-clang-aarch64-unwind.patch"),
     ],
     "13.4.0": [
         _libstdcxx_patch("13.x/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
+        _libstdcxx_patch("13-14/libgcc-clang-aarch64-unwind.patch"),
     ],
     "13.3.0": [
         _libstdcxx_patch("13.x/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
+        _libstdcxx_patch("13-14/libgcc-clang-aarch64-unwind.patch"),
     ],
     "13.2.0": [
         _libstdcxx_patch("13.x/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
+        _libstdcxx_patch("13-14/libgcc-clang-aarch64-unwind.patch"),
     ],
     "13.1.0": [
         _libstdcxx_patch("13.x/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
+        _libstdcxx_patch("13-14/libgcc-clang-aarch64-unwind.patch"),
     ],
     "12.5.0": [
         _libstdcxx_patch("12.x/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
+        _libstdcxx_patch("10.2-12/libgcc-clang-aarch64-unwind.patch"),
     ],
     "12.4.0": [
         _libstdcxx_patch("12.x/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
+        _libstdcxx_patch("10.2-12/libgcc-clang-aarch64-unwind.patch"),
     ],
     "12.3.0": [
         _libstdcxx_patch("12.x/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
+        _libstdcxx_patch("10.2-12/libgcc-clang-aarch64-unwind.patch"),
     ],
     "12.2.0": [
         _libstdcxx_patch("12.x/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
+        _libstdcxx_patch("10.2-12/libgcc-clang-aarch64-unwind.patch"),
     ],
     "12.1.0": [
         _libstdcxx_patch("12.x/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
+        _libstdcxx_patch("10.2-12/libgcc-clang-aarch64-unwind.patch"),
     ],
     "11.5.0": [
         _libstdcxx_patch("11.x/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("10.2-12/libgcc-clang-aarch64-unwind.patch"),
     ],
     "11.4.0": [
         _libstdcxx_patch("11.x/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("10.2-12/libgcc-clang-aarch64-unwind.patch"),
     ],
     "11.3.0": [
         _libstdcxx_patch("11.x/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("10.2-12/libgcc-clang-aarch64-unwind.patch"),
     ],
     "11.2.0": [
         _libstdcxx_patch("11.x/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("10.2-12/libgcc-clang-aarch64-unwind.patch"),
     ],
     "11.1.0": [
         _libstdcxx_patch("11.x/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("10.2-12/libgcc-clang-aarch64-unwind.patch"),
     ],
     "10.5.0": [
         _libstdcxx_patch("9.4-10/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("10.2-12/libgcc-clang-aarch64-unwind.patch"),
     ],
     "10.4.0": [
         _libstdcxx_patch("9.4-10/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("10.2-12/libgcc-clang-aarch64-unwind.patch"),
     ],
     "10.3.0": [
         _libstdcxx_patch("9.4-10/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("10.2-12/libgcc-clang-aarch64-unwind.patch"),
     ],
     "10.2.0": [
         _libstdcxx_patch("9.4-10/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("10.2-12/libgcc-clang-aarch64-unwind.patch"),
     ],
     "10.1.0": [
         _libstdcxx_patch("9.4-10/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("10.1.0/libgcc-clang-aarch64-unwind.patch"),
     ],
     "9.5.0": [
         _libstdcxx_patch("9.4-10/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("9.4-9.5/libgcc-clang-aarch64-unwind.patch"),
     ],
     "9.4.0": [
         _libstdcxx_patch("9.4-10/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("9.4-9.5/libgcc-clang-aarch64-unwind.patch"),
     ],
     "9.3.0": [
         _libstdcxx_patch("9.1-9.3/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("9.1-9.3/libgcc-clang-aarch64-unwind.patch"),
     ],
     "9.2.0": [
         _libstdcxx_patch("9.1-9.3/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("9.1-9.3/libgcc-clang-aarch64-unwind.patch"),
     ],
     "9.1.0": [
         _libstdcxx_patch("9.1-9.3/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("9.1-9.3/libgcc-clang-aarch64-unwind.patch"),
     ],
     "8.5.0": [
         _libstdcxx_patch("8.5.0/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("8.5.0/libgcc-clang-aarch64-unwind.patch"),
     ],
     "8.4.0": [
         _libstdcxx_patch("8.1-8.4/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("8.1-8.4/libgcc-clang-aarch64-unwind.patch"),
     ],
     "8.3.0": [
         _libstdcxx_patch("8.1-8.4/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("8.1-8.4/libgcc-clang-aarch64-unwind.patch"),
     ],
     "8.2.0": [
         _libstdcxx_patch("8.1-8.4/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("8.1-8.4/libgcc-clang-aarch64-unwind.patch"),
     ],
     "8.1.0": [
         _libstdcxx_patch("8.1-8.4/libgcc-clang-compat.patch"),
+        _libstdcxx_patch("8-13/libgcc-clang-aarch64-sigcontext.patch"),
         _libstdcxx_patch("8-11/libgcc-morestack-init-array.patch"),
+        _libstdcxx_patch("8.1-8.4/libgcc-clang-aarch64-unwind.patch"),
     ],
 }
 

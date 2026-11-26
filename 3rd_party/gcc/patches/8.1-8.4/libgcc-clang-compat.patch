@@ -6,6 +6,10 @@
 #   unreachable cases instead of __builtin_unreachable ().
 # - Clang's cetintrin.h refuses to be included directly, as
 #   shadow-stack-unwind.h does.
+# - Clang's AArch64 __clear_cache builtin has type void (void *, void *), and
+#   it rejects GCC 8's char * declaration in libgcc2.h. This changes libgcc2.h
+#   and libgcc2.c to void *, with the char * casts for CLEAR_INSN_CACHE, as GCC
+#   9.1.0 has them.
 
 diff --git a/libgcc/config/i386/64/sfp-machine.h b/libgcc/config/i386/64/sfp-machine.h
 --- a/libgcc/config/i386/64/sfp-machine.h
@@ -113,3 +117,36 @@ diff --git a/libgcc/config/i386/shadow-stack-unwind.h b/libgcc/config/i386/shado
  
  /* Unwind the shadow stack for EH.  */
  #undef _Unwind_Frames_Extra
+diff --git a/libgcc/libgcc2.h b/libgcc/libgcc2.h
+--- a/libgcc/libgcc2.h
++++ b/libgcc/libgcc2.h
+@@ -30,7 +30,7 @@ see the files COPYING3 and COPYING.RUNTIME respectively.  If not, see
+ #endif
+ 
+ extern int __gcc_bcmp (const unsigned char *, const unsigned char *, size_t);
+-extern void __clear_cache (char *, char *);
++extern void __clear_cache (void *, void *);
+ extern void __eprintf (const char *, const char *, unsigned int, const char *)
+   __attribute__ ((__noreturn__));
+ 
+diff --git a/libgcc/libgcc2.c b/libgcc/libgcc2.c
+--- a/libgcc/libgcc2.c
++++ b/libgcc/libgcc2.c
+@@ -2168,11 +2168,14 @@ __eprintf (const char *string, const char *expression,
+ /* Clear part of an instruction cache.  */
+ 
+ void
+-__clear_cache (char *beg __attribute__((__unused__)),
+-	       char *end __attribute__((__unused__)))
++__clear_cache (void *beg __attribute__((__unused__)),
++	       void *end __attribute__((__unused__)))
+ {
+ #ifdef CLEAR_INSN_CACHE
+-  CLEAR_INSN_CACHE (beg, end);
++  /* Cast the void* pointers to char* as some implementations
++     of the macro assume the pointers can be subtracted from
++     one another.  */
++  CLEAR_INSN_CACHE ((char *) beg, (char *) end);
+ #endif /* CLEAR_INSN_CACHE */
+ }
+ 

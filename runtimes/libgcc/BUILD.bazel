@@ -59,10 +59,12 @@ filegroup(
 # For dynamic links GCC's driver passes -lgcc_s, and GCC installs libgcc_s.so
 # as this linker script (libgcc/config/t-slibgcc-libgcc). Bazel emits
 # libgcc_s.so as -lgcc_s too, and the link finds the script in
-# :libgcc_library_search_directory. A -lgcc_s from rustc should find it the same
-# way (inferred from the -L order, not tested). Bazel drops static archives from
-# the dynamic runtime libraries, so the directory also holds libgcc.a for the
-# script's -lgcc.
+# :libgcc_library_search_directory. A -lgcc_s from rustc finds it the same way.
+# Bazel drops static archives from the dynamic runtime libraries, so the
+# directory also holds libgcc.a for the script's -lgcc. AArch64's 8.1.0 to
+# 8.4.0 and 9.1.0 to 9.3.0 install libgcc_s.so as a link to libgcc_s.so.1 and
+# rely on their driver's own -lgcc for executables. The script is installed for
+# them too, so that a shared library's -lgcc_s alone also pulls in libgcc.a.
 write_file(
     name = "libgcc_s_linker_script",
     out = "libgcc_s.so",
