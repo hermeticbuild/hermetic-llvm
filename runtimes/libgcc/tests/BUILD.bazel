@@ -5,7 +5,7 @@ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_qemu//qemu:qemu_binary.bzl", "qemu_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//:defs.bzl", "exec_test")
-load("//3rd_party/gcc:version.bzl", "LIBGCC_VERSIONS", "gcc_repository_label", "gcc_target_suffix", "libgcc_cpus", "libstdcxx_constraint_value")
+load("//3rd_party/gcc:version.bzl", "DEFAULT_GCC_VERSION", "LIBGCC_VERSIONS", "gcc_repository_label", "gcc_target_suffix", "libgcc_cpus", "libstdcxx_constraint_value")
 load("//3rd_party/gcc/autoconf:autoconf_config.bzl", "autoconf_config")
 load("//3rd_party/gcc/autoconf:autoconf_hdr.bzl", "autoconf_hdr")
 load("//3rd_party/gcc/libgcc:configure.ac.bzl", "LIBGCC_SELECTION_CHECKS")
@@ -32,6 +32,11 @@ _HOSTS = {
         "@platforms//os:linux",
     ],
 }
+
+# The tag of the AArch64 tests of every GCC version but the default. The libgcc
+# workflow's x86-64 runner leaves them out, since its AArch64 runner runs them
+# natively.
+_AARCH64_EXTRA_VERSION_TAGS = ["libgcc_aarch64_extra_version"]
 
 _LINKAGES = [
     "static",
@@ -217,6 +222,7 @@ copy_to_directory(
             },
             "//conditions:default": {},
         }),
+        tags = _AARCH64_EXTRA_VERSION_TAGS if version != DEFAULT_GCC_VERSION else [],
         target_compatible_with = _HOSTS["aarch64"],
     )
     for version in LIBGCC_VERSIONS
@@ -271,6 +277,7 @@ copy_to_directory(
             ),
             "READELF": "$(rootpath @llvm//tools:llvm-readelf)",
         },
+        tags = _AARCH64_EXTRA_VERSION_TAGS if cpu == "aarch64" and version != DEFAULT_GCC_VERSION else [],
         target_compatible_with = _HOSTS[cpu],
     )
     for version in LIBGCC_VERSIONS
@@ -365,6 +372,7 @@ autoconf_hdr(
             "GCC_SOURCES": "$(rootpath {})".format(gcc_repository_label(version, "libgcc_configure_inputs")),
             "TARGET": libgcc_target_triple(cpu, version),
         },
+        tags = _AARCH64_EXTRA_VERSION_TAGS if cpu == "aarch64" and version != DEFAULT_GCC_VERSION else [],
         target_compatible_with = _HOSTS[cpu],
     )
     for version in LIBGCC_VERSIONS
@@ -425,6 +433,7 @@ _CONFIGURE_PORT_FILES = [
             ),
             "SUBST_STATUS": "$(rootpath //3rd_party/gcc/libgcc:configure_subst_status.txt)",
         },
+        tags = _AARCH64_EXTRA_VERSION_TAGS if cpu == "aarch64" and version != DEFAULT_GCC_VERSION else [],
         target_compatible_with = _HOSTS[cpu],
     )
     for version in LIBGCC_VERSIONS

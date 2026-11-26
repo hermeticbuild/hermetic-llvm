@@ -1,10 +1,12 @@
 name: libgcc
 # //runtimes/libgcc/... builds libgcc and libstdc++ from every GCC version in
-# GCC_VERSIONS, about 73,000 actions on x86-64 when the cache misses. Pull
-# requests and pushes therefore run it only when they change GCC, the libgcc or
-# libstdc++ ports, MODULE.bazel (which pins LLVM and the other dependencies) or
-# this workflow. The nightly run catches changes elsewhere that break a
-# version, such as a toolchain flag, and keeps the cache warm.
+# GCC_VERSIONS for x86-64 and AArch64. On a cache miss the x86-64 runner runs
+# about 78,000 actions (including AArch64 under qemu-user for the default GCC
+# version) and the AArch64 runner about 95,000. Pull requests and pushes
+# therefore run it only when they change GCC, the libgcc or libstdc++ ports,
+# MODULE.bazel (which pins LLVM and the other dependencies) or this workflow.
+# The nightly run catches changes elsewhere that break a version, such as a
+# toolchain flag, and keeps the cache warm.
 on:
   push:
     branches: [main]
@@ -29,13 +31,20 @@ concurrency:
   group: concurrency-group::${{ github.workflow }}::${{ github.event.pull_request.number > 0 && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}${{ github.ref_name == 'main' && format('::{0}', github.run_id) || ''}}
   cancel-in-progress: ${{ github.ref_name != 'main' }}
 jobs:
-  # The x86-64 runner tests libgcc for every GCC version that builds it, and
-  # AArch64 under qemu-user. The AArch64 runner tests AArch64 natively.
+  # The x86-64 runner tests x86-64 libgcc for every GCC version that builds it,
+  # and AArch64 under qemu-user for the default version. The AArch64 runner
+  # tests AArch64 natively for every version. The x86-64 runner's tag filter
+  # leaves out the AArch64 tests of the other versions, and --build_tests_only
+  # keeps it from building their targets.
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+        include:
+          - os: ubuntu-latest
+            test_flags: --build_tests_only --test_tag_filters=-libgcc_aarch64_extra_version
+          - os: ubuntu-24.04-arm
+            test_flags: ""
     runs-on: ${{ matrix.os }}
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
     name: Test //runtimes/libgcc/... on ${{ matrix.os }}
@@ -60,4 +69,5 @@ jobs:
             test \
             --repository_cache= \
             --repo_contents_cache= \
+            ${{ matrix.test_flags }} \
             //runtimes/libgcc/...

@@ -145,7 +145,9 @@ Derive each value from GCC itself, not from memory:
   x86, s390 and PowerPC. The AArch64 tests run under qemu-user on an x86-64
   host and natively on an AArch64 host. The `libgcc` workflow runs
   `//runtimes/libgcc/...` on both, for changes to GCC, the libgcc and libstdc++
-  ports and `MODULE.bazel`, and nightly.
+  ports and `MODULE.bazel`, and nightly. Its x86-64 runner leaves out the tests
+  tagged `libgcc_aarch64_extra_version`, which are the AArch64 tests of every
+  GCC version except the default. Its AArch64 runner runs them natively.
 - The configure tests (`configure_linux_<cpu>_<version>_test`) run `config.gcc`
   and `config.host` for each CPU's triple, with the `configure.ac.bzl` results
   that the CPU's toolchain probes, and compare what the scripts select with the
