@@ -38,6 +38,7 @@ cc_args(
 cc_args(
     name = "deterministic_coff_object_flags",
     actions = [
+        "@rules_cc//cc/toolchains/actions:lto_backend",
         "@rules_cc//cc/toolchains/actions:source_compile_actions",
     ],
     args = ["/Brepro"],
