@@ -16,6 +16,12 @@ filegroup(
 )
 
 cc_args(
+    name = "lld_linker",
+    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    args = ["-fuse-ld=lld"],
+)
+
+cc_args(
     name = "apple_linker",
     actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
     # Explicitly opt in to the installed Apple linker, not an ld found on PATH
@@ -27,7 +33,7 @@ cc_args_list(
     name = "linker",
     args = select({
         "//config:darwin_apple_linker": [":apple_linker"],
-        "//conditions:default": ["//toolchain/args:fuse_lld"],
+        "//conditions:default": [":lld_linker"],
     }),
 )
 
