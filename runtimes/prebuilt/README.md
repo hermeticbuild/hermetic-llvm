@@ -286,9 +286,10 @@ source identity can be established by a matching version number alone.
 
 The manually dispatched runtime publication workflow stages and tests assets;
 its optional publishing step creates a draft release. After publishing verified
-assets, update the official index in a normal reviewed change. Other projects,
-including toolchains_llvm, can consume the portable archives and their manifests
-without rebuilding them.
+assets, update the official index in a normal reviewed change. Portable layouts
+and manifests can also help other toolchain projects consume the archives
+without rebuilding them, or help their users migrate to hermetic-llvm. Such
+reuse is a secondary benefit, not a required integration for this feature.
 
 ## Tests
 
@@ -348,6 +349,16 @@ The manual workflow tests representative optimized/debug policies on both
 Linux CPU families before allowing its optional draft-release step.
 
 ### Libc execution checks
+
+For the exact executed combinations and known failures, see the plan's
+[current-head verification matrix](../../plans/precompiled-runtime-catalogs.md#current-head-verification-recipe-revision-8).
+In particular, current Darwin bundles contain compiler-rt, not C++ libraries:
+applications use SDK shared libc++. ASan and UBSan individually pass the C++
+exception probe, but their combination aborts on a typed catch with both source
+and downloaded runtimes on LLVM 23.1.2 and 23.1.6. Musl's ordinary static-C++
+consumers pass; requesting shared C++ fails under its forced static-libc policy,
+and normal musl/MSan applications are rejected during analysis. These are not
+fully supported combinations merely because archives can be built.
 
 `--glibc-version` controls the integration test's target platform; its normal
 execution still uses the test machine's installed libc. To establish deployment

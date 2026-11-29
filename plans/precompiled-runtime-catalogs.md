@@ -23,11 +23,12 @@ official catalog, provide their own catalog, combine catalogs explicitly, or
 disable runtime downloads entirely. A missing compatible archive should normally
 fall back to the existing source build.
 
-The same released archives should be consumable by other toolchain projects,
-including toolchains_llvm. This gives both projects reusable runtime packages
-rather than requiring either to rebuild identical configurations for every
-consumer. Integration with toolchains_llvm's distribution catalogs is a separate
-consumer-side task; the current prototype does not implement that integration.
+The feature serves hermetic-llvm and its users. Portable archive layouts and
+manifests also let other projects determine how to consume these runtimes
+without depending on hermetic-llvm's Bazel rules. That reuse is a useful
+secondary benefit, not a project-specific integration requirement or an
+acceptance gate here. It may also make it easier for users of other toolchains
+to adopt hermetic-llvm while reusing familiar runtime artifacts.
 
 ## Goals and non-goals
 
@@ -697,7 +698,118 @@ Test download-disabled builds, missing capabilities/profiles/targets, separate
 execution configurations, exclusive catalogs, and checksum failures. A source
 fallback must not turn a negative test into apparent prebuilt success.
 
-Current local evidence for recipe revision `5` on that upstream base includes:
+### Current-head verification (recipe revision 8)
+
+The following checks use source head `6e57236` and Bazel 9.3.2. Runtime origin
+and library linkage are independent: static C++ linkage does not imply static
+libc, and building runtime sources does not prove a source-linked application
+was executed. `Pass` in an application column below means actual execution.
+
+#### Linux aarch64, LLVM 23.1.6, glibc 2.17
+
+Application mode is `opt`; runtime policy is `optimized`. Target consumers use
+an isolated actual glibc 2.17 interpreter/libc with eager binding. Source and
+downloaded applications are built and executed separately. Each archive case
+also stages and downloads bundles over local HTTP under strict no-fallback
+policy, rejects runtime compilation on the prebuilt path and executes an
+independently configured build tool.
+
+| C++ library | Instrumentation | libc linkage | Source: static C++ | Source: shared C++ | Downloaded: static C++ | Downloaded: shared C++ |
+| --- | --- | --- | --- | --- | --- | --- |
+| libc++ / libc++abi | None | Dynamic | Pass | Pass | Pass | Pass |
+| libstdc++ 17.0.0 | None | Dynamic | Pass | Pass | Pass | Pass |
+| libc++ / libc++abi | MSan | Dynamic | Pass | Pass | Pass | Pass |
+| libstdc++ 17.0.0 | MSan | Dynamic | Pass | Pass | Pass | Pass |
+
+Clean consumers exercise streams, containers and typed exceptions. ELF
+`INTERP`/`NEEDED` entries establish libc/C++ linkage; the shipped and loaded ELF
+closure is audited for the glibc baseline, and loaded C++/unwind bytes must
+match source outputs or target archives. The MSan fault program uses static
+C++ linkage, with source and prebuilt runtimes checked separately. It must
+report the deliberate uninitialized read and resolve `read_memory` to
+`fault.cc:7` with external symbolizers disabled and an empty `PATH`.
+Both C++ libraries pass that source/prebuilt fault check with exit status 86.
+Shared-C++ fault reporting is not tested. Old userspace execution on the
+current kernel is not old-kernel support.
+
+#### Musl 1.2.6 through the normal application API
+
+Native Linux aarch64, LLVM 23.1.6, `opt`, downloads disabled:
+
+| C++ library | Instrumentation | libc linkage | Source: static C++ | Source: shared C++ | Downloaded runtimes |
+| --- | --- | --- | --- | --- | --- |
+| libc++ / libc++abi | None | Fully static | Pass; no interpreter/DSOs | Link fails: dynamic C++/ABI/unwind objects under `-static` | Not provided by built-in producer |
+| libstdc++ 17.0.0 | None | Fully static | Pass; no interpreter/DSOs | Link fails: dynamic C++/unwind objects under `-static` | Not provided by built-in producer |
+| libc++ / libc++abi | MSan | Fully static | Analysis rejection | Analysis rejection | Not provided |
+| libstdc++ 17.0.0 | MSan | Fully static | Analysis rejection | Analysis rejection | Not provided |
+
+The MSan rejection is intentional and explains the static-libc restriction.
+The historical dynamic-musl GNU MSan experiment below used static C++ and a
+manually supplied interpreter/rpath. It is not normal application API support;
+shared-C++ MSan and dynamic-musl libc++ remain unverified. The ordinary shared
+failures are now demonstrated links, not merely untested combinations.
+Other musl sanitizer combinations and fully static glibc consumers are not
+established by this matrix.
+
+#### Darwin arm64
+
+Native LLVM 23.1.2 and 23.1.6 compiler-rt source/staging/download integrations
+pass their original clean, ASan heap-overflow and UBSan/combined signed-overflow
+checks, target/profile/capability mismatch handling and selected-checksum
+failure tests. These packages contain compiler-rt only. `otool` confirms dynamic
+libSystem and SDK shared libc++; no downloaded Darwin C++ library is tested.
+
+A stronger separate C++ probe exercises streams, containers and a caught
+`std::runtime_error`. Its results separate compiler-rt origin from SDK C++
+linkage:
+
+| LLVM | Instrumentation | libc linkage | C++ linkage | Source compiler-rt: clean / fault | Downloaded compiler-rt: clean / fault |
+| --- | --- | --- | --- | --- | --- |
+| 23.1.2 | ASan | Dynamic libSystem | SDK shared libc++ | Pass / pass | Pass / pass |
+| 23.1.2 | UBSan | Dynamic libSystem | SDK shared libc++ | Pass / pass | Pass / pass |
+| 23.1.2 | ASan + UBSan | Dynamic libSystem | SDK shared libc++ | Typed catch aborts / pass | Typed catch aborts / pass |
+| 23.1.6 | ASan | Dynamic libSystem | SDK shared libc++ | Pass / pass | Pass / pass |
+| 23.1.6 | UBSan | Dynamic libSystem | SDK shared libc++ | Pass / pass | Pass / pass |
+| 23.1.6 | ASan + UBSan | Dynamic libSystem | SDK shared libc++ | Typed catch aborts / pass | Typed catch aborts / pass |
+
+The fault is a heap overflow for ASan and signed overflow for UBSan/combined.
+Both combined-sanitizer clean probes terminate with an uncaught
+`std::runtime_error`, despite an explicit typed catch. This is a source-path
+problem too, not an archive-only failure. Static Darwin C++, downloadable
+Darwin C++ libraries and internal Darwin symbolization are not verified.
+A passing smaller diagnostic fixture does not establish full C++ exception
+support; this combination needs a source-runtime fix before it is advertised
+as working.
+
+The current-recipe LLVM 23.1.6 cross-build also passes: downloaded application
+and runtime Mach-O architectures are x86_64, while the separately configured
+arm64 build tool actually executes. The x86_64 target program is not executed;
+this is not native x86_64 sanitizer coverage.
+
+#### CI and evidence boundaries
+
+All 46 normal PR CI jobs pass on `6e57236` in
+[run 46249622770](https://github.com/hermeticbuild/hermetic-llvm/actions/runs/46249622770).
+The nine catalog/tooling targets pass on Bazel 8.5.0 and 9.3.2. Local checks
+also pass repository-wide buildifier, Gazelle's diff check, all 42 public
+documentation extraction targets and eight Linux musl/MSan regressions.
+The four Python test executables run without a system `python3` on `PATH`,
+and Windows analysis confirms Linux-only regressions are incompatible there.
+This is not the manually dispatched runtime publication matrix.
+
+The broader optimization/debug/custom-profile evidence below is historical
+and has not all been rerun on revision 8. The Linux harness separately runs
+downloaded static/shared clean consumers and static-C++ fault programs; it
+does not separately execute source-linked applications for those historical
+cases. ASan leak detection is disabled, so these results are not LSan evidence.
+TSan and the other unverified sanitizers are not catalog capabilities merely
+because a library is present in an archive. Native x86_64 runtime round trips,
+Windows runtime packaging and the full Linux cross matrix remain unverified.
+The official index is empty and no public runtime assets have been uploaded.
+
+### Historical verification (recipe revisions 5–7)
+
+Initial local evidence for recipe revision `5` on its upstream base includes:
 
 - Eight catalog/packaging/execution-helper test targets passing on both
   Bazel 9.3.2 and 8.5.0, including producer CLI forwarding of separate target
@@ -753,10 +865,10 @@ The broader fourteen-case Linux baseline and complete custom Linux profile
 were not all rerun on revision `6`. Do not relabel that revision-5 evidence as a
 complete revision-6 matrix.
 
-### Libc verification matrix
+#### Historical libc verification matrix
 
-Scope: native Linux aarch64, LLVM 23.1.6, Bazel 9.3.2, optimized source/runtime
-policy. GCC C++ results use GCC 17.0.0. Old-glibc execution uses an isolated
+Historical scope: native Linux aarch64, LLVM 23.1.6, Bazel 9.3.2, optimized
+source/runtime policy. GCC C++ results use GCC 17.0.0. Old-glibc execution uses an isolated
 actual glibc 2.17 loader, not merely a newer host with version-compatible stubs.
 
 | Target libc | C++ library | Ordinary consumer | MSan through normal application configuration |
@@ -982,9 +1094,7 @@ python3 prebuilt/runtimes/linux_integration_test.py \
    references as well as actual URLs, immutable identities, checksums, manifests
    and support claims. Exercise the verification workflow and obtain approval
    for publication before enabling official entries.
-6. Implement and verify toolchains_llvm consumption of those published runtime
-   artifacts, including target-specific overlays and separate execution needs.
-7. Expand platforms and feature combinations only with matching source support
+6. Expand platforms and feature combinations only with matching source support
    and executable regression coverage.
 
 Draft review can happen on the development branch without enabling official
