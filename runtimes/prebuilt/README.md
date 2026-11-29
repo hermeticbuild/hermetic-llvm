@@ -228,11 +228,10 @@ potentially conflicting libc version in `runtime_profile`.
 Custom generation uses the same `--workspace`, `--bundle`, and repeatable
 `--bazel-option` interface for target/exec platforms, sanitizer settings and
 explicit runtime profiles. Recipe targets declare their files and supported
-feature combinations. The generic catalog/bundle APIs can represent other
-libcs, but the built-in Linux recipes currently support glibc only; musl needs
-its own verified recipes, library/linkage policies and capability declarations.
-The core currently pins musl's source release and forces static executables;
-version/linkage/loader controls need core support, not just a new catalog entry.
+feature combinations. Built-in Linux recipes distinguish glibc and musl;
+musl has separate libc/loader payloads, linkage policy and capability claims.
+Musl's source release remains pinned to 1.2.6; see [dynamic musl](#dynamic-musl)
+for target/execution linkage and loader-deployment controls.
 Unsupported combinations must not borrow another libc's archives. Matching a
 glibc 2.17 constraint is not itself evidence that every sanitizer profile has
 been executed on a 2.17 system.
@@ -262,7 +261,9 @@ version and libc ABI, not just claim `libstdc++` compatibility in general.
 An entry requires schema version 1, exact LLVM version and source SHA-256,
 runtime build revision, target triple, explicit target OS/CPU constraints,
 build profile, artifact inventory, download URL and archive SHA-256. Runtime
-build policy changes must bump `RUNTIME_BUILD_REVISION`. Exact LLVM source
+build policy changes must advance `RUNTIME_BUILD_REVISION` once relative to
+the merged upstream baseline, not for each development iteration. This PR
+introduces revision `1`; no earlier runtime assets have been published. Exact LLVM source
 identity alone does not authorize reuse after changing build rules or patches.
 
 `features` has `supported`, optional `unsupported`, `required`, and
@@ -351,8 +352,67 @@ Linux CPU families before allowing its optional draft-release step.
 
 ### Libc execution checks
 
+#### Dynamic musl
+
+Musl keeps fully static libc as its default. Shared C++ libraries and MSan
+instead require `--@llvm//config:musl_linkage=dynamic`; C++ `linkstatic` remains
+independent. The built-in Linux producers select the target libc ABI, not the
+machine running Bazel. For musl, stage all three components:
+
+```sh
+python3 prebuilt/runtimes/produce.py --llvm-version 23.1.6 \
+  --bundle @llvm//prebuilt/runtimes:compiler_rt_linux \
+  --bundle @llvm//prebuilt/runtimes:cxxstdlib_linux \
+  --bundle @llvm//prebuilt/runtimes:musl_linux \
+  --bazel-option=--platforms=@llvm//platforms:linux_aarch64_musl \
+  --bazel-option=--@llvm//config:musl_linkage=dynamic \
+  --bazel-option=--@llvm//config:msan=true --output-dir /path/to/staged-runtimes
+```
+
+The libc bundle contains pinned musl 1.2.6 headers, static libc, shared
+libc/loader and static/dynamic/PIE startup objects. Shared ELF files retain
+executable archive permissions. Configure `musl_dynamic_linker` to the absolute
+path where the selected `@llvm//runtimes/musl:musl_libc.so` will be deployed;
+the default is musl's architecture-specific `/lib/ld-musl-*.so.1`. No build-cache
+path is embedded automatically, `$ORIGIN` is invalid for the interpreter, and
+the build does not install anything into the host filesystem. Deploy shared C++
+libraries through their runfiles or an equivalent library-search layout too.
+
+Execution tools independently use `host_musl_linkage`,
+`host_musl_dynamic_linker` and their execution platform's libc/C++ constraints.
+Application deployment paths never affect runtime archive compatibility or
+runtime compilation. Static musl with MSan is rejected rather than silently
+switching libc or suppressing MSan's static-linking guard. Musl catalog
+capabilities are limited to ordinary and MSan profiles; glibc's ASan/UBSan
+claims are not copied to musl.
+
+```sh
+python3 prebuilt/runtimes/musl_integration_test.py --llvm-version 23.1.6 \
+  --work-dir /path/to/musl-verification
+```
+
+This test builds normal Bazel applications, stages and downloads all required
+runtimes over local HTTP, disables source fallback, and rejects compilation of
+the catalogued musl, C++ and compiler-rt/symbolizer implementations. Small host
+toolchain wrappers, consumer header-module PCMs and the separate glibc host's
+ABI stubs/nonshared support remain source-generated; they are not catalog
+payloads. It exercises libc++ and libstdc++, static/shared C++ linkage,
+threads/TLS, allocation, streams and typed exceptions. MSan faults occur inside
+a worker thread and must resolve to `read_memory` and `fault.cc` through the
+internal symbolizer, with external tools disabled. It verifies the actual ELF
+interpreter and loaded C++ library bytes. Loader deployment stays in the test's
+explicit directory; there are no manual application relinks or host `/lib`
+writes. It also executes fully static applications and bootstrap tools, verifies
+that dynamic bootstrap tools retain their deployment interpreter, and runs an
+independently configured glibc/libc++ execution tool under both runtime origins.
+See the [revision-1 results](../../plans/precompiled-runtime-catalogs.md#current-verification-dynamic-musl-runtime-revision-1).
+The existing bounded Docker startup retry option is explicit; native
+tests default to one attempt and never retry sanitizer findings.
+
+#### Recorded verification
+
 For the exact executed combinations and known failures, see the plan's
-[current-head verification matrix](../../plans/precompiled-runtime-catalogs.md#current-head-verification-recipe-revision-8).
+[recorded verification matrix](../../plans/precompiled-runtime-catalogs.md#earlier-verification-local-prototype-snapshot-8).
 In particular, current Darwin bundles contain compiler-rt, not C++ libraries:
 applications use SDK shared libc++. ASan and UBSan individually pass the C++
 exception probe. Their combination with LLD and exceptions enabled hits
@@ -364,10 +424,9 @@ disable exceptions, or disable only UBSan's `function` check; see
 for exact options and tradeoffs. Archive origin does not change this restriction.
 The Darwin integration harness checks the diagnostic and exercises all three
 workarounds with both runtime origins, including deliberate sanitizer findings
-and typed catches where exceptions remain enabled. Musl's ordinary static-C++
-consumers pass; requesting shared C++ fails under its forced static-libc policy,
-and normal musl/MSan applications are rejected during analysis. These are not
-fully supported combinations merely because archives can be built.
+and typed catches where exceptions remain enabled. The older musl rows record
+the former static-only application policy; dynamic-musl coverage is recorded
+separately rather than relabeling the earlier feasibility experiment.
 
 `--glibc-version` controls the integration test's target platform; its normal
 execution still uses the test machine's installed libc. To establish deployment
@@ -427,8 +486,9 @@ establishes which libc was linked; static ELF inspection alone cannot do that.
 Ordinary musl/libc++ and GCC 17.0.0 libstdc++ source consumers have both been
 executed on Linux aarch64. For the GNU library, select a platform containing
 `@llvm//constraints/libc:musl` and the desired `libstdcxx.<version>` constraint,
-and use `--expected-output 'libstdc++'`. This is not musl prebuilt catalog support
-or a sanitizer capability claim. The source fixes supply musl's headers to the
+and use `--expected-output 'libstdc++'`. This static-source check alone does not
+establish downloaded-runtime or sanitizer support; those have their own
+[dynamic-musl round trip](#dynamic-musl). The source fixes supply musl's headers to the
 C demangler, keep the LFS probe consistent with normal consumers, and guard
 the symbolizer's `pread64` interceptor with LLVM's platform policy.
 
@@ -441,13 +501,14 @@ cd e2e/rules_cc
 bazel test //:musl_libcxx_runtime_test //:musl_libstdcxx_runtime_test
 ```
 
-Both musl/MSan source combinations compile, but normal musl applications are
-now rejected during analysis with `UNSUPPORTED MSAN CONFIGURATION`, rather
-than compiling everything and failing at LLVM's deliberate `_DYNAMIC` guard.
+Musl/MSan with static libc is rejected during analysis with
+`UNSUPPORTED MSAN CONFIGURATION`, rather than compiling everything and failing
+at LLVM's deliberate `_DYNAMIC` guard. Select
+`--@llvm//config:musl_linkage=dynamic` and deploy its matching loader to enable
+MSan without silently changing the application's libc linkage.
 [MSan does not support fully static executables](https://clang.llvm.org/docs/MemorySanitizer.html#limitations),
-which the current musl application configuration forces. This restriction is
-about libc linkage, not static versus shared C++ libraries: both C++ linkage
-modes passed with MSan and the actual glibc 2.17 loader.
+including static PIE. This restriction is about libc linkage, not static versus
+shared C++ libraries.
 
 The missing glibc 2.17/GCC 17.0.0 MSan case now passes the complete
 source/archive/download/strict-consumer test, including its execution tool.
@@ -455,13 +516,11 @@ The downloaded static/shared C++ consumers also ran under isolated glibc 2.17;
 all 17 shipped/loaded ELF files passed the ABI audit, loaded C++/unwind libraries
 matched the archives, and the deliberate fault was symbolized internally.
 
-Further musl investigation fixed shared libc's missing compiler builtins and
-its missing upstream `dynamic.list` binding policy. A diagnostic dynamic link
-against the Bazel-built musl loader now runs the instrumented GCC C++ consumer
-and detects the deliberate MSan fault with source lines. It is not yet a
-supported application setting or a musl prebuilt recipe: the probe supplies
-an explicit local interpreter and library path. The libc++ dynamic case has
-not been verified. See the [detailed results and remaining work](../../plans/precompiled-runtime-catalogs.md#musl-msan-what-works-and-what-remains).
+Shared musl includes compiler builtins and uses upstream's `dynamic.list`
+binding policy so loader relocation cannot prematurely enter MSan interceptors.
+The normal Bazel application and producer paths now implement the matching
+libc, loader, CRT and C++ selection; no manual relink is needed. See
+[musl support and limitations](../../plans/precompiled-runtime-catalogs.md#musl-msan-support-and-limitations).
 
 Regression coverage additionally checks early rejection for both C++ libraries,
 that runtime-building stages and host-only MSan do not incorrectly reject a

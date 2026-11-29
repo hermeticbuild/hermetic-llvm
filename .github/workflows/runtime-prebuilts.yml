@@ -114,9 +114,40 @@ jobs:
             ${{ runner.temp }}/runtime-verification/${{ inputs.llvm_version }}/published/SHA256.txt
           if-no-files-found: error
 
+  musl:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+        library: [libcxx, libstdcxx]
+        variant: [default, msan]
+    runs-on: ${{ matrix.os }}
+    env:
+      USE_BAZEL_VERSION: "9.3.2"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - name: Verify and stage dynamic musl runtimes
+        env:
+          LLVM_VERSION: ${{ inputs.llvm_version }}
+          LIBRARY: ${{ matrix.library }}
+          VARIANT: ${{ matrix.variant }}
+        run: >-
+          python3 prebuilt/runtimes/musl_integration_test.py
+          --llvm-version "$LLVM_VERSION" --library "$LIBRARY" --variant "$VARIANT"
+          --work-dir "$RUNNER_TEMP/runtime-musl-verification"
+          --output-dir "$RUNNER_TEMP/runtime-musl-release"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: runtime-${{ inputs.llvm_version }}-${{ matrix.os }}-musl-${{ matrix.library }}-${{ matrix.variant }}
+          path: |
+            ${{ runner.temp }}/runtime-musl-release/*.tar.gz
+            ${{ runner.temp }}/runtime-musl-release/catalog.json
+            ${{ runner.temp }}/runtime-musl-release/SHA256.txt
+          if-no-files-found: error
+
   publish:
     if: inputs.publish
-    needs: [build, linux]
+    needs: [build, linux, musl]
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -143,8 +174,8 @@ jobs:
           sys.path.insert(0, "prebuilt/runtimes")
           from produce import merge_catalogs
           catalogs = list(Path("downloaded").glob("*/catalog.json"))
-          if len(catalogs) != 30:
-              raise SystemExit("Expected two Darwin and all 28 Linux verification catalogs")
+          if len(catalogs) != 38:
+              raise SystemExit("Expected two Darwin, 28 glibc and eight musl verification catalogs")
           merged = merge_catalogs(*(json.loads(path.read_text()) for path in catalogs))
           output = Path("release")
           output.mkdir()

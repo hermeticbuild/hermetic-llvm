@@ -6,7 +6,9 @@ the module extension and unit tests share the same schema and matching rules.
 
 load("//config:instrumentation.bzl", "INSTRUMENTATION_SETTINGS")
 
-RUNTIME_BUILD_REVISION = "8"
+# Advance once relative to the merged baseline when runtime build policy changes,
+# not for successive iterations of the same change.
+RUNTIME_BUILD_REVISION = "1"
 
 RUNTIME_FEATURES = INSTRUMENTATION_SETTINGS
 
@@ -158,6 +160,9 @@ def catalog_errors(catalog):
                 errors.append(identity + " libstdc++ artifacts require an exact GCC version constraint")
             if not any([c.startswith("@llvm//constraints/libc:") for c in constraints]):
                 errors.append(identity + " libstdc++ artifacts require an explicit libc ABI constraint")
+        if any([key.startswith("musl/") for key in artifacts]):
+            if "@platforms//os:linux" not in constraints or "@llvm//constraints/libc:musl" not in constraints:
+                errors.append(identity + " musl artifacts require Linux and the musl libc constraint")
         signature = json.encode([
             entry.get("llvm_version"),
             entry.get("llvm_source_sha256"),

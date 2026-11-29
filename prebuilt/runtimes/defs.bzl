@@ -38,7 +38,13 @@ def _runtime_bundle_impl(ctx):
         elif len(files) != 1:
             fail("{} must produce exactly one runtime file/directory, got {}".format(target.label, files))
         else:
-            inputs.append({"source": files[0].path, "destination": artifact["path"]})
+            inputs.append({
+                "source": files[0].path,
+                "destination": artifact["path"],
+                # musl's shared libc doubles as the ELF interpreter. Unix
+                # loaders must remain executable after archive extraction.
+                "executable": artifact["kind"] == "shared",
+            })
         artifacts[artifact["name"]] = {"kind": artifact["kind"], "path": artifact["path"]}
         input_files.extend(files)
     profile = build_profile(ctx)

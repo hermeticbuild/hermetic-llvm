@@ -33,7 +33,7 @@ def package(spec, archive_path, manifest_path):
             if path.is_dir():
                 name += "/" + file.relative_to(path).as_posix()
             name = safe_path(name)
-            content = file.read_bytes()
+            content = (file.read_bytes(), 0o755 if source.get("executable", False) else 0o644)
             if name in payload and payload[name] != content:
                 raise ValueError(f"conflicting runtime files: {name}")
             payload[name] = content
@@ -51,14 +51,14 @@ def package(spec, archive_path, manifest_path):
     metadata["compatibility_sha256"] = hashlib.sha256(compatibility).hexdigest()
     metadata["id"] += "-" + metadata["compatibility_sha256"][:16]
     # This inventory makes the archive useful to consumers outside this module.
-    payload["runtime.json"] = (json.dumps(metadata, indent=2, sort_keys=True) + "\n").encode()
+    payload["runtime.json"] = ((json.dumps(metadata, indent=2, sort_keys=True) + "\n").encode(), 0o644)
     with Path(archive_path).open("wb") as raw:
         with gzip.GzipFile(fileobj=raw, mode="wb", filename="", mtime=0) as compressed:
             with tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT) as archive:
-                for name, content in sorted(payload.items()):
+                for name, (content, mode) in sorted(payload.items()):
                     info = tarfile.TarInfo(name)
                     info.size = len(content)
-                    info.mode = 0o644
+                    info.mode = mode
                     info.mtime = 0
                     info.uid = info.gid = 0
                     archive.addfile(info, io.BytesIO(content))

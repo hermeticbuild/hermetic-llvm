@@ -56,23 +56,31 @@ def linux_bundles():
     """Target-configured compiler-rt and C++ library bundles, never host-selected.
 
     Stage each desired platform/profile/instrumentation separately. The C++
-    bundle records the selected GCC version (for libstdc++) and glibc ABI so
+    bundle records the selected GCC version (for libstdc++) and libc ABI so
     a different platform cannot accidentally reuse its libraries or headers.
     """
     cpus = ["aarch64", "x86_64"]
+    for sanitizer in ["asan", "msan"]:
+        native.config_setting(
+            name = "musl_" + sanitizer + "_enabled",
+            constraint_values = ["//constraints/libc:musl"],
+            flag_values = {"//config:" + sanitizer + "_selected_config": "true"},
+        )
     constraints = ["@platforms//os:linux"] + select({
         "@platforms//cpu:" + cpu: ["@platforms//cpu:" + cpu]
         for cpu in cpus
     }) + select({
         "//constraints/libc:" + libc: ["@llvm//constraints/libc:" + libc]
-        for libc in GLIBCS
+        for libc in GLIBCS + ["musl"]
     })
+    triples = {
+        "//platforms/config:linux_{}_{}".format(cpu, abi): cpu + "-unknown-linux-" + abi
+        for cpu in cpus
+        for abi in ["gnu", "musl"]
+    }
     common = dict(
         constraint_values = constraints,
-        target_triple = select({
-            "@platforms//cpu:" + cpu: cpu + "-unknown-linux-gnu"
-            for cpu in cpus
-        }),
+        target_triple = select(triples),
         target_compatible_with = ["@platforms//os:linux"],
         tags = ["manual"],
     )
@@ -95,19 +103,38 @@ def linux_bundles():
         ("clang_rt.crtbegin.object", "file", "clang_rt.crtbegin.o"),
         ("clang_rt.crtend.object", "file", "clang_rt.crtend.o"),
     ]
+    musl_libraries = [
+        library
+        for library in libraries
+        if any([library[0].startswith(prefix) for prefix in ["clang_rt.builtins.", "clang_rt.msan.", "clang_rt.msan_cxx.", "clang_rt.crt"]])
+    ]
     compiler = dict(
         common,
         component = "compiler-rt",
-        supported_features = ["asan", "msan", "ubsan"],
+        supported_features = select({
+            "//constraints/libc:musl": ["msan"],
+            "//conditions:default": ["asan", "msan", "ubsan"],
+        }),
         incompatible_features = '[["asan", "msan"]]',
-        srcs = ["//runtimes/compiler-rt:" + name for name, _kind, _file in libraries] + ["//runtimes/compiler-rt:sanitizers_headers_include_search_directory"],
+        srcs = select({
+            "//constraints/libc:musl": ["//runtimes/compiler-rt:" + name for name, _kind, _file in musl_libraries],
+            "//conditions:default": ["//runtimes/compiler-rt:" + name for name, _kind, _file in libraries],
+        }) + [
+            "//runtimes/compiler-rt:sanitizers_headers_include_search_directory",
+            "//runtimes:crti_object",
+            "//runtimes:crtn_object",
+        ],
         artifacts = select({
-            "@platforms//cpu:" + cpu: [
-                _artifact("compiler-rt/" + name, kind, "lib/clang/" + LLVM_VERSION.split(".")[0] + "/lib/" + cpu + "-unknown-linux-gnu/" + filename)
-                for name, kind, filename in libraries
+            condition: [
+                _artifact("compiler-rt/" + name, kind, "lib/clang/" + LLVM_VERSION.split(".")[0] + "/lib/" + triple + "/" + filename)
+                for name, kind, filename in (musl_libraries if triple.endswith("-musl") else libraries)
             ]
-            for cpu in cpus
-        }) + [_artifact("compiler-rt/sanitizers_headers_include_search_directory", "directory", "lib/clang/" + LLVM_VERSION.split(".")[0] + "/include")],
+            for condition, triple in triples.items()
+        }) + [
+            _artifact("compiler-rt/sanitizers_headers_include_search_directory", "directory", "lib/clang/" + LLVM_VERSION.split(".")[0] + "/include"),
+            _artifact("crt/crti_object", "file", "lib/crti.o"),
+            _artifact("crt/crtn_object", "file", "lib/crtn.o"),
+        ],
     )
     runtime_bundle(name = "compiler_rt_linux", **compiler)
     runtime_execution_bundle(name = "compiler_rt_linux_execution", **compiler)
@@ -158,6 +185,9 @@ def linux_bundles():
             "//conditions:default": [],
         }),
         supported_features = select({
+            ":musl_msan_enabled": ["msan"],
+            ":musl_asan_enabled": [],
+            "//constraints/libc:musl": [],
             "//config:asan_enabled": ["asan", "ubsan"],
             "//config:msan_enabled": ["msan", "ubsan"],
             "//conditions:default": ["ubsan"],
@@ -167,3 +197,25 @@ def linux_bundles():
     )
     runtime_bundle(name = "cxxstdlib_linux", **cxx)
     runtime_execution_bundle(name = "cxxstdlib_linux_execution", **cxx)
+
+    # musl's shared libc is also its ELF interpreter. Package it together with
+    # the public headers and every startup-object variant; deployment chooses
+    # its absolute interpreter path independently from archive compatibility.
+    musl_artifacts = [
+        ("musl/musl_libc.static", "static", "lib/libc.a"),
+        ("musl/musl_libc.shared", "shared", "lib/libc.so"),
+        ("musl/musl_headers_include_search_directory", "directory", "include"),
+    ] + [
+        ("musl/musl_" + name + ".object", "file", "lib/" + filename)
+        for name, filename in [("crt1", "crt1.o"), ("Scrt1", "Scrt1.o"), ("rcrt1", "rcrt1.o")]
+    ]
+    musl = dict(
+        common,
+        component = "libc",
+        target_compatible_with = ["@platforms//os:linux", "//constraints/libc:musl"],
+        supported_features = ["msan"],
+        srcs = ["//runtimes/" + name.replace("/", ":", 1) for name, _kind, _path in musl_artifacts],
+        artifacts = [_artifact(*artifact) for artifact in musl_artifacts],
+    )
+    runtime_bundle(name = "musl_linux", **musl)
+    runtime_execution_bundle(name = "musl_linux_execution", **musl)

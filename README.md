@@ -282,18 +282,36 @@ On WASI, `--@llvm//config:ubsan=True` traps on undefined behavior without a diag
 
 ### musl
 
-Only static linking against the latest version of musl is supported for now.
+musl 1.2.6 supports static libc (the default) and explicit dynamic libc linkage.
 
 To target musl:
 `--platforms @llvm//platforms:linux_aarch64_musl`
 
 > By default, binaries are fully statically linked (no dynamic linker at all).
 
-MSan is rejected for these musl application platforms because fully static
-executables are unsupported by MSan. Use a glibc target instead. This does not
-prohibit static libc++ or libstdc++ with dynamically linked glibc. Experimental
-dynamic-musl results and the remaining loader/configuration work are documented
-in the [runtime catalog plan](plans/precompiled-runtime-catalogs.md#musl-msan-what-works-and-what-remains).
+Shared C++ libraries and MSan require dynamic libc. Select it independently of
+the target's C++ `linkstatic` attribute:
+
+```sh
+bazel build --platforms=@llvm//platforms:linux_aarch64_musl \
+  --@llvm//config:musl_linkage=dynamic \
+  --@llvm//config:musl_dynamic_linker=/opt/myapp/lib/ld-musl-aarch64.so.1 \
+  //:app
+```
+
+The interpreter is an absolute **target deployment path**, not a build-cache
+path. Deploy the matching `@llvm//runtimes/musl:musl_libc.so` there before running
+the program. If unset, the path is `/lib/ld-musl-<architecture>.so.1`. The kernel
+does not expand `$ORIGIN` in an ELF interpreter path. The toolchain never
+installs files into the host's `/lib`. Shared C++ dependencies also need their
+normal Bazel runfiles or an equivalent deployment layout.
+
+Add `--@llvm//config:msan=true` for MSan, with either libc++ or libstdc++ and
+static or shared C++ linkage. Fully static MSan is still rejected; neither
+`-static` nor `-static-pie` works. Execution tools have independent
+`host_musl_linkage` and `host_musl_dynamic_linker` settings and use their own
+execution platform's libc. See the [runtime catalog guide](runtimes/prebuilt/README.md)
+for packaging, download policy and the tested combinations.
 
 ### GNU C Library (glibc) versions
 
@@ -312,7 +330,7 @@ This ensures your program runs on systems with that glibc version or newer witho
 
 Both libc++ and libstdc++ are supported. libc++ is selected by default.
 
-To select libstdc++ for a Linux glibc target, add a
+To select libstdc++ for a Linux glibc or musl target, add a
 `@llvm//constraints/cxxstdlib:libstdcxx.<version>` constraint to the target
 platform. Supported versions are the entries declared by
 `GCC_VERSIONS` in `@llvm//3rd_party/gcc:version.bzl`; the default selected
@@ -354,9 +372,10 @@ linkage. The static archive includes the C++ ABI support from libsupc++ and uses
 rules_cc's PIC configuration. The default toolchain configuration produces
 position-independent code suitable for shared libraries.
 
-At the moment, libstdc++ support is limited to Linux glibc targets. Additional
-targets can be added based on demand; musl + libstdc++ is feasible too, even if
-it is an uncommon configuration.
+libstdc++ is available for Linux glibc and musl targets. With musl, shared C++
+libraries or MSan require the explicit [dynamic-libc configuration](#musl).
+See the runtime catalog guide for the exact tested GCC/platform combinations;
+this is not an all-version runtime verification claim.
 
 ### ARM (armv7)
 

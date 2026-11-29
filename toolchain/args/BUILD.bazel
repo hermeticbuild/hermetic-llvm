@@ -576,7 +576,7 @@ cc_args_list(
 msan_static_libc_validation(
     name = "msan_static_libc_validation",
     static_libc = select({
-        "//constraints/libc:musl": True,
+        "//config:musl_static_linkage": True,
         "//conditions:default": False,
     }),
 )

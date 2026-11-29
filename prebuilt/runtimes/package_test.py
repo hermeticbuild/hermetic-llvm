@@ -11,6 +11,20 @@ from package import package, safe_path
 
 
 class PackageTest(unittest.TestCase):
+    def test_loader_is_executable_without_preserving_host_permissions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            loader = root / "libc.so"
+            loader.write_bytes(b"ELF loader")
+            loader.chmod(0o400)
+            spec = {"metadata": {"id": "musl"}, "base_url": "https://example.test", "inputs": [
+                {"source": str(loader), "destination": "lib/libc.so", "executable": True},
+            ]}
+            package(spec, root / "out.tar.gz", root / "out.json")
+            with tarfile.open(root / "out.tar.gz") as archive:
+                self.assertEqual(0o755, archive.getmember("lib/libc.so").mode)
+                self.assertEqual(0o644, archive.getmember("runtime.json").mode)
+
     def test_paths(self):
         self.assertEqual("include/c++/v1/vector", safe_path("include/c++/v1/vector"))
         for invalid in ["", "/absolute", "../outside", "lib/../outside", "lib//x", "./x", "lib/", r"lib\x"]:

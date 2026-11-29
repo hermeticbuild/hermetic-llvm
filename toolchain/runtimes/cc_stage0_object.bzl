@@ -20,6 +20,11 @@ bootstrap_transition = transition(
         "//command_line_option:host_cxxopt": [],
         "//command_line_option:host_conlyopt": [],
         "//command_line_option:host_linkopt": [],
+        # CRT objects are deployment-independent, like other runtime archives.
+        "//config:musl_linkage": "dynamic",
+        "//config:host_musl_linkage": "dynamic",
+        "//config:musl_dynamic_linker": "",
+        "//config:host_musl_dynamic_linker": "",
         # Stage0 objects must never be built with sanitizers enabled.
         "//config:asan": False,
         "//config:msan": False,
@@ -61,6 +66,10 @@ bootstrap_transition = transition(
         "//command_line_option:host_cxxopt",
         "//command_line_option:host_conlyopt",
         "//command_line_option:host_linkopt",
+        "//config:musl_linkage",
+        "//config:host_musl_linkage",
+        "//config:musl_dynamic_linker",
+        "//config:host_musl_dynamic_linker",
         "//config:asan",
         "//config:msan",
         "//config:dfsan",

@@ -63,9 +63,14 @@ def _matching_test_impl(ctx):
 
     # Source-patch/build-policy changes invalidate the previous recipe even
     # when the upstream LLVM archive hash and release version are unchanged.
-    previous_recipe = dict(_ENTRY, build_revision = "6")
+    previous_recipe = dict(_ENTRY, build_revision = str(int(RUNTIME_BUILD_REVISION) - 1))
     asserts.equals(env, [], compatible_archives(_catalog(previous_recipe), "23.1.6", "a" * 64))
-    for version, source, revision in [("23.1.5", "a" * 64, "3"), ("23.1.6", "c" * 64, "3"), ("23.1.6", "", "3"), ("23.1.6", "a" * 64, "2")]:
+    for version, source, revision in [
+        ("23.1.5", "a" * 64, RUNTIME_BUILD_REVISION),
+        ("23.1.6", "c" * 64, RUNTIME_BUILD_REVISION),
+        ("23.1.6", "", RUNTIME_BUILD_REVISION),
+        ("23.1.6", "a" * 64, str(int(RUNTIME_BUILD_REVISION) + 1)),
+    ]:
         asserts.equals(env, [], compatible_archives(index, version, source, revision))
     return unittest.end(env)
 
@@ -91,6 +96,10 @@ def _variants_test_impl(ctx):
         asserts.equals(env, [], catalog_errors(_catalog(correct)))
         if library == "libstdcxx":
             asserts.true(env, bool(catalog_errors(_catalog(dict(correct, constraint_values = [c for c in correct["constraint_values"] if "/libc:" not in c])))))
+    musl = dict(_ENTRY, artifacts = {"musl/musl_libc.shared": {"kind": "shared", "path": "lib/libc.so"}})
+    asserts.true(env, any(["musl artifacts require" in error for error in catalog_errors(_catalog(musl))]))
+    musl = dict(musl, constraint_values = ["@platforms//os:linux", "@platforms//cpu:x86_64", "@llvm//constraints/libc:musl"])
+    asserts.equals(env, [], catalog_errors(_catalog(musl)))
     return unittest.end(env)
 
 def _features_test_impl(ctx):

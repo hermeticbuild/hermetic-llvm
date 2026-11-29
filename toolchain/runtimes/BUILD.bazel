@@ -52,9 +52,7 @@ cc_args_list(
         "//conditions:default": [],
     }) + select({
         "//platforms/config:musl": [
-            # TODO: Handle musl dynamic linking.
-            # musl implies static linking for now.
-            "//toolchain/args:static_link_executable",
+            "//toolchain:musl_executable_linkage",
         ],
         "//conditions:default": [],
     }) + [

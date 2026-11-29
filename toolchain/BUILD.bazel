@@ -355,6 +355,15 @@ cc_args_list(
     }),
 )
 
+cc_args_list(
+    name = "musl_executable_linkage",
+    args = select({
+        "//config:musl_dynamic_linkage": ["//toolchain/args/linux:musl_dynamic_executable_linkage"],
+        "//conditions:default": ["//toolchain/args:static_link_executable"],
+    }),
+    visibility = ["//toolchain:__subpackages__"],
+)
+
 # TODO(cerisier): extract those into proper semantic args list.
 # TODO(zbarsky): This must match llvm/toolchains/llvm.bzl
 cc_args_list(
@@ -371,9 +380,7 @@ cc_args_list(
         "//conditions:default": [],
     }) + select({
         "//platforms/config:musl": [
-            #TODO: Handle musl dynamic linking
-            # musl implies static linking for now
-            "//toolchain/args:static_link_executable",
+            ":musl_executable_linkage",
         ],
         "//conditions:default": [],
     }) + [

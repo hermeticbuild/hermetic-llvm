@@ -2,7 +2,7 @@
 
 def _msan_static_libc_validation_impl(ctx):
     if ctx.attr.static_libc:
-        fail("UNSUPPORTED MSAN CONFIGURATION: musl applications are currently fully static. MemorySanitizer requires a dynamically linked libc; neither -static nor -static-pie is supported. Use a glibc target for MSan. Static C++ libraries with dynamic glibc remain supported.")
+        fail("UNSUPPORTED MSAN CONFIGURATION: static musl libc cannot be used with MemorySanitizer. Neither -static nor -static-pie is supported. Select --@llvm//config:musl_linkage=dynamic (host_musl_linkage for execution tools) and deploy the matching musl loader, or use a glibc target. C++ libraries may still be linked statically.")
     return [DefaultInfo()]
 
 # Referenced only by the selected MSan application arguments. Runtime-building

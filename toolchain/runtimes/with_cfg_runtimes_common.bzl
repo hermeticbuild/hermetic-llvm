@@ -4,7 +4,7 @@ load("//config:defs.bzl", "INSTRUMENTATION_SETTINGS")
 # runtimes. The caller still decides whether to enable any of them.
 CXX_STDLIB_INHERITED_SANITIZERS = ["asan", "msan"]
 
-def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", inherit_sanitizers = []):
+def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", inherit_sanitizers = [], executable = False):
     # The problem is that compiler-rt and start libs can only be compiled with
     # a specific set of flags and compilation mode. It is not safe to let the user
     # interfere with them using default command line flags.
@@ -17,6 +17,16 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
     builder.set("host_cxxopt", [])
     builder.set("host_conlyopt", [])
     builder.set("host_linkopt", [])
+
+    # Archives contain both C++ linkage variants. Build shared libraries
+    # against shared musl even when applications use static libc. Archive
+    # identities must not depend on application interpreter paths. Bootstrap
+    # executables are different: preserve their configured linkage and loader,
+    # particularly the static default used on hosts without a musl loader.
+    if not executable:
+        for prefix in ["", "host_"]:
+            builder.set(Label("//config:" + prefix + "musl_linkage"), "dynamic")
+            builder.set(Label("//config:" + prefix + "musl_dynamic_linker"), "")
 
     # Release policy is expressed through compiler-personality features rather
     # than user compile options. Reset it at the same runtime boundary as the
