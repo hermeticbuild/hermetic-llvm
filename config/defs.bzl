@@ -1,4 +1,5 @@
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo", "bool_flag", "bool_setting", "string_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo", "bool_flag", "bool_setting", "string_flag", "string_setting")
+load(":instrumentation.bzl", _INSTRUMENTATION_SETTINGS = "INSTRUMENTATION_SETTINGS")
 
 OPTIMIZATION_MODES = [
     "debug",
@@ -15,22 +16,7 @@ FASTBUILD_OPTIMIZATION_MODES = [
     "Oz",
 ]
 
-INSTRUMENTATION_SETTINGS = [
-    "ubsan",
-    "cfi",
-    "msan",
-    "dfsan",
-    "nsan",
-    "safestack",
-    "rtsan",
-    "tysan",
-    "tsan",
-    "asan",
-    "lsan",
-    "xray",
-    "fuzzer",
-    "profile",
-]
+INSTRUMENTATION_SETTINGS = _INSTRUMENTATION_SETTINGS
 
 def _is_exec_configuration(ctx):
     # TODO(cerisier): Is there a better way to detect cfg=exec?
@@ -143,6 +129,30 @@ def _declare_sanitizer_config_setting(sanitizer):
     )
 
 def config_settings():
+    string_setting(name = "runtime_native_option_snapshot", build_setting_default = "{}")
+    for mode in ["always", "never", "sometimes"]:
+        native.config_setting(name = "runtime_strip_" + mode, values = {"strip": mode})
+    native.label_flag(
+        name = "runtime_profile",
+        build_setting_default = "//runtimes/prebuilt:generic",
+    )
+    bool_flag(
+        name = "runtime_allow_download",
+        build_setting_default = True,
+    )
+    bool_flag(
+        name = "runtime_allow_source_fallback",
+        build_setting_default = True,
+    )
+    native.config_setting(
+        name = "runtime_downloads_disabled",
+        flag_values = {":runtime_allow_download": "false"},
+    )
+    native.config_setting(
+        name = "runtime_allow_source_fallback_enabled",
+        flag_values = {":runtime_allow_source_fallback": "true"},
+    )
+
     # Compiler semantics: suppress implicit C++ headers and implicit C++
     # libraries independently. Explicit consumer dependencies remain valid.
     # Target policy must not leak into unrelated execution tools.

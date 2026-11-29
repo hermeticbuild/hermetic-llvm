@@ -1,0 +1,151 @@
+"""Runtime catalog schema, exact source identity and variant regressions."""
+
+load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+load(":catalog.bzl", "RUNTIME_BUILD_REVISION", "catalog_errors", "compatible_archives", "feature_errors", "features_match", "profile_errors", "profiles_match", "runtime_features")
+
+_ENTRY = {
+    "id": "llvm-23.1.6-linux-x86_64",
+    "llvm_version": "23.1.6",
+    "llvm_source_sha256": "a" * 64,
+    "build_revision": RUNTIME_BUILD_REVISION,
+    "target_triple": "x86_64-unknown-linux-gnu",
+    "component": "compiler-rt",
+    "variant": "default",
+    "url": "https://example.test/runtime.tar.zst",
+    "sha256": "b" * 64,
+    "constraint_values": ["@platforms//os:linux", "@platforms//cpu:x86_64", "@llvm//constraints/libc:gnu.2.28"],
+    "flag_values": {"@llvm//config:runtimes_optimization_mode": "optimized"},
+    "build_profile": {
+        "options": {"copts": [], "cxxopts": [], "conlyopts": [], "linkopts": []},
+        "optimization": "optimized",
+        "compilation_mode": "fastbuild",
+        "features": [],
+        "disabled_features": [],
+        "macos_minimum_os": "14.0",
+        "native_options": {},
+    },
+    "features": {"supported": ["asan", "ubsan", "lsan", "tsan"], "incompatible": [["asan", "tsan"]]},
+    "artifacts": {"compiler-rt/clang_rt.asan.static": {"kind": "static", "path": "lib/clang/23/lib/x86_64-unknown-linux-gnu/libclang_rt.asan.a"}},
+}
+
+def _catalog(*entries):
+    return {"schema_version": 1, "archives": list(entries)}
+
+def _schema_test_impl(ctx):
+    env = unittest.begin(ctx)
+    asserts.equals(env, [], catalog_errors(_catalog()))
+    asserts.equals(env, [], catalog_errors(_catalog(_ENTRY)))
+    for key, value, message in [
+        ("sha256", "bad", "hexadecimal SHA-256"),
+        ("llvm_source_sha256", "bad", "hexadecimal SHA-256"),
+        ("constraint_values", ["@platforms//os:linux"], "explicit target OS and CPU"),
+        ("flag_values", [], "setting labels to strings"),
+        ("artifacts", {}, "artifacts map"),
+        ("artifacts", {"x": {"kind": "file", "path": "../outside"}}, "invalid artifact"),
+        ("artifacts", {"x": {"kind": "file", "path": "/outside"}}, "invalid artifact"),
+        ("artifacts", {"x": {"kind": "file", "path": "lib/../outside"}}, "invalid artifact"),
+        ("artifacts", {"x": {"kind": "unknown", "path": "lib/x"}}, "invalid artifact"),
+    ]:
+        asserts.true(env, any([message in error for error in catalog_errors(_catalog(dict(_ENTRY, **{key: value})))]), key)
+    asserts.true(env, bool(catalog_errors({"schema_version": 2, "archives": []})))
+    asserts.true(env, any(["duplicate runtime archive id" in error for error in catalog_errors(_catalog(_ENTRY, _ENTRY))]))
+    asserts.true(env, any(["ambiguous runtime artifact" in error for error in catalog_errors(_catalog(_ENTRY, dict(_ENTRY, id = "another")))]))
+    overlapping = dict(_ENTRY, id = "overlapping", features = {"supported": ["asan"]})
+    asserts.true(env, any(["ambiguous runtime artifact" in error for error in catalog_errors(_catalog(_ENTRY, overlapping))]))
+    return unittest.end(env)
+
+def _matching_test_impl(ctx):
+    env = unittest.begin(ctx)
+    old = dict(_ENTRY, id = "old", llvm_version = "23.1.2")
+    index = _catalog(old, _ENTRY)
+    asserts.equals(env, [_ENTRY], compatible_archives(index, "23.1.6", "a" * 64))
+    asserts.equals(env, [old], compatible_archives(index, "23.1.2", "a" * 64))
+
+    # Source-patch/build-policy changes invalidate the previous recipe even
+    # when the upstream LLVM archive hash and release version are unchanged.
+    previous_recipe = dict(_ENTRY, build_revision = "6")
+    asserts.equals(env, [], compatible_archives(_catalog(previous_recipe), "23.1.6", "a" * 64))
+    for version, source, revision in [("23.1.5", "a" * 64, "3"), ("23.1.6", "c" * 64, "3"), ("23.1.6", "", "3"), ("23.1.6", "a" * 64, "2")]:
+        asserts.equals(env, [], compatible_archives(index, version, source, revision))
+    return unittest.end(env)
+
+def _variants_test_impl(ctx):
+    env = unittest.begin(ctx)
+    for component in ["libcxx", "libstdcxx"]:
+        for version in ["23.1.2", "23.1.6"]:
+            entries = []
+            for variant in ["default", "asan", "msan"]:
+                flags = {
+                    "@llvm//config:asan_selected_config": "true" if variant == "asan" else "false",
+                    "@llvm//config:msan_selected_config": "true" if variant == "msan" else "false",
+                }
+                entries.append(dict(_ENTRY, id = component + "-" + version + "-" + variant, llvm_version = version, component = component, variant = variant, flag_values = flags))
+            asserts.equals(env, [], catalog_errors(_catalog(*entries)))
+    arm = dict(_ENTRY, id = "arm", constraint_values = ["@platforms//os:linux", "@platforms//cpu:aarch64"])
+    asserts.equals(env, [], catalog_errors(_catalog(_ENTRY, arm)))
+    for library, constraint in [("libcxx", "libcxx"), ("libstdcxx", "libstdcxx.17.0.0")]:
+        artifact = {library + "/library.static": {"kind": "static", "path": "lib/library.a"}}
+        missing = dict(_ENTRY, artifacts = artifact)
+        asserts.true(env, bool(catalog_errors(_catalog(missing))))
+        correct = dict(missing, constraint_values = _ENTRY["constraint_values"] + ["@llvm//constraints/cxxstdlib:" + constraint])
+        asserts.equals(env, [], catalog_errors(_catalog(correct)))
+        if library == "libstdcxx":
+            asserts.true(env, bool(catalog_errors(_catalog(dict(correct, constraint_values = [c for c in correct["constraint_values"] if "/libc:" not in c])))))
+    return unittest.end(env)
+
+def _features_test_impl(ctx):
+    env = unittest.begin(ctx)
+    features = _ENTRY["features"]
+    for active in [[], ["asan"], ["tsan"], ["ubsan"], ["asan", "ubsan"], ["lsan", "ubsan"]]:
+        asserts.true(env, features_match(features, active), str(active))
+    for active in [["msan"], ["asan", "tsan"], ["asan", "ubsan", "tsan"]]:
+        asserts.false(env, features_match(features, active), str(active))
+    msan = {"supported": ["msan", "ubsan"], "required": ["msan"], "unsupported": ["asan", "tsan"]}
+    asserts.true(env, features_match(msan, ["msan"]))
+    asserts.true(env, features_match(msan, ["msan", "ubsan"]))
+    asserts.false(env, features_match(msan, []))
+    asserts.false(env, features_match(msan, ["ubsan"]))
+    for invalid in [{}, {"supported": ["typo"]}, {"supported": [], "required": ["msan"]}, {"supported": ["asan"], "unsupported": ["asan"]}, {"supported": ["asan"], "incompatible": [["asan"]]}]:
+        asserts.true(env, bool(feature_errors(invalid)))
+    return unittest.end(env)
+
+def _profile_test_impl(ctx):
+    env = unittest.begin(ctx)
+    generic = _ENTRY["build_profile"]
+    asserts.equals(env, [], runtime_features(["no_exceptions", "no_rtti", "omit_frame_pointer"]))
+    asserts.equals(env, ["thin_lto"], runtime_features(["thin_lto", "no_rtti"]))
+    asserts.equals(env, [], profile_errors(generic))
+    asserts.true(env, profiles_match(generic, dict(generic)))
+    for field, value in [("optimization", "debug"), ("compilation_mode", "opt"), ("features", ["thin_lto"]), ("disabled_features", ["pic"]), ("native_options", {"force_pic": True}), ("macos_minimum_os", "15.0"), ("settings", {"empty_sysroot": False})]:
+        asserts.false(env, profiles_match(generic, dict(generic, **{field: value})), field)
+    for flags in [["-march=x86-64-v3"], ["-mtune=generic"], ["-O3"], ["-g"], ["-fno-exceptions"], ["-flto=thin"]]:
+        tuned = dict(generic, options = dict(generic["options"], copts = flags))
+        asserts.false(env, profiles_match(generic, tuned), str(flags))
+        asserts.true(env, profiles_match(tuned, dict(tuned)))
+    first = dict(generic, options = dict(generic["options"], copts = ["-O1", "-O3"]))
+    second = dict(generic, options = dict(generic["options"], copts = ["-O3", "-O1"]))
+    asserts.false(env, profiles_match(first, second))
+    opaque = dict(generic, native_options = {"unfingerprinted": ["fdo_optimize"]})
+    asserts.false(env, profiles_match(opaque, opaque))
+    asserts.true(env, bool(profile_errors({})))
+    for mode in ["fastbuild", "opt", "dbg"]:
+        for optimization in ["optimized", "debug"]:
+            profile = dict(generic, compilation_mode = mode, optimization = optimization)
+            asserts.equals(env, [], profile_errors(profile))
+            asserts.true(env, profiles_match(profile, dict(profile)))
+            for channel in ["copts", "cxxopts", "conlyopts", "linkopts"]:
+                changed = dict(profile, options = dict(profile["options"], **{channel: ["-g"]}))
+                asserts.false(env, profiles_match(profile, changed), channel)
+    for field in ["optimization", "compilation_mode"]:
+        asserts.true(env, bool(profile_errors(dict(generic, **{field: "typo"}))))
+    asserts.equals(env, [], catalog_errors(_catalog(_ENTRY, dict(_ENTRY, id = "tuned", build_profile = first))))
+    return unittest.end(env)
+
+_schema_test = unittest.make(_schema_test_impl)
+_matching_test = unittest.make(_matching_test_impl)
+_variants_test = unittest.make(_variants_test_impl)
+_features_test = unittest.make(_features_test_impl)
+_profile_test = unittest.make(_profile_test_impl)
+
+def catalog_test_suite(name):
+    unittest.suite(name, _schema_test, _matching_test, _variants_test, _features_test, _profile_test)

@@ -1,0 +1,73 @@
+load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load(":catalog_test.bzl", "catalog_test_suite")
+load(":profile.bzl", "native_options", "runtime_profile")
+
+runtime_profile(
+    name = "generic",
+    visibility = ["//visibility:public"],
+)
+
+native_options(
+    name = "native_options",
+    strip_mode = select({
+        "//config:runtime_strip_always": "always",
+        "//config:runtime_strip_never": "never",
+        "//config:runtime_strip_sometimes": "sometimes",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+catalog_test_suite(name = "catalog_tests")
+
+exports_files(["catalog.json"])
+
+bzl_library(
+    name = "catalog",
+    srcs = ["catalog.bzl"],
+    visibility = ["//visibility:public"],
+    deps = ["//config:instrumentation"],
+)
+
+bzl_library(
+    name = "defs",
+    srcs = ["defs.bzl"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":catalog",
+        ":profile",
+        "@runtime_prebuilts//:catalog",
+    ],
+)
+
+bzl_library(
+    name = "profile",
+    srcs = ["profile.bzl"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":catalog",
+        "@bazel_features//:features",
+        "@bazel_skylib//rules:common_settings",
+        "@rules_cc//cc/toolchains:args",
+        "@rules_cc//cc/toolchains:args_list",
+    ],
+)
+
+bzl_library(
+    name = "features",
+    srcs = ["features.bzl"],
+    deps = [
+        ":catalog",
+        ":profile",
+    ],
+)
+
+bzl_library(
+    name = "import",
+    srcs = ["import.bzl"],
+    deps = [
+        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
+        "@rules_cc//cc/common:cc_shared_library_info",
+    ],
+)

@@ -1,22 +1,28 @@
 load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("//runtimes:defs.bzl", "stub_library")
+load("//runtimes/prebuilt:defs.bzl", "runtime_alias", "runtime_aliases")
 
 package(default_visibility = ["//visibility:public"])
 
-alias(
+runtime_aliases(targets = {
+    "libsupcxx.static": "@gcc//:libsupcxx.static",
+    "libstdcxxfs.static": "@gcc//:libstdcxxfs.static",
+})
+
+runtime_alias(
     name = "headers_include_search_directory",
     actual = "@gcc//:headers_include_search_directory",
     visibility = ["//visibility:public"],
 )
 
-alias(
+runtime_alias(
     name = "abi_headers_include_search_directory",
     actual = "@gcc//:abi_headers_include_search_directory",
     visibility = ["//visibility:public"],
 )
 
-alias(
+runtime_alias(
     name = "libstdcxx.shared",
     actual = "@gcc//:libstdcxx.shared",
     visibility = ["//visibility:public"],
@@ -27,7 +33,7 @@ alias(
     actual = ":libstdcxx.shared",
 )
 
-alias(
+runtime_alias(
     name = "libstdcxx.static",
     actual = "@gcc//:libstdcxx.static",
 )
@@ -47,14 +53,14 @@ stub_library(
 
 copy_file(
     name = "supc++",
-    src = "@gcc//:libsupcxx.static",
+    src = ":libsupcxx.static",
     out = "libsupc++.a",
     allow_symlink = True,
 )
 
 copy_file(
     name = "stdc++fs",
-    src = "@gcc//:libstdcxxfs.static",
+    src = ":libstdcxxfs.static",
     out = "libstdc++fs.a",
     allow_symlink = True,
 )

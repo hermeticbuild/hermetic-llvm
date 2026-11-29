@@ -121,6 +121,7 @@ def _cc_internal_symbolizer_object_impl(ctx):
         toolchain = CC_TOOLCHAIN_TYPE,
     )
 
+    native_object = ctx.actions.declare_file(ctx.label.name + ".native.o")
     compile_args = ctx.actions.args()
     compile_args.add_all([
         "-target",
@@ -134,17 +135,35 @@ def _cc_internal_symbolizer_object_impl(ctx):
         "-fPIC",
         bitcode,
         "-o",
-        ctx.outputs.out,
+        native_object,
     ])
     ctx.actions.run(
         executable = compiler,
         arguments = [compile_args],
         inputs = [bitcode],
-        outputs = [ctx.outputs.out],
+        outputs = [native_object],
         execution_requirements = {"supports-path-mapping": "1"},
         mnemonic = "CompileInternalSymbolizerObject",
         tools = cc_toolchain.all_files,
         toolchain = CC_TOOLCHAIN_TYPE,
+    )
+
+    # Internalization makes libc++abi's personality local, but native codegen
+    # subsequently creates a weak COMDAT DW.ref.__gxx_personality_v0 referring
+    # to it. If that COMDAT wins over the application's reference, libstdc++
+    # exceptions use the private libc++abi personality and typed catches fail.
+    # Rename the generated reference (including its COMDAT signature), keeping
+    # the embedded symbolizer's EH machinery isolated from the application.
+    ctx.actions.run(
+        executable = ctx.executable._objcopy,
+        arguments = [
+            "--redefine-sym=DW.ref.__gxx_personality_v0=DW.ref.__sanitizer_internal_gxx_personality_v0",
+            native_object.path,
+            ctx.outputs.out.path,
+        ],
+        inputs = [native_object],
+        outputs = [ctx.outputs.out],
+        mnemonic = "IsolateSymbolizerPersonality",
     )
 
     return [DefaultInfo(files = depset([ctx.outputs.out]))]
@@ -152,6 +171,7 @@ def _cc_internal_symbolizer_object_impl(ctx):
 cc_internal_symbolizer_object = rule(
     implementation = _cc_internal_symbolizer_object_impl,
     attrs = {
+        "_objcopy": attr.label(default = "@llvm//tools:llvm-objcopy", allow_files = True, executable = True, cfg = "exec"),
         "copts": attr.string_list(),
         "cxxopts": attr.string_list(),
         "global_symbols": attr.string_list(mandatory = True),

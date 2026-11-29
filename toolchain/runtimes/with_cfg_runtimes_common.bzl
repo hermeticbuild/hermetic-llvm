@@ -8,7 +8,7 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
     # The problem is that compiler-rt and start libs can only be compiled with
     # a specific set of flags and compilation mode. It is not safe to let the user
     # interfere with them using default command line flags.
-    # TODO: Expose a build setting to extend those flags.
+    # Explicit runtime options are supplied separately by //config:runtime_profile.
     builder.set("copt", [])
     builder.set("cxxopt", [])
     builder.set("conlyopt", [])

@@ -541,6 +541,11 @@ jobs:
             "${test_flags[@]}" \
             -- \
             //tests/... \
+            //runtimes/prebuilt:catalog_tests \
+            //prebuilt/runtimes:package_test \
+            //prebuilt/runtimes:execute_test \
+            //prebuilt/runtimes:verify_libc_test \
+            //prebuilt/runtimes:produce_test \
             "${excluded_tests[@]}" \
             //tools/case_insensitive_vfs:cli_test \
             //tools/case_insensitive_vfs:test \

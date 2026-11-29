@@ -37,6 +37,10 @@ This module sets bazel_compatibility to 7.7+ so it can be imported for constrain
 
 This toolchain brings a zero-sysroot, fully hermetic C/C++ cross-compilation flow to Bazel based on LLVM.
 
+Optional [precompiled runtime catalogs](runtimes/prebuilt/README.md) can replace
+matching runtime source builds. Projects may supply their own tuned catalogs;
+downloads and source fallback are independently configurable.
+
 Cross-compilation works out of the box, including with sanitizers, and requires no additional configuration.  
 Remote execution also works out of the box since the toolchain is fully hermetic.
 
@@ -242,6 +246,12 @@ To target musl:
 `--platforms @llvm//platforms:linux_aarch64_musl`
 
 > By default, binaries are fully statically linked (no dynamic linker at all).
+
+MSan is rejected for these musl application platforms because fully static
+executables are unsupported by MSan. Use a glibc target instead. This does not
+prohibit static libc++ or libstdc++ with dynamically linked glibc. Experimental
+dynamic-musl results and the remaining loader/configuration work are documented
+in the [runtime catalog plan](plans/precompiled-runtime-catalogs.md#musl-msan-what-works-and-what-remains).
 
 ### GNU C Library (glibc) versions
 

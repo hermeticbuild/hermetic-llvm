@@ -8,6 +8,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//runtimes:defs.bzl", "stub_library")
 load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
 load(":libc_musl_srcs_filegroup.bzl", "libc_musl_srcs_filegroup")
+load(":shared_link_test.bzl", "shared_link_policy_test")
 
 libc_musl_srcs_filegroup(
     name = "musl_arch_compile_srcs",
@@ -97,6 +98,9 @@ cc_library(
     implementation_deps = [
         "@musl_libc//:musl_internal_headers",
         "@musl_libc//:musl_libc_headers_for_musl",
+        # Keep compiler helpers transitive: making builtins a shared-library
+        # export root whole-links unused personalities requiring an unwinder.
+        "@llvm-project//compiler-rt:builtins",
     ],
     # passing all files as textual_hdrs since arch specific .c can #include
     # their generic .c counterpart.
@@ -105,17 +109,30 @@ cc_library(
 
 cc_runtime_stage0_shared_library(
     name = "musl_libc.shared",
+    additional_linker_inputs = ["@musl_libc//:dynamic.list"],
     user_link_flags = [
         "-Wl,-e,_dlstart",
         # should it be "now"?
         "-Wl,-z,now",
         "-Wl,-soname,libc.so",
+        # Match musl's configure policy. Loader internals must bind locally
+        # before executable interposition (including sanitizer interceptors)
+        # is safe; public data/allocator symbols remain interposable.
+        "-Wl,--dynamic-list=$(location @musl_libc//:dynamic.list)",
+        "-Wl,--exclude-libs=ALL",
+        "-Wl,--no-undefined",
     ],
     visibility = ["//visibility:public"],
     deps = [
         ":musl_ldso",
         ":musl_libc",
     ],
+)
+
+shared_link_policy_test(
+    name = "shared_link_policy_test",
+    target_under_test = ":musl_libc.shared_/musl_libc.shared",
+    visibility = ["//visibility:public"],
 )
 
 cc_library(

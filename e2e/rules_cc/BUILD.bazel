@@ -34,6 +34,7 @@ load(
     "lsan_cc_binary",
     "lsan_cc_test",
     "msan_cc_binary",
+    "msan_libstdcxx_cc_binary",
     "nsan_cc_binary",
     "opt_binary",
     "profile_cc_binary",
@@ -55,6 +56,7 @@ load(
 )
 load(":fdo_optimize_test.bzl", "cs_fdo_optimize_test", "fdo_optimize_test")
 load(":musl_header_generation_tests.bzl", "musl_header_generation_tests")
+load(":musl_runtime_tests.bzl", "musl_runtime_tests")
 load(":thin_lto_features_test.bzl", "thin_lto_features_test")
 load(":windows_msvc_artifacts.bzl", "windows_msvc_artifacts", "windows_msvc_native_test")
 load(":windows_runtime_dynamic_libraries_test.bzl", "windows_runtime_dynamic_libraries_assertion")
@@ -119,6 +121,8 @@ _EXTERNAL_INCLUDE_PATHS_TEST_COMPATIBLE = (
 ) if bazel_features.cc.supports_starlarkified_toolchains else ["@platforms//:incompatible"]
 
 musl_header_generation_tests(name = "musl_header_generation_tests")
+
+musl_runtime_tests()
 
 # Analysis-only fixtures: their contents are never consumed by profile tools.
 write_file(
@@ -1068,6 +1072,19 @@ msan_cc_binary(
     srcs = ["msan_fail.cc"],
     target_compatible_with = select({
         "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+exec_test(
+    msan_libstdcxx_cc_binary,
+    name = "msan_libstdcxx_test",
+    srcs = ["msan_libcxx_test.cc"],
+    copts = ["-O1"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"] + select({
+        "@platforms//cpu:aarch64": [],
+        "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
 )

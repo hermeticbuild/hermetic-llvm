@@ -282,6 +282,7 @@ alias(
 )
 
 exports_files([
+    "dynamic.list",
     "crt/crt1.c",
     "crt/rcrt1.c",
     "crt/Scrt1.c",

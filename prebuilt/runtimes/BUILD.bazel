@@ -1,0 +1,82 @@
+load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
+load(":bundles.bzl", "darwin_bundles", "linux_bundles")
+
+exports_files(["execution_test.bzl"])
+
+py_binary(
+    name = "package",
+    srcs = ["package.py"],
+    main = "package.py",
+)
+
+py_test(
+    name = "package_test",
+    srcs = [
+        "package.py",
+        "package_test.py",
+    ],
+    imports = ["."],
+    main = "package_test.py",
+)
+
+py_test(
+    name = "execute_test",
+    srcs = [
+        "execute.py",
+        "execute_test.py",
+    ],
+    imports = ["."],
+    main = "execute_test.py",
+)
+
+py_test(
+    name = "verify_libc_test",
+    srcs = [
+        "execute.py",
+        "verify_libc.py",
+        "verify_libc_test.py",
+    ],
+    imports = ["."],
+    main = "verify_libc_test.py",
+)
+
+py_test(
+    name = "produce_test",
+    srcs = [
+        "produce.py",
+        "produce_test.py",
+    ],
+    imports = ["."],
+    main = "produce_test.py",
+)
+
+darwin_bundles(name = "compiler_rt_darwin")
+
+linux_bundles()
+
+bzl_library(
+    name = "defs",
+    srcs = ["defs.bzl"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//runtimes/prebuilt:catalog",
+        "//runtimes/prebuilt:profile",
+        "@bazel_skylib//rules:common_settings",
+        "@bazel_skylib//rules/directory:providers",
+        "@gcc//:source",
+        "@llvm_version//:version",
+    ],
+)
+
+bzl_library(
+    name = "bundles",
+    srcs = ["bundles.bzl"],
+    deps = [
+        ":defs",
+        "//constraints/cxxstdlib:cxxstdlib_versions",
+        "//constraints/libc:libc_versions",
+        "@llvm_version//:version",
+    ],
+)

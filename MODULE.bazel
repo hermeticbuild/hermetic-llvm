@@ -48,6 +48,9 @@ llvm.configure(targets = [
 ])
 use_repo(llvm, "llvm-project", "llvm_version")
 
+runtime_prebuilts = use_extension("//extensions:runtime_prebuilts.bzl", "runtime_prebuilts")
+use_repo(runtime_prebuilts, "runtime_prebuilts")
+
 llvm_toolchain_minimal = use_extension("//extensions:llvm_toolchain_minimal.bzl", "llvm_toolchain_minimal")
 llvm_toolchain_minimal.index(file = "//extensions:llvm_toolchain_minimal_index.json")
 use_repo(

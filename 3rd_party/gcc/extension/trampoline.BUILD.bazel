@@ -1,7 +1,13 @@
+load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@llvm//3rd_party/gcc:version.bzl", "GCC_VERSIONS", "gcc_repo_name")
 load("@llvm//3rd_party/gcc/extension:make_select_gcc_repository_target.bzl", "make_select_gcc_repository_target")
 
 package(default_visibility = ["//visibility:public"])
+
+bzl_library(
+    name = "source",
+    srcs = ["source.bzl"],
+)
 
 # The concrete GCC repositories own the version-specific libstdc++ build graph.
 # This repository is only the stable selected facade consumed by the rest of

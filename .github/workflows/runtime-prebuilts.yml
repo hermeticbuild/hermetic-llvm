@@ -1,0 +1,182 @@
+name: Runtime Prebuilts
+
+on:
+  workflow_dispatch:
+    inputs:
+      llvm_version:
+        description: Indexed LLVM release matching a published minimal compiler
+        required: true
+        default: "23.1.6"
+        type: string
+      publish:
+        description: Create a draft release after verification (otherwise artifacts only)
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runtime-prebuilts-${{ inputs.llvm_version }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    env:
+      USE_BAZEL_VERSION: "9.3.2"
+      LLVM_VERSION: ${{ inputs.llvm_version }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - name: Test catalog and packaging
+        run: >-
+          bazel test --remote_cache= --bes_backend= --experimental_remote_downloader=
+          //runtimes/prebuilt:catalog_tests
+          //prebuilt/runtimes:package_test //prebuilt/runtimes:produce_test
+          //prebuilt/runtimes:execute_test
+          //prebuilt/runtimes:verify_libc_test
+      - name: Verify real source and prebuilt consumers
+        run: >-
+          python3 prebuilt/runtimes/integration_test.py --llvm-version "$LLVM_VERSION"
+          --work-dir "$RUNNER_TEMP/runtime-verification"
+      - name: Verify independent execution and target runtimes
+        run: >-
+          python3 prebuilt/runtimes/integration_test.py --llvm-version "$LLVM_VERSION"
+          --cross-target --work-dir "$RUNNER_TEMP/runtime-verification"
+      - name: Stage conservative compiler-rt bundle
+        run: |
+          python3 prebuilt/runtimes/produce.py \
+            --llvm-version "$LLVM_VERSION" \
+            --bundle @llvm//prebuilt/runtimes:compiler_rt_darwin \
+            --bundle @llvm//prebuilt/runtimes:compiler_rt_darwin_execution \
+            --bazel-option=--remote_cache= \
+            --bazel-option=--bes_backend= \
+            --bazel-option=--experimental_remote_downloader= \
+            --output-dir release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: runtime-${{ inputs.llvm_version }}-${{ matrix.os }}
+          path: release/*
+          if-no-files-found: error
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+        library: [libcxx, libstdcxx]
+        profile:
+          - {variant: default, mode: fastbuild, policy: optimized}
+          - {variant: default, mode: opt, policy: optimized}
+          - {variant: default, mode: dbg, policy: debug}
+          - {variant: asan, mode: opt, policy: optimized}
+          - {variant: ubsan, mode: opt, policy: optimized}
+          - {variant: msan, mode: opt, policy: optimized}
+          - {variant: msan, mode: dbg, policy: debug}
+    runs-on: ${{ matrix.os }}
+    env:
+      USE_BAZEL_VERSION: "9.3.2"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - name: Verify and stage Linux runtimes
+        env:
+          LLVM_VERSION: ${{ inputs.llvm_version }}
+          LIBRARY: ${{ matrix.library }}
+          VARIANT: ${{ matrix.profile.variant }}
+          MODE: ${{ matrix.profile.mode }}
+          POLICY: ${{ matrix.profile.policy }}
+        run: |
+          extra=()
+          if [[ "$VARIANT" == default && "$MODE" == opt ]]; then
+            extra+=(--verify-custom-profile)
+          fi
+          python3 prebuilt/runtimes/linux_integration_test.py \
+            --llvm-version "$LLVM_VERSION" --library "$LIBRARY" \
+            --variant "$VARIANT" --mode "$MODE" --runtime-optimization "$POLICY" \
+            "${extra[@]}" \
+            --work-dir "$RUNNER_TEMP/runtime-verification"
+          if [[ "$VARIANT" == asan || "$VARIANT" == msan ]]; then
+            python3 prebuilt/runtimes/linux_integration_test.py \
+              --llvm-version "$LLVM_VERSION" --library "$LIBRARY" \
+              --variant "$VARIANT" --mode "$MODE" --runtime-optimization "$POLICY" \
+              --with-ubsan --work-dir "$RUNNER_TEMP/runtime-verification"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: runtime-${{ inputs.llvm_version }}-${{ matrix.os }}-${{ matrix.library }}-${{ matrix.profile.variant }}-${{ matrix.profile.mode }}
+          path: |
+            ${{ runner.temp }}/runtime-verification/${{ inputs.llvm_version }}/published/*.tar.gz
+            ${{ runner.temp }}/runtime-verification/${{ inputs.llvm_version }}/published/catalog.json
+            ${{ runner.temp }}/runtime-verification/${{ inputs.llvm_version }}/published/SHA256.txt
+          if-no-files-found: error
+
+  publish:
+    if: inputs.publish
+    needs: [build, linux]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: runtime-*
+          path: downloaded
+      - name: Merge catalog and verify staged checksums
+        id: catalog
+        env:
+          LLVM_VERSION: ${{ inputs.llvm_version }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import shutil
+          import sys
+          from urllib.parse import urlsplit
+          sys.path.insert(0, "prebuilt/runtimes")
+          from produce import merge_catalogs
+          catalogs = list(Path("downloaded").glob("*/catalog.json"))
+          if len(catalogs) != 30:
+              raise SystemExit("Expected two Darwin and all 28 Linux verification catalogs")
+          merged = merge_catalogs(*(json.loads(path.read_text()) for path in catalogs))
+          output = Path("release")
+          output.mkdir()
+          tags = set()
+          checksums = []
+          for path in catalogs:
+              for entry in json.loads(path.read_text())["archives"]:
+                  if entry["llvm_version"] != os.environ["LLVM_VERSION"]:
+                      raise SystemExit("Unexpected LLVM version")
+                  name = Path(urlsplit(entry["url"]).path).name
+                  tags.add(urlsplit(entry["url"]).path.split("/")[-2])
+                  source = path.parent / name
+                  if hashlib.sha256(source.read_bytes()).hexdigest() != entry["sha256"]:
+                      raise SystemExit("Archive checksum mismatch")
+                  shutil.copyfile(source, output / name)
+                  checksums.append(f"{entry['sha256']}  {name}\n")
+          if len(tags) != 1:
+              raise SystemExit("Inconsistent runtime release tags")
+          output.joinpath("catalog.json").write_text(json.dumps(merged, sort_keys=True, indent=2) + "\n")
+          output.joinpath("SHA256.txt").write_text("".join(sorted(checksums)))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
+              stream.write(f"tag={tags.pop()}\n")
+          PY
+      - name: Create draft runtime release
+        uses: softprops/action-gh-release@5be0e66d93ac7ed76da52eca8bb058f665c3a5fe # v2.4.2
+        with:
+          tag_name: ${{ steps.catalog.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: LLVM ${{ inputs.llvm_version }} target runtimes
+          draft: true
+          make_latest: false
+          overwrite_files: false
+          files: release/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
