@@ -131,6 +131,10 @@ cc_runtime_stage0_shared_library(
 
 shared_link_policy_test(
     name = "shared_link_policy_test",
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
     target_under_test = ":musl_libc.shared_/musl_libc.shared",
     visibility = ["//visibility:public"],
 )
