@@ -102,6 +102,10 @@ def musl_runtime_tests():
         test(
             name = name,
             target_under_test = "@llvm//toolchain/args:msan_flags",
+            target_compatible_with = select({
+                "@platforms//os:linux": [],
+                "//conditions:default": ["@platforms//:incompatible"],
+            }),
         )
     for library, test in [("libcxx", _libcxx_test), ("libstdcxx", _libstdcxx_test)]:
         for cpu in ["aarch64", "x86_64"]:

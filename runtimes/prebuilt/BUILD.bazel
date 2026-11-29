@@ -55,6 +55,7 @@ bzl_library(
 bzl_library(
     name = "features",
     srcs = ["features.bzl"],
+    visibility = ["//visibility:public"],
     deps = [
         ":catalog",
         ":profile",
@@ -64,6 +65,7 @@ bzl_library(
 bzl_library(
     name = "import",
     srcs = ["import.bzl"],
+    visibility = ["//visibility:public"],
     deps = [
         "@rules_cc//cc:find_cc_toolchain_bzl",
         "@rules_cc//cc/common:cc_common",

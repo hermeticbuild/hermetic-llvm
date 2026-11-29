@@ -602,9 +602,10 @@ The detailed runtime execution evidence below was collected on the earlier
 full integration matrix for revision `8`.
 
 After the rebase, all nine focused catalog/tooling targets and the repository's
-`//internal_tools:buildifier.check` pass on Bazel 9.3.2. The eight-target Linux
-musl/MSan regression suite is being rerun; it is not yet a completed
-post-rebase runtime integration matrix.
+`//internal_tools:buildifier.check` pass on Bazel 9.3.2. All eight Linux
+musl/MSan regression targets also pass, including both ordinary executable
+consumers. These focused reruns are not a completed post-rebase runtime
+integration matrix.
 
 | Upstream PR | Implication for this prototype |
 | --- | --- |
