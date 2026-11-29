@@ -1,11 +1,57 @@
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/args:sysroot.bzl", "cc_sysroot")
+load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 load(
     ":macos_minimum_os_flag.bzl",
     "macos_minimum_os_flag",
 )
 
 package(default_visibility = ["//visibility:public"])
+
+exports_files(["lld_sanitizer_exception_guard.h"])
+
+filegroup(
+    name = "_lld_sanitizer_exception_guard_header",
+    srcs = ["lld_sanitizer_exception_guard.h"],
+)
+
+cc_args(
+    name = "apple_linker",
+    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    # Explicitly opt in to the installed Apple linker, not an ld found on PATH
+    # or ld64.lld beside Clang. Runtime construction retains its own LLD policy.
+    args = ["-fuse-ld=/usr/bin/ld"],
+)
+
+cc_args_list(
+    name = "linker",
+    args = select({
+        "//config:darwin_apple_linker": [":apple_linker"],
+        "//conditions:default": ["//toolchain/args:fuse_lld"],
+    }),
+)
+
+cc_args(
+    name = "_lld_sanitizer_exception_guard",
+    actions = ["@rules_cc//cc/toolchains/actions:source_compile_actions"],
+    # Inspect effective compiler features, including target-local no_exceptions
+    # and the final -fno-sanitize options. Build-setting-only analysis cannot
+    # see these and would incorrectly reject supported configurations.
+    args = [
+        "-include",
+        "{guard}",
+    ],
+    data = [":_lld_sanitizer_exception_guard_header"],
+    format = {"guard": ":_lld_sanitizer_exception_guard_header"},
+)
+
+cc_args_list(
+    name = "lld_sanitizer_exception_guard",
+    args = select({
+        "//config:darwin_apple_linker": [],
+        "//conditions:default": [":_lld_sanitizer_exception_guard"],
+    }),
+)
 
 cc_sysroot(
     name = "macos_sdk_sysroot",

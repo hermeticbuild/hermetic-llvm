@@ -129,6 +129,15 @@ def _declare_sanitizer_config_setting(sanitizer):
     )
 
 def config_settings():
+    string_flag(
+        name = "darwin_linker",
+        build_setting_default = "lld",
+        values = ["lld", "apple"],
+    )
+    native.config_setting(
+        name = "darwin_apple_linker",
+        flag_values = {":darwin_linker": "apple"},
+    )
     string_setting(name = "runtime_native_option_snapshot", build_setting_default = "{}")
     for mode in ["always", "never", "sometimes"]:
         native.config_setting(name = "runtime_strip_" + mode, values = {"strip": mode})

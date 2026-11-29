@@ -136,6 +136,7 @@ config_setting(
 cc_args_list(
     name = "linker",
     args = select({
+        "@platforms//os:macos": ["//toolchain/args/macos:linker"],
         "@platforms//os:wasi": ["//toolchain/args/wasi:linker"],
         "//conditions:default": ["//toolchain/args:fuse_lld"],
     }),
@@ -346,7 +347,10 @@ cc_args_list(
         # programs (runtime_stage=complete), not when building the compiler-rt
         # runtimes themselves (stage0). Those already include compiler-rt/include
         # directly.
-        ":runtimes_all": ["//toolchain/args/macos:sanitizer_headers_include_search_paths"],
+        ":runtimes_all": [
+            "//toolchain/args/macos:sanitizer_headers_include_search_paths",
+            "//toolchain/args/macos:lld_sanitizer_exception_guard",
+        ],
         "//conditions:default": [],
     }),
 )

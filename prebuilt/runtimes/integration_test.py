@@ -19,6 +19,55 @@ import tempfile
 import threading
 
 
+def verify_sanitizer_guard(bazel, root, output, strict):
+    """Check diagnostics and execute every workaround with both runtime origins."""
+    combined = ["--@llvm//config:asan=true", "--@llvm//config:ubsan=true"]
+    reports = []
+    for origin, policy in [("prebuilt", strict), ("source", "--@llvm//config:runtime_allow_download=false")]:
+        if platform.machine() == "arm64":
+            failure = bazel("build", policy, *combined, "//:clean", success=False)
+            for expected in ["UNSUPPORTED DARWIN SANITIZER CONFIGURATION", "LLVM #224309",
+                             "darwin_linker=apple", "--features=no_exceptions",
+                             "--cxxopt=-fno-sanitize=function"]:
+                assert expected in failure, failure
+            print(f"{origin}: unsafe Darwin sanitizer configuration fails clearly before linking", flush=True)
+        for workaround, options in [
+            ("no_exceptions", ["--features=no_exceptions"]),
+            ("target_no_exceptions", []),
+            ("no_function_check", ["--cxxopt=-fno-sanitize=function"]),
+            ("apple_linker", ["--@llvm//config:darwin_linker=apple"]),
+        ]:
+            names = ["clean", "fault", "ubfault"]
+            if workaround == "target_no_exceptions":
+                names = ["no_exceptions"]
+            elif workaround != "no_exceptions":
+                names.append("exceptions")
+            targets = ["//:" + name for name in names]
+            flags = [policy, *combined, *options]
+            bazel("build", *flags, *targets)
+            files = bazel("cquery", *flags, "set(" + " ".join(targets) + ")", "--output=files")
+            executions = []
+            for name in names:
+                binary = next(line for line in files.splitlines()
+                              if line.startswith("bazel-out/") and line.endswith("/" + name))
+                result = subprocess.run([str(output / "execroot/_main" / binary)],
+                    capture_output=True, text=True,
+                    env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0", UBSAN_OPTIONS="halt_on_error=1"))
+                if name in ["clean", "no_exceptions", "exceptions"]:
+                    expected = "exception caught" if name == "exceptions" else "runtime consumer"
+                    assert result.returncode == 0 and result.stdout.strip() == expected, result
+                else:
+                    diagnostic = ("AddressSanitizer: heap-buffer-overflow" if name == "fault"
+                                  else "runtime error: signed integer overflow")
+                    assert result.returncode != 0 and diagnostic in result.stderr, result
+                executions.append({"program": name, "returncode": result.returncode,
+                                   "stdout": result.stdout, "stderr": result.stderr})
+            reports.append({"origin": origin, "workaround": workaround, "passed": True,
+                            "executions": executions})
+            root.joinpath("sanitizer-guard-results.json").write_text(json.dumps(reports, indent=2) + "\n")
+            print(f"{origin}/{workaround}: " + ", ".join(names) + " pass", flush=True)
+
+
 def run(version, checkout, work, cross_target=False):
     if version not in json.loads((checkout / "llvm_versions.json").read_text()):
         raise ValueError(f"Not an indexed LLVM release: {version!r}")
@@ -62,6 +111,8 @@ cc_args_list(name = "opaque_profile", args = [":opaque_options"])
 cc_binary(name = "clean", srcs = ["clean.cc"], linkstatic = False)
 cc_binary(name = "fault", srcs = ["fault.cc"], linkstatic = False)
 cc_binary(name = "ubfault", srcs = ["ubfault.cc"], linkstatic = False)
+cc_binary(name = "exceptions", srcs = ["exceptions.cc"], linkstatic = False)
+cc_binary(name = "no_exceptions", srcs = ["clean.cc"], features = ["no_exceptions"], linkstatic = False)
 execution_probe(name = "execution_probe", tool = ":clean")
 ''')
     root.joinpath("clean.cc").write_text('#include <cstdio>\nint main() { std::puts("runtime consumer"); return 0; }\n')
@@ -77,6 +128,14 @@ int main(int argc, char**) {
     root.joinpath("ubfault.cc").write_text('''int main() {
   volatile int maximum = 2147483647;
   return maximum + 1;
+}
+''')
+    root.joinpath("exceptions.cc").write_text('''#include <cstdio>
+#include <stdexcept>
+int main() {
+  try { throw std::runtime_error("runtime"); }
+  catch (const std::exception&) { std::puts("exception caught"); return 0; }
+  return 1;
 }
 ''')
     index_path = root / "catalog.json"
@@ -232,8 +291,8 @@ int main(int argc, char**) {
         bazel("build", "--@llvm//config:runtime_profile=//:tuned", target)
 
         # Exercise the CcInfo, resource directory and real runtime loader path.
-        bazel("build", strict, "--@llvm//config:asan=true", "//:clean", "//:fault")
-        for executable, expected in [("clean", 0), ("fault", None)]:
+        bazel("build", strict, "--@llvm//config:asan=true", "//:clean", "//:fault", "//:exceptions")
+        for executable, expected in [("clean", 0), ("fault", None), ("exceptions", 0)]:
             files = bazel("cquery", strict, "--@llvm//config:asan=true", "//:" + executable, "--output=files")
             binary = next(line for line in files.splitlines() if line.startswith("bazel-out/") and line.endswith("/" + executable))
             result = subprocess.run([str(output / "execroot/_main" / binary)],
@@ -244,19 +303,19 @@ int main(int argc, char**) {
             else:
                 assert result.returncode != 0 and "AddressSanitizer: heap-buffer-overflow" in result.stderr, result.stderr
         print(f"{version}: clean ASan binary runs; intentional heap overflow detected", flush=True)
-        for sanitizer_flags in [["--@llvm//config:ubsan=true"],
-                                ["--@llvm//config:asan=true", "--@llvm//config:ubsan=true"]]:
-            bazel("build", strict, *sanitizer_flags, "//:clean", "//:ubfault")
-            files = bazel("cquery", strict, *sanitizer_flags, "set(//:clean //:ubfault)", "--output=files")
-            for name in ["clean", "ubfault"]:
+        for sanitizer_flags in [["--@llvm//config:ubsan=true"]]:
+            bazel("build", strict, *sanitizer_flags, "//:clean", "//:ubfault", "//:exceptions")
+            files = bazel("cquery", strict, *sanitizer_flags, "set(//:clean //:ubfault //:exceptions)", "--output=files")
+            for name in ["clean", "ubfault", "exceptions"]:
                 binary = next(line for line in files.splitlines() if line.startswith("bazel-out/") and line.endswith("/" + name))
                 result = subprocess.run([str(output / "execroot/_main" / binary)], capture_output=True, text=True,
                                         env=dict(os.environ, UBSAN_OPTIONS="halt_on_error=1", ASAN_OPTIONS="detect_leaks=0"))
-                if name == "clean":
+                if name != "ubfault":
                     assert result.returncode == 0, result.stderr
                 else:
                     assert result.returncode != 0 and "runtime error: signed integer overflow" in result.stderr, result.stderr
-        print(f"{version}: UBSan and ASan+UBSan binaries detect signed overflow", flush=True)
+        print(f"{version}: UBSan binary detects signed overflow", flush=True)
+        verify_sanitizer_guard(bazel, root, output, strict)
         failure = bazel("cquery", bundle, success=False)
         assert "Runtime publication requires" in failure, failure
 

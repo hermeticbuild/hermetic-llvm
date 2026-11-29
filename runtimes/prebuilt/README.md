@@ -297,6 +297,7 @@ reuse is a secondary benefit, not a required integration for this feature.
 bazel test //runtimes/prebuilt:catalog_tests \
   //prebuilt/runtimes:package_test //prebuilt/runtimes:produce_test \
   //prebuilt/runtimes:execute_test //prebuilt/runtimes:verify_libc_test
+bazel test //tests/darwin_sanitizers:guard_test
 python3 prebuilt/runtimes/integration_test.py \
   --llvm-version 23.1.2 --llvm-version 23.1.6
 # On macOS, build for the other CPU while running a native execution tool.
@@ -354,8 +355,16 @@ For the exact executed combinations and known failures, see the plan's
 [current-head verification matrix](../../plans/precompiled-runtime-catalogs.md#current-head-verification-recipe-revision-8).
 In particular, current Darwin bundles contain compiler-rt, not C++ libraries:
 applications use SDK shared libc++. ASan and UBSan individually pass the C++
-exception probe, but their combination aborts on a typed catch with both source
-and downloaded runtimes on LLVM 23.1.2 and 23.1.6. Musl's ordinary static-C++
+exception probe. Their combination with LLD and exceptions enabled hits
+[LLVM #224309](https://github.com/llvm/llvm-project/issues/224309), with both
+source and downloaded runtimes. The toolchain now rejects that unsafe
+configuration during compilation. Select `--@llvm//config:darwin_linker=apple`,
+disable exceptions, or disable only UBSan's `function` check; see
+[the macOS sanitizer configuration guide](../../README.md#macos-sanitizers-and-c-exceptions)
+for exact options and tradeoffs. Archive origin does not change this restriction.
+The Darwin integration harness checks the diagnostic and exercises all three
+workarounds with both runtime origins, including deliberate sanitizer findings
+and typed catches where exceptions remain enabled. Musl's ordinary static-C++
 consumers pass; requesting shared C++ fails under its forced static-libc policy,
 and normal musl/MSan applications are rejected during analysis. These are not
 fully supported combinations merely because archives can be built.

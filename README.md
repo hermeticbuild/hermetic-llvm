@@ -224,6 +224,48 @@ If you wish to setup things manually, you will likely require a few flags:
 prebuilt; clang-cl still emits the MSVC target ABI. Source-built bootstrap
 stages also support native Windows execution. See "Windows" section.
 
+### macOS sanitizers and C++ exceptions
+
+On macOS arm64, LLD (`ld64.lld`) can skip C++ catch handlers and abort when
+ASan and UBSan's `function` check are combined
+([LLVM #224309](https://github.com/llvm/llvm-project/issues/224309)). This was
+reproduced with LLVM 23.1.2 and 23.1.6 using both source and downloaded runtimes.
+It is a linker/unwind-metadata bug, not a missing runtime or an inherent
+incompatibility between ASan and UBSan.
+
+The default LLD toolchain rejects this combination during C++ compilation with
+`UNSUPPORTED DARWIN SANITIZER CONFIGURATION`. The guard checks effective
+compiler flags, including target-local settings. It conservatively rejects
+exceptions-enabled code even if that particular source does not throw: a later
+exception from a dependency could otherwise trigger the failure.
+
+Choose one of these explicit configurations:
+
+| Configuration | Exceptions | Sanitizer coverage |
+| --- | --- | --- |
+| `--@llvm//config:darwin_linker=apple` | Enabled | Full ASan + UBSan |
+| `--features=no_exceptions` (or `-fno-exceptions` in C++ compile options) | Disabled | Full ASan + UBSan |
+| `--cxxopt=-fno-sanitize=function` | Enabled | ASan + UBSan except the function-type check |
+
+For example, to retain exceptions and all sanitizer checks:
+
+```sh
+bazel test --@llvm//config:asan=true --@llvm//config:ubsan=true \
+  --@llvm//config:darwin_linker=apple //...
+```
+
+`darwin_linker` defaults to `lld`. `apple` explicitly uses `/usr/bin/ld` and
+requires an installed Apple linker compatible with the configured SDK on the
+macOS execution machine; that linker is not downloaded or made hermetic by
+this project. Runtime construction keeps
+its separate LLD policy. Use this setting rather than only overriding
+`-fuse-ld` in `linkopts`, so compilation's guard and final linking agree; do not
+override it with contradictory raw linker options.
+
+ASan alone, UBSan alone, C compilation and non-arm64 targets are not rejected
+by this guard. Simply never throwing an exception is not a configuration the
+build can verify; explicitly disable exceptions if choosing that workaround.
+
 ### WASI
 
 Wasm32 C programs are supported with statically linked wasi-libc.

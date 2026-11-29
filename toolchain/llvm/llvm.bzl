@@ -509,6 +509,10 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = ""):
         name = "macos_target_headers",
         srcs = [
             ":builtin_resource_include_dir",
+            # The forced safety header is a toolchain textual header, just
+            # like resource/SDK headers. Declare it in crosstool so strict
+            # layering and header modules keep their dependency guarantees.
+            "@llvm//toolchain/args/macos:_lld_sanitizer_exception_guard_header",
             "@macos_sdk//sysroot",
             "@llvm//sanitizers:sanitizers_headers_include_search_directory",
             # Match the libc++ include paths.

@@ -778,8 +778,43 @@ Both combined-sanitizer clean probes terminate with an uncaught
 problem too, not an archive-only failure. Static Darwin C++, downloadable
 Darwin C++ libraries and internal Darwin symbolization are not verified.
 A passing smaller diagnostic fixture does not establish full C++ exception
-support; this combination needs a source-runtime fix before it is advertised
-as working.
+support. Diagnosis identified the LLD unwind-metadata defect tracked in
+[LLVM #224309](https://github.com/llvm/llvm-project/issues/224309): ASan plus
+UBSan's `function` check gives `main` an unusable unwind entry. Relinking the
+same object with Apple's linker passes; disabling only the function check
+also passes under LLD. Those comparisons were verified on both LLVM versions.
+
+The follow-up safety guard now rejects exceptions-enabled C++ under that
+combination during compilation, before it can produce a deceptively successful
+link. It checks actual compiler features, so target-local `no_exceptions` and
+`-fno-sanitize=function` settings are honored. It applies equally to source
+and downloaded runtimes, but not to runtime construction, ordinary C, other
+target platforms, or either sanitizer alone. The rejection is conservative:
+the build cannot prove that an exceptions-enabled application will never throw.
+
+The explicit `--@llvm//config:darwin_linker=apple` setting retains exceptions
+and all checks, using the installed `/usr/bin/ld`; it is an opt-in host-tool
+dependency, not a newly hermetic linker. LLD remains the default, and runtime
+construction retains its own linker policy. The other supported workarounds
+disable exceptions or only the function-type check. See the
+[configuration guide](../README.md#macos-sanitizers-and-c-exceptions).
+The original table above records the pre-guard failure, not a failure of the
+new Apple-linker configuration. Portable compiler probes test diagnostics and
+effective option ordering, and the Darwin harness checks both runtime origins,
+clean execution, deliberate ASan/UBSan faults and working exception catches.
+
+Follow-up verification passes on native arm64 with LLVM 23.1.2 and 23.1.6:
+both runtime origins reject the unsafe default with the complete diagnostic;
+all three explicit workarounds run clean programs and retain real ASan and
+UBSan findings; Apple-linker and function-check-disabled cases also execute
+typed catches. A separate target-local `features = ["no_exceptions"]` consumer
+runs for both origins. These are 16 passing source/downloaded cases, recorded
+by the harness in `sanitizer-guard-results.json` for the two versions. The
+complete round trips, checksum-failure tests and immutable local staging also
+pass. Ten portable compiler regression tests pass on Bazel 8.5.0 and 9.3.2;
+all existing header-module tests, module-map tests, buildifier and Gazelle's
+diff check pass on Bazel 9.3.2. The guard is declared as a toolchain textual
+header, so strict layering checks are preserved, not disabled.
 
 The current-recipe LLVM 23.1.6 cross-build also passes: downloaded application
 and runtime Mach-O architectures are x86_64, while the separately configured
