@@ -752,6 +752,25 @@ publication tests retain one attempt. This is not native x86_64, cross-target,
 other-sanitizer or debug/custom-profile coverage. The official index remains
 empty and no assets have been published.
 
+### CI integration follow-up
+
+The Darwin forced header is copied into its own generated, namespaced include
+directory and resolved by name through `-isystem`, not an execroot-relative
+`-include` path. Cargo relocates include directories before changing to a crate
+directory, but does not relocate arbitrary forced-include filenames. This
+fixes Cargo's missing-header failure without adding the repository source root
+to the include search path or disabling the guard. Eleven portable compiler
+regressions, including accepted and rejected compilation after changing
+directory, pass on Bazel 8.5.0 and 9.3.2. The native macOS smoke command and
+both versions' C/C++ search-order goldens pass, as do existing header-module
+and module-map tests, buildifier and Gazelle's diff check.
+
+Actual `rules_rs` Cargo builds pass on native Darwin arm64 and from Linux
+aarch64 to both Darwin CPU targets, including both Rust link modes. The
+cross-target executables are inspected, not executed on Linux. Musl analysis
+tests now carry the existing `analysis` tag so Windows CI does not try to
+execute their generated shell test runners. Runtime revision remains `1`.
+
 ### Earlier verification (local prototype snapshot 8)
 
 The following earlier checks use source head `6e57236` and Bazel 9.3.2. They

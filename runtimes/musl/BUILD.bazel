@@ -144,6 +144,7 @@ runtime_alias(
 
 shared_link_policy_test(
     name = "shared_link_policy_test",
+    tags = ["analysis"],
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "//conditions:default": ["@platforms//:incompatible"],

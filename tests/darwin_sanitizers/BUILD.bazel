@@ -5,11 +5,11 @@ py_test(
     size = "small",
     srcs = ["guard_test.py"],
     data = [
-        "//toolchain/args/macos:lld_sanitizer_exception_guard.h",
+        "//toolchain/args/macos:_lld_sanitizer_exception_guard_file",
         "//tools:clang",
     ],
     env = {
         "CLANG": "$(rootpath //tools:clang)",
-        "GUARD": "$(rootpath //toolchain/args/macos:lld_sanitizer_exception_guard.h)",
+        "GUARD": "$(rootpath //toolchain/args/macos:_lld_sanitizer_exception_guard_file)",
     },
 )

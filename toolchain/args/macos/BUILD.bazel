@@ -1,6 +1,8 @@
+load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/args:sysroot.bzl", "cc_sysroot")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
+load("//:directory.bzl", "files_directory")
 load(
     ":macos_minimum_os_flag.bzl",
     "macos_minimum_os_flag",
@@ -10,9 +12,16 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files(["lld_sanitizer_exception_guard.h"])
 
-filegroup(
+copy_file(
+    name = "_lld_sanitizer_exception_guard_file",
+    src = "lld_sanitizer_exception_guard.h",
+    out = "sanitizer_guard/hermetic_llvm/lld_sanitizer_exception_guard.h",
+)
+
+files_directory(
     name = "_lld_sanitizer_exception_guard_header",
-    srcs = ["lld_sanitizer_exception_guard.h"],
+    srcs = [":_lld_sanitizer_exception_guard_file"],
+    path = "sanitizer_guard",
 )
 
 cc_args(
@@ -40,15 +49,21 @@ cc_args_list(
 cc_args(
     name = "_lld_sanitizer_exception_guard",
     actions = ["@rules_cc//cc/toolchains/actions:source_compile_actions"],
+    allowlist_include_directories = [":_lld_sanitizer_exception_guard_header"],
     # Inspect effective compiler features, including target-local no_exceptions
     # and the final -fno-sanitize options. Build-setting-only analysis cannot
     # see these and would incorrectly reject supported configurations.
+    # Cargo build scripts change directory and absolutize -isystem paths, not
+    # arbitrary -include filenames. Resolve the namespaced header through its
+    # declared directory instead of an execroot-relative forced-include path.
     args = [
+        "-isystem",
+        "{guard_headers}",
         "-include",
-        "{guard}",
+        "hermetic_llvm/lld_sanitizer_exception_guard.h",
     ],
     data = [":_lld_sanitizer_exception_guard_header"],
-    format = {"guard": ":_lld_sanitizer_exception_guard_header"},
+    format = {"guard_headers": ":_lld_sanitizer_exception_guard_header"},
 )
 
 cc_args_list(

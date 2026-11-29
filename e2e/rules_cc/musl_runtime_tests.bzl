@@ -179,9 +179,10 @@ def _runtime_builder_policy_test_impl(ctx):
 _runtime_builder_policy_test = unittest.make(_runtime_builder_policy_test_impl)
 
 def musl_runtime_tests():
-    _runtime_builder_policy_test(name = "musl_runtime_builder_policy_test")
+    _runtime_builder_policy_test(name = "musl_runtime_builder_policy_test", tags = ["analysis"])
     native.test_suite(
         name = "musl_shared_link_policy_test",
+        tags = ["analysis"],
         tests = ["@llvm//runtimes/musl:shared_link_policy_test"],
     )
 
@@ -190,6 +191,7 @@ def musl_runtime_tests():
     for library, test in [("libcxx", _msan_libcxx_rejected_test), ("libstdcxx", _msan_libstdcxx_rejected_test)]:
         test(
             name = "musl_{}_msan_rejected_test".format(library),
+            tags = ["analysis"],
             target_under_test = "@llvm//toolchain/args:msan_flags",
             target_compatible_with = select({
                 "@platforms//os:linux": [],
@@ -204,6 +206,7 @@ def musl_runtime_tests():
     ]:
         test(
             name = name,
+            tags = ["analysis"],
             target_under_test = "@llvm//toolchain/args:msan_flags",
             target_compatible_with = select({
                 "@platforms//os:linux": [],
@@ -216,12 +219,14 @@ def musl_runtime_tests():
     ]:
         test(
             name = name,
+            tags = ["analysis"],
             target_under_test = "@llvm//toolchain/args/linux:musl_interpreter",
             expected = expected,
         )
     for name, test in [("musl_relative_interpreter_test", _relative_interpreter_test), ("musl_origin_interpreter_test", _origin_interpreter_test)]:
         test(
             name = name,
+            tags = ["analysis"],
             target_under_test = "@llvm//toolchain/args/linux:musl_interpreter",
         )
     for setting, expected in [("musl_linkage", "static"), ("musl_dynamic_linker", "/exec-only/ld.so")]:
@@ -231,6 +236,7 @@ def musl_runtime_tests():
         )
         _exec_setting_test(
             name = setting + "_exec_setting_test",
+            tags = ["analysis"],
             target_under_test = ":" + setting + "_exec_setting",
             expected = expected,
         )

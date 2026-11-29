@@ -8,18 +8,25 @@ integration harness, including the installed Apple linker opt-in.
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
 
 class DarwinSanitizerGuardTest(unittest.TestCase):
-    def compile(self, *flags, target="arm64-apple-macos14", language="c++"):
+    def compile(self, *flags, target="arm64-apple-macos14", language="c++", cwd=None):
+        guard = Path(os.environ["GUARD"]).resolve()
+        # Match the toolchain's forced-include convention. Foreign build systems
+        # can relocate the -isystem directory before changing to a crate/build
+        # directory; the include name itself must not depend on the execroot.
+        include = ["-isystem", str(guard.parent.parent),
+                   "-include", "hermetic_llvm/" + guard.name]
         return subprocess.run(
             # LLVM's multicall binary dispatches on argv[0]; do not resolve
             # the clang symlink to the underlying executable named llvm.
             [os.path.abspath(os.environ["CLANG"]), "-target", target,
-             "-x", language, "-fsyntax-only", "-include",
-             str(Path(os.environ["GUARD"]).resolve()), *flags, "-"],
+             "-x", language, "-fsyntax-only", *include, *flags, "-"],
             input="int main(void) { return 0; }\n", text=True, capture_output=True,
+            cwd=cwd,
         )
 
     def assert_accepted(self, *flags, **kwargs):
@@ -38,6 +45,11 @@ class DarwinSanitizerGuardTest(unittest.TestCase):
 
     def test_rejects_combination_even_without_throwing_source(self):
         self.assert_rejected("-fsanitize=address,undefined")
+
+    def test_forced_include_survives_foreign_build_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assert_accepted(cwd=directory)
+            self.assert_rejected("-fsanitize=address,undefined", cwd=directory)
 
     def test_rejects_separate_flags_and_function_only(self):
         self.assert_rejected("-fsanitize=undefined", "-fsanitize=address")
