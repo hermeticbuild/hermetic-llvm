@@ -24,6 +24,18 @@ def _capture_impl(settings, _attr):
         for name in _NATIVE_OPTIONS
     }
 
+    # Bazel 8/9 expose the list of compilation modes; Bazel 10's option
+    # converter exposes the canonical command-line spelling instead. Keep
+    # archive compatibility and the split-debug guard identical on both APIs.
+    fission = values["fission"]
+    if type(fission) == "string":
+        if fission == "no":
+            values["fission"] = []
+        elif fission == "yes":
+            values["fission"] = ["fastbuild", "opt", "dbg"]
+        else:
+            values["fission"] = fission.split(",")
+
     # A label/path is not a fingerprint of an FDO file's contents. Some native
     # option values are opaque Java objects, whose string forms lose their
     # settings entirely. Neither is safe to use as an archive compatibility key.

@@ -88,7 +88,7 @@ def profile_test_suite(name):
                 _profile_test(name = test_name, target_under_test = ":" + test_name + "_case", expected_mode = effective)
                 tests.append(":" + test_name)
     for policy, effective in [("optimized", "opt"), ("debug", "dbg")]:
-        for suffix, fission in [("off", []), ("opt", ["opt"]), ("dbg", ["dbg"]), ("all", ["fastbuild", "opt", "dbg"])]:
+        for suffix, fission in [("off", []), ("opt", ["opt"]), ("dbg", ["dbg"]), ("opt_dbg", ["opt", "dbg"]), ("all", ["fastbuild", "opt", "dbg"])]:
             test_name = "{}_fission_{}_{}".format(name, policy, suffix)
             _profile_case(
                 name = test_name + "_case",
