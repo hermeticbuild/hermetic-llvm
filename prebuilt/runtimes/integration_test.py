@@ -316,7 +316,7 @@ int main() {
                         "@platforms//cpu:" + target_cpu, "@platforms//cpu:" + execution_cpu,
                     }, entries
             flags = [strict, "--@llvm//config:asan=true"]
-            bazel("build", *flags, "//:clean", "//:fault", "//:execution_probe", target)
+            bazel("build", *flags, "--output_groups=+execution_tool", "//:clean", "//:fault", "//:execution_probe", target)
             # The same label also exists in cfg=exec through execution_probe.
             # Select the top-level configuration instead of the first filename.
             files = bazel("cquery", *flags, "config(set(//:clean //:fault //:execution_probe " + target + "), target)", "--output=files").splitlines()
@@ -329,8 +329,9 @@ int main() {
             assert architecture == {"aarch64": "arm64", "x86_64": "x86_64"}[target_cpu], architecture
             probe = next(line for line in files if line.startswith("bazel-out/") and line.endswith("/execution_probe.txt"))
             assert (output / "execroot/_main" / probe).read_text().strip() == "runtime consumer", probe
-            tool_files = bazel("cquery", *flags, "deps(//:execution_probe)", "--output=files").splitlines()
-            tool = next(line for line in tool_files if line.startswith("bazel-out/") and "-exec/" in line and line.endswith("/clean"))
+            tool_files = bazel("cquery", *flags, "//:execution_probe", "--output_groups=execution_tool", "--output=files").splitlines()
+            assert len(tool_files) == 1, tool_files
+            tool = tool_files[0]
             architecture = subprocess.check_output(["/usr/bin/lipo", "-archs", str(output / "execroot/_main" / tool)], text=True).strip()
             assert architecture == {"aarch64": "arm64", "x86_64": "x86_64"}[execution_cpu], architecture
             report = {"llvm_version": version, "execution_cpu": execution_cpu, "target_cpu": target_cpu,

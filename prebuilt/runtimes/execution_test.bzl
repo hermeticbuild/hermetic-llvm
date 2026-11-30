@@ -16,7 +16,12 @@ def _execution_probe_impl(ctx):
         arguments = [ctx.executable.tool.path, output.path],
         command = '"$1" > "$2"',
     )
-    return [DefaultInfo(files = depset([output]))]
+    return [
+        DefaultInfo(files = depset([output])),
+        # A cached probe output need not materialize its executable input.
+        # Request this group to retain/execute the exact configured tool.
+        OutputGroupInfo(execution_tool = depset([ctx.executable.tool])),
+    ]
 
 execution_probe = rule(
     implementation = _execution_probe_impl,

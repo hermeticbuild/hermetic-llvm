@@ -288,15 +288,20 @@ int main() {
         execution_results = {}
         for origin in ["source", "downloaded"]:
             active = [*flags, source if origin == "source" else strict]
-            bazel("build", *active, "//:execution_probe")
+            bazel("build", *active, "--output_groups=+execution_tool", "//:execution_probe")
             probe = next(line for line in files(active, "//:execution_probe") if line.endswith("/execution_probe.txt"))
             assert (execution_root / probe).read_text().strip() == "libc++", probe
-            tool_files = bazel("cquery", *active, "filter('^//:clean$', deps(//:execution_probe))", "--output=files").splitlines()
+            tool_files = bazel("cquery", *active, "//:execution_probe", "--output_groups=execution_tool", "--output=files").splitlines()
             tool = execution_root / next(line for line in tool_files if line.endswith("/clean"))
             verify_elf_cpu(tool, cpu)
             assert "libc.so.6" in subprocess.check_output(["readelf", "--dynamic", tool], text=True)
             receipt = _retain_binary(tool, inspection_root / "native-tools" / origin / "clean", root, cpu)
-            execution_results[origin] = {"cxx_library": "libc++", "libc": "glibc", "passed": True, **receipt}
+            tool_env = dict({key: value for key, value in os.environ.items() if not key.startswith("LD_")}, PATH="")
+            ran = execute([str(tool)], env=tool_env)
+            assert ran.returncode == 0 and ran.stdout.strip() == "libc++", (ran.returncode, ran.stdout, ran.stderr)
+            execution_results[origin] = {"cxx_library": "libc++", "libc": "glibc", "passed": True,
+                                         "executed": True, "exit": ran.returncode, "stdout": ran.stdout,
+                                         "stderr": ran.stderr, **receipt}
         (root / "musl-execution-results.json").write_text(json.dumps(execution_results, indent=2) + "\n")
         rejected = bazel("cquery", *flags, "--@llvm//config:musl_linkage=static", "--@llvm//config:msan=true",
                          "@llvm//toolchain/args:msan_flags", success=False)

@@ -162,11 +162,11 @@ int main(int argc, char**) {
         return result.stdout if success else diagnostic
 
     def execution_probe(flags, policy):
-        bazel("build", policy, *flags, "//:execution_probe")
+        bazel("build", policy, *flags, "--output_groups=+execution_tool", "//:execution_probe")
         files = bazel("cquery", policy, *flags, "//:execution_probe", "--output=files").splitlines()
         probe = next(path for path in files if path.startswith("bazel-out/") and path.endswith("execution_probe.txt"))
         assert (output / "execroot/_main" / probe).read_text().strip() == "libc++", files
-        tools = bazel("cquery", policy, *flags, "deps(//:execution_probe)", "--output=files").splitlines()
+        tools = bazel("cquery", policy, *flags, "//:execution_probe", "--output_groups=execution_tool", "--output=files").splitlines()
         binaries = [path for path in tools if path.startswith("bazel-out/") and path.endswith("/clean")]
         assert len(binaries) == 1, binaries
         identity = hashlib.sha256(json.dumps([flags, policy]).encode()).hexdigest()[:16]

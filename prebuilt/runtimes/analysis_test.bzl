@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//runtimes/prebuilt:defs.bzl", "runtime_alias")
 load("//runtimes/prebuilt:profile.bzl", "runtime_profile")
 load(":defs.bzl", "runtime_bundle")
+load(":execution_test.bzl", "execution_probe")
 
 def _reject_impl(ctx):
     env = analysistest.begin(ctx)
@@ -43,6 +44,19 @@ def _strict_impl(ctx):
     env = analysistest.begin(ctx)
     asserts.expect_failure(env, "SPLIT-DWARF RUNTIME DELIVERY IS NOT IMPLEMENTED")
     return analysistest.end(env)
+
+def _execution_tool_impl(ctx):
+    env = analysistest.begin(ctx)
+    groups = analysistest.target_under_test(env)[OutputGroupInfo]
+    asserts.true(env, hasattr(groups, "execution_tool"), "Expose the tool as a top-level verification output")
+    if hasattr(groups, "execution_tool"):
+        tools = groups.execution_tool.to_list()
+        asserts.equals(env, 1, len(tools))
+        for tool in tools:
+            asserts.true(env, any([tool.path in action.argv for action in analysistest.target_actions(env)]), "The output group must contain the actual executed tool")
+    return analysistest.end(env)
+
+_execution_tool_test = analysistest.make(_execution_tool_impl)
 
 _COMMON = {str(Label("//config:runtime_allow_download")): False}
 
@@ -155,6 +169,11 @@ def publication_test_suite(name):
         tags = ["manual"],
     )
     tests = []
+    tool_fixture = name + "_execution_fixture"
+    execution_probe(name = tool_fixture, tool = ":package", tags = ["manual"])
+    tool_test = name + "_execution_tool"
+    _execution_tool_test(name = tool_test, target_under_test = ":" + tool_fixture)
+    tests.append(":" + tool_test)
 
     # Analysis only: a fake dylib exercises the separate dSYM producer action
     # without compiling compiler-rt or needing an installed system Python.
