@@ -111,6 +111,24 @@ msan_cc_binary, _msan_cc_binary_internal = with_cfg(cc_binary).set(
     True,
 ).build()
 
+# The same positive MSan test must work with GCC's standard library, whose
+# runtime boundary used to clear instrumentation. Keep host/target flags in
+# sync because exec_test builds the binary in cfg=exec.
+msan_libstdcxx_cc_binary, _msan_libstdcxx_cc_binary_internal = with_cfg(cc_binary).set(
+    Label("@llvm//config:msan"),
+    True,
+).set(
+    Label("@llvm//config:host_msan"),
+    True,
+).set(
+    "platforms",
+    select({
+        "@platforms//cpu:aarch64": [Label("//:linux_aarch64_libstdcxx")],
+        "@platforms//cpu:x86_64": [Label("//:linux_x86_64_libstdcxx")],
+        "//conditions:default": [],
+    }),
+).build()
+
 dfsan_cc_binary, _dfsan_cc_binary_internal = with_cfg(cc_binary).set(
     Label("@llvm//config:dfsan"),
     True,
@@ -334,6 +352,22 @@ asan_filegroup, _asan_filegroup_internal = with_cfg(native.filegroup).set(
     Label("@llvm//config:asan"),
     True,
 ).build()
+
+def _instrumented_libstdcxx_filegroup(sanitizer):
+    return with_cfg(native.filegroup).set(
+        Label("@llvm//config:" + sanitizer),
+        True,
+    ).set(
+        "platforms",
+        select({
+            "@platforms//cpu:aarch64": [Label("//:linux_aarch64_libstdcxx")],
+            "@platforms//cpu:x86_64": [Label("//:linux_x86_64_libstdcxx")],
+            "//conditions:default": [],
+        }),
+    ).build()
+
+asan_libstdcxx_filegroup, _asan_libstdcxx_filegroup_internal = _instrumented_libstdcxx_filegroup("asan")
+msan_libstdcxx_filegroup, _msan_libstdcxx_filegroup_internal = _instrumented_libstdcxx_filegroup("msan")
 
 lsan_cc_test, _lsan_cc_test_internal = with_cfg(cc_test).set(
     Label("@llvm//config:lsan"),

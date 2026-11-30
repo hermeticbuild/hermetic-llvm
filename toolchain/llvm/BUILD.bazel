@@ -13,6 +13,7 @@ bzl_library(
         ":component_tools",
         "//:directory",
         "//runtimes:module_map",
+        "//toolchain:declare_toolchains",
         "//toolchain:selects",
         "@bazel_lib//lib:copy_file",
         "@bazel_skylib//rules:native_binary",

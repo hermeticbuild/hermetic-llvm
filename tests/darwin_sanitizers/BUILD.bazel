@@ -1,0 +1,18 @@
+load("@rules_python//python:defs.bzl", "py_test")
+load(":native_tests.bzl", "darwin_runtime_tests")
+
+darwin_runtime_tests()
+
+py_test(
+    name = "guard_test",
+    size = "small",
+    srcs = ["guard_test.py"],
+    data = [
+        "//toolchain/args/macos:_lld_sanitizer_exception_guard_file",
+        "//tools:clang",
+    ],
+    env = {
+        "CLANG": "$(rootpath //tools:clang)",
+        "GUARD": "$(rootpath //toolchain/args/macos:_lld_sanitizer_exception_guard_file)",
+    },
+)

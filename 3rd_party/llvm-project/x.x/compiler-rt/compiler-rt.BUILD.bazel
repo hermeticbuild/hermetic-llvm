@@ -782,6 +782,7 @@ cc_library(
         ],
         "//conditions:default": [],
     }),
+    visibility = ["@llvm//runtimes/musl:__pkg__"],
     deps = select({
         # Clang only defaults to outline atomics on Linux-like targets, so
         # nothing calls the __aarch64_* helpers on macOS or Windows.
@@ -1504,6 +1505,15 @@ cc_library(
         "@llvm-project//llvm:Symbolize",
     ],
     alwayslink = True,
+)
+
+# Let external e2e workspaces compile the wrappers without exposing the private
+# implementation as a link dependency or requiring an unsupported sanitizer.
+filegroup(
+    name = "sanitizer_common_symbolizer_compile_test_inputs",
+    testonly = True,
+    srcs = [":sanitizer_common_symbolizer_internal_impl"],
+    visibility = ["//visibility:public"],
 )
 
 cc_unsanitized_library(
