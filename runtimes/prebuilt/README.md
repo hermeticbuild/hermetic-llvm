@@ -18,21 +18,27 @@ The official catalog is intentionally conservative. Projects can maintain
 their own catalogs for tuned runtimes, additional platforms, libc++ or
 libstdc++ versions, and verified instrumentation combinations. The checked-in
 official index starts empty: it must only list assets that have actually been
-published. Producers cover Darwin compiler-rt and Linux glibc compiler-rt/C++
-libraries. Publication must pass the corresponding executable integration tests;
-merely listing a library in an archive does not establish sanitizer support.
+published. Producers cover Darwin compiler-rt, Linux glibc/musl compiler-rt and
+C++ libraries, and musl libc. Publication must pass the corresponding executable
+integration tests; merely listing a library in an archive does not establish
+sanitizer support.
 
 | Producer | Platforms | Library/instrumentation variants |
 | --- | --- | --- |
 | `compiler_rt_darwin` | macOS arm64, x86_64 | ASan, UBSan and their combination |
-| `compiler_rt_linux` | Linux glibc aarch64, x86_64 | Unsanitized compiler-rt providing ASan, MSan and UBSan |
-| `cxxstdlib_linux` | Linux glibc aarch64, x86_64 | libc++/libc++abi or a selected GCC libstdc++; ordinary, ASan or MSan libraries; LLVM libunwind |
+| `compiler_rt_linux` | Linux glibc/musl aarch64, x86_64 | ASan, MSan and UBSan on glibc; MSan on musl |
+| `cxxstdlib_linux` | Linux glibc/musl aarch64, x86_64 | libc++/libc++abi or a selected GCC libstdc++, with LLVM libunwind; ordinary/ASan/MSan on glibc, ordinary/MSan on musl |
+| `musl_linux` | Linux musl aarch64, x86_64 | Libc, headers and startup objects for ordinary/MSan consumers |
+
+These are producer layouts, not blanket execution-support claims. Darwin Intel
+execution is deferred in this prototype; cross-built inspection is not native
+sanitizer verification. See the plan for the exact verified configurations.
 
 Linux MSan requires an instrumented C++ library, not just `libclang_rt.msan.a`.
 Both C++ library source wrappers preserve the selected ASan/MSan instrumentation.
 The catalog distinguishes ordinary, ASan and MSan C++ variants through required
 features, and constrains the selected library family, exact GCC version when
-applicable, target CPU and glibc ABI. Different library families/versions and
+applicable, target CPU and libc ABI. Different library families/versions and
 instrumented/uninstrumented variants cannot substitute for each other. This
 does not provide MSan on macOS/Windows or make arbitrary uninstrumented project
 dependencies MSan-safe. LLVM libunwind retains its separate source build policy;
@@ -120,6 +126,15 @@ inheritance of arbitrary application flags. Component-required options still
 apply. Use `--@llvm//config:runtimes_optimization_mode=debug` to select the
 existing debug runtime policy.
 
+Mode-dependent `select()` branches in a runtime profile see the runtime's own
+configuration: `optimized` uses Bazel's `opt` mode and `debug` uses `dbg`,
+regardless of the application's `-c` setting. Runtime libraries are not stripped
+by the application's `--strip` policy. Source fallback, archive production and
+prebuilt selection evaluate the profile in that same runtime configuration.
+Fission compatibility records only the runtime's effective mode. For example,
+`--fission=dbg` does not change an optimized runtime's profile; Bazel's normal
+fission behavior for the application and active runtime modes is unchanged.
+
 Application build mode and runtime policy are separate. For example,
 `-c dbg --@llvm//config:runtimes_optimization_mode=optimized` debugs the
 application while retaining optimized runtimes; `-c opt` together with
@@ -134,10 +149,19 @@ flags are an opt-in custom-profile facility, not a promise to publish their
 Cartesian product. Component-required flags may override profile options.
 Generated runtime source paths use a stable `generated/...` prefix in debug
 information and filename-derived diagnostics; application paths are unchanged.
+Clang 23 does not apply that prefix mapping to ASan's module filename. Linux
+archive producers using the minimal compiler must also use
+`--experimental_output_paths=strip` to make
+generated action-input paths independent of Bazel's configuration ID. The
+producer CLI and Linux integration harness set it automatically. The harness
+checks generated ASan libraries with and without UBSan for byte equality.
+Ordinary source builds and downloaded consumers do not
+require this producer option. Immutable staging still rejects differing bytes
+under an existing asset name.
 
-Publication records the selected options, runtime optimization mode, compilation
-mode, enabled/disabled Bazel features, macOS deployment version, and relevant
-native controls including fission, PIC, coverage, stripping, per-file options
+Publication records the selected options, runtime optimization mode, effective
+runtime compilation mode, enabled/disabled Bazel features, macOS deployment
+version, and relevant native controls including fission, PIC, coverage, stripping, per-file options
 and FDO. Application personality features (`no_exceptions`, `no_rtti` and
 `omit_frame_pointer`) are normalized because runtime rules always disable them
 and apply their own component policy. Selection compares the resulting profile
@@ -145,6 +169,39 @@ exactly. In particular it does not
 assume that `-O2`, `-O3`, `-g`, `-march` or `-mtune` variants are interchangeable.
 The same requested profile is used by a source fallback. Additional project
 settings can be required through an entry's `flag_values` map.
+
+Producer Bazel version is recorded separately in `build_provenance`; it does
+not require consumers to use that Bazel version. It does contribute to immutable
+asset identity. Catalogs still reject overlapping compatible entries rather
+than choosing arbitrarily between different producers' builds. Keeping debug
+information at compilation/link time does not by itself establish delivery.
+Darwin shared-library producers generate adjacent `.dSYM` bundles while their
+declared link objects are available. The artifact's `debug_symbols` field records
+the companion directory; imports retain the one-library `DefaultInfo` and expose
+the symbols through runfiles, link inputs and the `runtime_debug_symbols` output
+group. For a selected prebuilt, build its public runtime label with
+`--output_groups=runtime_debug_symbols` to retrieve those files.
+
+The optimized/debug Mach-O round trips pass UUID, import and runtime-owned line
+checks for the helper and all four shared compiler-rt libraries (ASan, UBSan,
+LSan and TSan). The producer is hidden, and removing the downloaded dSYM prevents
+the lookup. These cross-build checks establish symbol delivery, not native Darwin
+execution or sanitizer correctness. Split-DWARF delivery is not implemented:
+active runtime `--fission` modes or custom runtime split-DWARF options use
+source fallback, and strict-prebuilt requests fail. This includes Clang's
+low-level `-split-dwarf-file`/`-split-dwarf-output` options forwarded through
+`-Xclang` or `-Wp,`, not just the driver's `-gsplit-dwarf` spelling. Producers
+reject such profiles instead of silently omitting their DWO/DWP payloads. This
+restriction does not apply to ordinary `-g` runtime debug information or to application
+fission when it is inactive in the runtime's own compilation mode.
+Precompiled split-DWARF is intentionally outside this prototype's scope. A
+supported upstream debug-import API and automatic end-to-end delivery are
+separate follow-up work; the source fallback and explicit errors remain.
+Linux x86_64's separate symbol probe passes all four combinations
+of optimized/debug policy and static/shared runtime libraries: a downloaded
+runtime-owned source line resolves with the producer workspace hidden, application
+debug information disabled and external symbolizers unavailable. This verifies
+runtime-owned lines, not just application frames.
 
 Native FDO inputs and opaque native option values that cannot be fingerprinted
 are source-only for now: they never match an archive, and publication rejects
@@ -174,14 +231,18 @@ builds from source, then stages checksummed `.tar.gz` files, `catalog.json`
 and `SHA256.txt`. It does not upload anything. Repeat for another version or
 use `--merge path/to/existing/catalog.json`; existing releases are preserved,
 and immutable IDs cannot be overwritten with different entries. Asset names
-include the target CPU, exact LLVM version and a compatibility digest covering
-the build profile, library/ABI constraints and feature capabilities.
+include the target CPU, exact LLVM version and a digest covering compatibility
+metadata and producer provenance. The manifest also records separate profile,
+compatibility and provenance hashes.
 
-The example stages the default `fastbuild` target profile. For an application's
-`-c opt` profile, repeat it with `--bazel-option=-c --bazel-option=opt`; other
-configuration variants can be staged and merged in the same way. Exact matching
-means an unstaged configuration falls back to source rather than reusing a
-different build mode's archive.
+The default optimized runtime archive is shared by ordinary application
+`fastbuild`, `opt` and `dbg` builds; there is no need to stage it three times.
+Stage a separate debug runtime with
+`--bazel-option=--@llvm//config:runtimes_optimization_mode=debug`. Other explicit
+runtime profiles, ABIs and instrumentation variants still need their own
+matching archives. Native target/execution recipes reuse one archive when all
+their metadata matches; cross-builds and differing host profiles remain
+independently selected.
 
 The second bundle covers the execution configuration used by helper
 tools, for the CPU selected when producing that bundle; it does not also provide
@@ -240,14 +301,18 @@ For a custom `runtime_bundle` in your project, omit `--llvm-version`, pass
 `--workspace`, and repeat `--bundle` for its components. Pass configuration
 options using `--bazel-option=--@llvm//config:runtime_profile=//toolchains:my_profile`.
 The producer always disables runtime downloads to avoid repackaging an existing
-prebuilt. Custom LLVM source overrides currently disable official prebuilt
-matching and publication; indexed release sources with custom runtime profiles
+prebuilt and sets `--experimental_output_paths=strip` for stable paths in
+path-mapping-capable runtime actions. These policies override conflicting
+`--bazel-option` values. Custom LLVM source overrides currently disable official
+prebuilt matching and publication; indexed release sources with custom runtime profiles
 are supported.
 
 `runtime_bundle` is defined in `@llvm//prebuilt/runtimes:defs.bzl`. Its `srcs`
 and JSON `artifacts` descriptors are paired in order. Each descriptor supplies
 `name` (the facade key, e.g. `libcxx/libcxx.static`), `kind`
 (`static`, `shared`, `file` or `directory`) and archive-relative `path`.
+Archive paths and facade keys use relative POSIX components: absolute paths,
+`.`/`..`, backslashes and colons (including Windows drives/streams) are rejected.
 Libraries provide `CcInfo`; directories preserve header `DirectoryInfo`.
 Derived GNU link filenames and the libstdc++ shared-soname alias reuse the
 selected base library; they do not need duplicate catalog entries.
@@ -255,6 +320,18 @@ Component, variant, target triple, OS/CPU/ABI constraints, and feature
 capabilities are explicit. Include required headers as well as libraries for a
 standalone package. A custom libstdc++ archive must constrain its selected GCC
 version and libc ABI, not just claim `libstdc++` compatibility in general.
+Packaging and dSYM tools use the configured execution-platform Python runtime,
+not the target interpreter or a system-Python bootstrap.
+
+Built-in bundles also include LLVM license texts, GCC's root `COPYING*` files
+for GNU C++ libraries, and musl's `COPYRIGHT` for musl bundles. The manifest's
+`notices` array inventories their archive-relative paths. Custom recipes can
+add files or filegroups with `notice_files`; files are installed under
+`licenses/` by basename. Rename conflicting basenames before packaging.
+Selected prebuilt library labels expose these files through runfiles, link
+inputs and `--output_groups=runtime_notices`, while their normal `DefaultInfo`
+still contains only the library. Publication still needs a separate review of
+the complete source/license inventory; these inputs do not certify that review.
 
 ## Capabilities and compatibility
 
@@ -301,6 +378,9 @@ bazel test //runtimes/prebuilt:catalog_tests \
 bazel test //tests/darwin_sanitizers:guard_test
 python3 prebuilt/runtimes/integration_test.py \
   --llvm-version 23.1.2 --llvm-version 23.1.6
+# Check the independent debug runtime policy in a separate workspace.
+python3 prebuilt/runtimes/integration_test.py \
+  --llvm-version 23.1.6 --runtime-optimization debug
 # On macOS, build for the other CPU while running a native execution tool.
 python3 prebuilt/runtimes/integration_test.py \
   --llvm-version 23.1.6 --cross-target
@@ -313,13 +393,42 @@ python3 prebuilt/runtimes/linux_integration_test.py \
 python3 prebuilt/runtimes/linux_integration_test.py \
   --llvm-version 23.1.6 --glibc-version 2.17 --library libcxx \
   --variant default --mode opt --runtime-optimization optimized
+
+# Linux: cross-build applications while actually executing a native build tool.
+# Run on x86_64; foreign target programs are inspected, not executed.
+python3 prebuilt/runtimes/linux_integration_test.py \
+  --llvm-version 23.1.6 --target-cpu aarch64 \
+  --library libcxx --library libstdcxx --variant msan \
+  --mode opt --runtime-optimization optimized
+
+# Linux: prove runtime-owned source lines survive static/shared archive import.
+# This separate manual test hides producer files and disables external tools.
+python3 prebuilt/runtimes/symbol_delivery_test.py --llvm-version 23.1.6
+
+# Linux or macOS: prove Darwin runtime/dSYM UUIDs and isolated source lines.
+# This checks symbol delivery; cross-built Darwin programs are not executed.
+python3 prebuilt/runtimes/darwin_debug_test.py \
+  --llvm-version 23.1.6 --target-cpu aarch64 --verify-compiler-rt
+
+# Linux: bounded per-version/CPU static/shared and C++26 compilation matrix.
+bash prebuilt/runtimes/gcc_matrix_test.sh /path/to/disk-backed-gcc-work
 ```
+
+Bound the total workers/JVM heaps and serialize heavyweight checks on constrained
+hosts, preferably using a Linux machine rather than a competing macOS VM. Do not place
+build work in a RAM-backed `/tmp`. Packaging and staging stream large runtime
+files instead of loading complete archives into memory. Fixture/packager unit
+tests do not establish that the manual symbol or full GCC matrix has passed;
+see the [verified scope and rollout requirements](../../plans/precompiled-runtime-catalogs.md#review-and-rollout-sequence).
 
 The Darwin integration test builds real runtimes, serves them over local HTTP,
 checks download policy and profile/feature/target mismatches, verifies the absence
-of runtime compile actions on the prebuilt path, and runs clean and deliberately
-faulting ASan executables. It runs outside the Bazel sandbox because it launches
-nested Bazel builds and a local HTTP server.
+of runtime compile actions on the prebuilt path, and executes ordinary, ASan and
+UBSan clean, typed-exception and deliberately faulty consumers with both runtime
+origins. Combined ASan+UBSan tests cover all four documented workarounds and
+verify the loaded bytes of both sanitizer dylibs. Native checks clear ambient
+DYLD search overrides and bound program execution. They run outside the Bazel
+sandbox because they launch nested Bazel builds and a local HTTP server.
 The `--cross-target` mode builds the application and ASan runtime for the other
 macOS CPU, verifies their Mach-O architectures, and runs a separately configured
 native build tool. It does not execute the cross-target program or claim native
@@ -327,10 +436,14 @@ sanitizer execution coverage for that CPU.
 
 The Linux test builds actual libc++/libc++abi or version-selected libstdc++
 libraries and headers, checks the source compile actions for the requested
-ASan/MSan/debug options, downloads the resulting archives, verifies no C++
-library compilation actions remain on the selected prebuilt path, and runs
-standard-library consumers plus intentionally faulty sanitizer programs. It
-also builds and executes a separate tool in the execution configuration.
+ASan/MSan/debug options, executes source-linked consumers, downloads the resulting
+archives and runs the consumers again. Static and shared C++ linkage both have
+clean and deliberately faulty sanitizer programs; the loaded C++ library bytes
+are checked rather than trusting a successful system-library substitution.
+The prebuilt action graph must not compile the catalogued runtime sources.
+Each origin also builds and executes a separate tool in the execution
+configuration. Cross mode checks target ELF architectures but never executes
+foreign target programs; only its native execution tool runs.
 `--variant ubsan` checks signed-overflow diagnostics. `--verify-custom-profile`
 also builds and selects tuned compiler-rt and C++ bundles for both target and
 execution configurations, then runs static/shared consumers and the build tool.
@@ -345,10 +458,20 @@ address layout. The explicit local option `--msan-startup-attempts 8` retries on
 that exact startup failure with a fresh randomized process; sanitizer findings,
 program failures and exhausted retries still fail. Native publication CI does
 not enable this workaround.
-`results.json` records completed cases; staged archives and a release-URL
+`results.json` records completed cases, including whether target programs
+actually executed, their ELF CPU and checksums, loaded shared-library identity,
+and independently executed build-tool receipts. Verified executable/library
+copies remain under `verified-programs-*` so later configurations cannot
+invalidate those checksums. Cross-build reports mark target execution false;
+successful linking is not execution coverage. Staged archives and a release-URL
 catalog are retained under `published/` only after successful verification.
-The manual workflow tests representative optimized/debug policies on both
-Linux CPU families before allowing its optional draft-release step.
+The prepared manual workflow covers optimized/debug policies on both Darwin
+and Linux CPU families before allowing its optional draft-release step. These
+workflow definitions are not evidence of completed native runs.
+On macOS, the separate Darwin symbol-delivery test also checks runtime-owned
+source lines with Apple's `atos` and requires hiding the downloaded dSYM to
+lose those lines. This does not establish execution support for every sanitizer
+whose dSYM is packaged.
 
 ### Libc execution checks
 
@@ -405,14 +528,20 @@ explicit directory; there are no manual application relinks or host `/lib`
 writes. It also executes fully static applications and bootstrap tools, verifies
 that dynamic bootstrap tools retain their deployment interpreter, and runs an
 independently configured glibc/libc++ execution tool under both runtime origins.
-See the [revision-1 results](../../plans/precompiled-runtime-catalogs.md#current-verification-dynamic-musl-runtime-revision-1).
+See the [initial revision-1 results](../../plans/precompiled-runtime-catalogs.md#initial-native-arm64-verification-dynamic-musl-runtime-revision-1)
+and the [current platform verification](../../plans/precompiled-runtime-catalogs.md#current-native-platform-verification).
 The existing bounded Docker startup retry option is explicit; native
 tests default to one attempt and never retry sanitizer findings.
 
 #### Recorded verification
 
 For the exact executed combinations and known failures, see the plan's
-[recorded verification matrix](../../plans/precompiled-runtime-catalogs.md#earlier-verification-local-prototype-snapshot-8).
+[current verification and scope](../../plans/precompiled-runtime-catalogs.md#review-and-rollout-sequence).
+Native Linux arm64 verification includes all 24 scoped glibc cases under
+optimized/debug policies and 38 musl checks under the optimized policy, with
+both C++ libraries, source/downloaded consumers and independent build tools.
+See the [native arm64 results](../../plans/precompiled-runtime-catalogs.md#linux-arm64-native-source-archive-and-consumer-matrix)
+for retained-byte/checksum evidence and the limits of these claims.
 In particular, current Darwin bundles contain compiler-rt, not C++ libraries:
 applications use SDK shared libc++. ASan and UBSan individually pass the C++
 exception probe. Their combination with LLD and exceptions enabled hits
