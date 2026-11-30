@@ -10,6 +10,9 @@ load("//runtimes/prebuilt:catalog.bzl", "RUNTIME_BUILD_REVISION", "RUNTIME_FEATU
 load("//runtimes/prebuilt:profile.bzl", "PROFILE_ATTRS", "build_profile")
 load("//toolchain/runtimes:configuration.bzl", "runtime_build_configuration")
 
+_PYTHON_BUILD_TOOLCHAIN = "@rules_python//python:exec_tools_toolchain_type"
+_PYTHON_EXEC_GROUP = "runtime_python"
+
 RuntimeBundleInfo = provider(
     "Runtime recipe metadata used to share equivalent native role archives.",
     fields = {"metadata": "Complete runtime recipe, profile and provenance before packaging."},
@@ -64,8 +67,11 @@ def _runtime_bundle_impl(ctx):
     # py_binary's default bootstrap can require a system python3 before it
     # reaches its configured interpreter. These standalone producer scripts
     # need only the selected runtime and stdlib, not that bootstrap launcher.
-    python = ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime
-    interpreter = python.interpreter or python.interpreter_path
+    # The target Python runtime can be a foreign executable when cross-building.
+    # Resolve this public forwarding target in the action's exec configuration;
+    # the exec-tools toolchain selects the corresponding execution platform.
+    python = ctx.attr._python_toolchain[platform_common.ToolchainInfo].py3_runtime
+    interpreter = (python.interpreter or python.interpreter_path) if python else None
     if not interpreter:
         fail("Runtime publication requires a configured Python 3 interpreter")
     python_files = python.files or depset()
@@ -122,7 +128,8 @@ def _runtime_bundle_impl(ctx):
                 outputs = [symbols],
                 mnemonic = "RuntimeDebugSymbols",
                 progress_message = "Collecting standalone debug symbols for %s" % artifact["name"],
-                toolchain = "@rules_python//python:toolchain_type",
+                exec_group = _PYTHON_EXEC_GROUP,
+                toolchain = _PYTHON_BUILD_TOOLCHAIN,
             )
             descriptor["debug_symbols"] = artifact["path"] + ".dSYM"
             inputs.append({"source": symbols.path, "destination": descriptor["debug_symbols"]})
@@ -179,7 +186,8 @@ def _runtime_bundle_impl(ctx):
         outputs = [archive, manifest],
         mnemonic = "RuntimeArchive",
         progress_message = "Packaging %s target runtimes" % ctx.attr.component,
-        toolchain = "@rules_python//python:toolchain_type",
+        exec_group = _PYTHON_EXEC_GROUP,
+        toolchain = _PYTHON_BUILD_TOOLCHAIN,
     )
     return [
         DefaultInfo(files = depset([archive, manifest])),
@@ -203,12 +211,17 @@ runtime_bundle = rule(
         "incompatible_features": attr.string(default = "[]"),
         "base_url": attr.string(),
         "_packager": attr.label(default = ":package.py", allow_single_file = [".py"]),
-        "_dsymutil": attr.label(default = "//tools:dsymutil", allow_files = True, executable = True, cfg = "exec"),
+        "_dsymutil": attr.label(default = "//tools:dsymutil", allow_files = True, executable = True, cfg = config.exec(_PYTHON_EXEC_GROUP)),
         "_dsymutil_driver": attr.label(default = ":debug_symbols.py", allow_single_file = [".py"]),
+        "_python_toolchain": attr.label(
+            default = "@rules_python//python:current_py_toolchain",
+            cfg = config.exec(_PYTHON_EXEC_GROUP),
+            providers = [platform_common.ToolchainInfo],
+        ),
         "_allow_downloads": attr.label(default = "//config:runtime_allow_download"),
     } | PROFILE_ATTRS,
     fragments = ["apple"],
-    toolchains = ["@rules_python//python:toolchain_type"],
+    exec_groups = {_PYTHON_EXEC_GROUP: exec_group(toolchains = [_PYTHON_BUILD_TOOLCHAIN])},
 )
 
 def _execution_bundle_impl(ctx):

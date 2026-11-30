@@ -23,11 +23,14 @@ def _accept_impl(ctx):
 
 def _accept_symbols_impl(ctx):
     env = analysistest.begin(ctx)
-    symbols = [action for action in analysistest.target_actions(env) if action.mnemonic == "RuntimeDebugSymbols"]
-    asserts.equals(env, 1, len(symbols))
-    for action in symbols:
-        asserts.true(env, action.argv[1].endswith("/debug_symbols.py"), str(action.argv))
-        asserts.true(env, any([file.path == action.argv[0] for file in action.inputs.to_list()]), "dSYM interpreter must be a declared action input")
+    expected = ctx.attr._expected_python[platform_common.ToolchainInfo].py3_runtime.interpreter
+    for mnemonic, script in [("RuntimeDebugSymbols", "debug_symbols.py"), ("RuntimeArchive", "package.py")]:
+        actions = [action for action in analysistest.target_actions(env) if action.mnemonic == mnemonic]
+        asserts.equals(env, 1, len(actions))
+        for action in actions:
+            asserts.true(env, action.argv[1].endswith("/" + script), str(action.argv))
+            asserts.true(env, any([file.path == action.argv[0] for file in action.inputs.to_list()]), "Python interpreter must be a declared action input")
+            asserts.equals(env, expected.path, action.argv[0], "Cross-target packaging must execute Python for the execution platform")
     return analysistest.end(env)
 
 def _source_impl(ctx):
@@ -43,7 +46,12 @@ def _strict_impl(ctx):
 
 _COMMON = {str(Label("//config:runtime_allow_download")): False}
 
-_accept_symbols_test = analysistest.make(_accept_symbols_impl, config_settings = _COMMON)
+_accept_symbols_test = analysistest.make(
+    _accept_symbols_impl,
+    # Linux and Intel Mac runs must not execute this target's arm64 Darwin Python.
+    config_settings = _COMMON | {"//command_line_option:platforms": [str(Label("//platforms:macos_aarch64"))]},
+    attrs = {"_expected_python": attr.label(default = "@rules_python//python:current_py_toolchain", cfg = "exec")},
+)
 
 _reject_debug_test = analysistest.make(
     _reject_impl,
