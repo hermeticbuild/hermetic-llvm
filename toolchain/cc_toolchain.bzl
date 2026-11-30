@@ -8,8 +8,10 @@ def cc_toolchain(
         tool_map,
         module_map = None,
         extra_args = None,
+        legacy_tools = [],
         supports_gnu_param_file_quoting = False,
-        requires_compiler_param_files = False):
+        requires_compiler_param_files = False,
+        visibility = None):
     extra_args = extra_args or []
 
     # Link and archive response files share a quoting feature. Enable the GNU
@@ -360,6 +362,8 @@ def cc_toolchain(
         known_features = [name + "_selected_known_features"],
         enabled_features = [name + "_selected_enabled_features"],
         tool_map = tool_map,
+        legacy_tools = legacy_tools,
+        visibility = visibility,
         module_map = module_map,
         static_runtime_lib = name + "_static_runtime_lib",
         dynamic_runtime_lib = name + "_dynamic_runtime_lib",

@@ -8,7 +8,6 @@ ASLR. External symbolizers are disabled. No release assets are uploaded.
 
 import argparse
 import functools
-import hashlib
 import http.server
 import json
 import os
@@ -21,11 +20,13 @@ import tempfile
 import threading
 from urllib.parse import urlsplit
 
-from execute import execute
-from produce import merge_catalogs, stage_archive
+from execute import add_bazel_resource_arguments, bazel_resource_options, execute
+from produce import file_sha256, merge_catalogs, stage_archive, verify_elf_cpu, verify_runtime_notices
+from produce import retain_binary as _retain_binary
 
 
-def run(checkout, root, version, libraries, variants, bazel_options=(), msan_startup_attempts=1, output_dir=None):
+def run(checkout, root, version, libraries, variants, bazel_options=(), msan_startup_attempts=1, output_dir=None, jobs=2, jvm_heap="3g"):
+    startup_options, resource_options = bazel_resource_options(jobs, jvm_heap)
     if version not in json.loads((checkout / "llvm_versions.json").read_text()):
         raise ValueError(f"Not an indexed LLVM version: {version}")
     module = root / "MODULE.bazel"
@@ -122,13 +123,14 @@ int main() {
     published = output_dir or Path(tempfile.mkdtemp(prefix="musl-published-", dir=root))
     published.mkdir(parents=True, exist_ok=True)
     deployment_root = Path(tempfile.mkdtemp(prefix="musl-deploy-", dir=root))
+    inspection_root = Path(tempfile.mkdtemp(prefix="musl-programs-", dir=root))
     output = root / "output"
     execution_root = output / "execroot/_main"
 
     def bazel(command, *args, success=True):
-        invocation = ["bazelisk", f"--output_base={output}", "--host_jvm_args=-Xmx3g", command,
+        invocation = ["bazelisk", *startup_options, f"--output_base={output}", command,
                       "--lockfile_mode=off", "--remote_cache=", "--bes_backend=", "--experimental_remote_downloader=",
-                      "--symlink_prefix=/", "--jobs=4", f"--extra_execution_platforms=@llvm//platforms:linux_{cpu}",
+                      "--symlink_prefix=/", *resource_options, f"--extra_execution_platforms=@llvm//platforms:linux_{cpu}",
                       *bazel_options, *args]
         with (root / "musl-current-bazel.log").open("w") as stream:
             result = subprocess.run(invocation, cwd=root, text=True, stdout=subprocess.PIPE, stderr=stream,
@@ -145,8 +147,6 @@ int main() {
         def log_message(self, *_args):
             pass
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=published))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
     source = "--@llvm//config:runtime_allow_download=false"
     strict = "--@llvm//config:runtime_allow_source_fallback=false"
     entries = []
@@ -157,10 +157,12 @@ int main() {
     def stage(flags, bundles):
         nonlocal entries, release_entries
         bazel("build", source, *flags, *bundles)
-        manifests = [filename for filename in files([source, *flags], *bundles) if filename.endswith(".tar.gz.json")]
+        manifests = [filename for bundle in bundles
+                     for filename in files([source, *flags], bundle) if filename.endswith(".tar.gz.json")]
         assert len(manifests) == len(bundles), manifests
         for filename in manifests:
             entry = stage_archive(execution_root / filename, published)
+            verify_runtime_notices(execution_root / filename.removesuffix(".json"), entry)
             release_entries = merge_catalogs({"schema_version": 1, "archives": release_entries},
                                             {"schema_version": 1, "archives": [entry]})["archives"]
             local = dict(entry, url=f"http://127.0.0.1:{server.server_port}/" + entry["url"].rsplit("/", 1)[1])
@@ -168,6 +170,9 @@ int main() {
                                     {"schema_version": 1, "archives": [local]})["archives"]
         index.write_text(json.dumps({"schema_version": 1, "archives": entries}))
 
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=published))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
     try:
         for library in libraries:
             for variant in variants:
@@ -192,17 +197,20 @@ int main() {
                     for target in targets:
                         name = target.split(":")[1]
                         binary = execution_root / next(line for line in selected_files if line.startswith("bazel-out/") and line.endswith("/" + name))
+                        verify_elf_cpu(binary, cpu)
                         headers = subprocess.check_output(["readelf", "--program-headers", "--wide", binary], text=True)
                         assert f"Requesting program interpreter: {loader}]" in headers, headers
                         assert "GLIBC_" not in subprocess.check_output(["readelf", "--version-info", binary], text=True)
                         trace = subprocess.run([loader, "--list", binary], text=True, capture_output=True, check=True)
                         assert "ld-linux" not in trace.stdout and "libc.so.6" not in trace.stdout, trace.stdout
+                        loaded_sha256 = None
                         if name.endswith("dynamic"):
                             soname = {"libcxx": "libc++.so.1", "libstdcxx": "libstdc++.so.6"}[library]
                             loaded = re.search(re.escape(soname) + r"\s+=>\s+(.+?)\s+\(", trace.stdout)
                             assert loaded, trace.stdout
                             expected = execution_root / next(line for line in selected_files if line.endswith("/" + soname))
-                            assert hashlib.sha256(expected.read_bytes()).digest() == hashlib.sha256(Path(loaded[1]).read_bytes()).digest(), trace.stdout
+                            loaded_sha256 = file_sha256(Path(loaded[1]))
+                            assert file_sha256(expected) == loaded_sha256, trace.stdout
                         env = dict(os.environ, PATH="", MSAN_OPTIONS="exit_code=86:symbolize=1:external_symbolizer_path=:allow_addr2line=0")
                         ran = execute([str(binary)], env=env, msan_startup_attempts=msan_startup_attempts if variant == "msan" else 1)
                         if name.startswith("clean"):
@@ -210,9 +218,11 @@ int main() {
                         else:
                             assert ran.returncode == 86 and "MemorySanitizer: use-of-uninitialized-value" in ran.stderr, (name, ran.returncode, ran.stderr)
                             assert "read_memory" in ran.stderr and re.search(r"fault\.cc:\d+", ran.stderr), ran.stderr
+                        receipt = _retain_binary(binary, inspection_root / library / variant / origin / name, root, cpu)
                         results.append({"library": library, "variant": variant, "origin": origin, "program": name,
                                         "exit": ran.returncode, "stdout": ran.stdout, "stderr": ran.stderr,
-                                        "loader_sha256": hashlib.sha256(loader.read_bytes()).hexdigest()})
+                                        "loader_sha256": file_sha256(loader), "loaded_cpp_sha256": loaded_sha256,
+                                        "loader_trace": trace.stdout, **receipt})
                         (root / "musl-results.json").write_text(json.dumps(results, indent=2) + "\n")
                         print(f"{library}/{variant}/{origin}/{name}: exit {ran.returncode}, linkage and diagnostics verified", flush=True)
                     if origin == "source":
@@ -250,23 +260,27 @@ int main() {
                 bazel("build", *static_flags, "//:clean", "//:bootstrap")
                 for target, expected in [("//:clean", {"libcxx": "libc++", "libstdcxx": "libstdc++"}[library]), ("//:bootstrap", "bootstrap")]:
                     binary = execution_root / next(line for line in files(static_flags, target) if line.endswith("/" + target.split(":")[1]))
+                    verify_elf_cpu(binary, cpu)
                     assert "INTERP" not in subprocess.check_output(["readelf", "--program-headers", binary], text=True)
                     assert "NEEDED" not in subprocess.check_output(["readelf", "--dynamic", binary], text=True)
                     ran = execute([str(binary)], env=dict(os.environ, PATH=""))
                     assert ran.returncode == 0 and ran.stdout.strip() == expected, (ran.returncode, ran.stdout, ran.stderr)
+                    receipt = _retain_binary(binary, inspection_root / library / "default" / origin / (target.split(":")[1] + "-static"), root, cpu)
                     static_results.append({"library": library, "origin": origin, "program": target, "libc_linkage": "static", "passed": True,
-                                           "interpreter": False, "dynamic_libraries": False})
+                                           "interpreter": False, "dynamic_libraries": False, **receipt})
                 # Unlike library/CRT construction, executable construction must
                 # preserve an explicitly configured deployment interpreter.
                 loader = deployment_root / library / "default" / origin / f"ld-musl-{cpu}.so.1"
                 dynamic_flags = [*static_flags, "--@llvm//config:musl_linkage=dynamic", f"--@llvm//config:musl_dynamic_linker={loader}"]
                 bazel("build", *dynamic_flags, "//:bootstrap")
                 binary = execution_root / next(line for line in files(dynamic_flags, "//:bootstrap") if line.endswith("/bootstrap"))
+                verify_elf_cpu(binary, cpu)
                 assert f"Requesting program interpreter: {loader}]" in subprocess.check_output(["readelf", "--program-headers", "--wide", binary], text=True)
                 ran = execute([str(binary)], env=dict(os.environ, PATH=""))
                 assert ran.returncode == 0 and ran.stdout.strip() == "bootstrap", (ran.returncode, ran.stdout, ran.stderr)
+                receipt = _retain_binary(binary, inspection_root / library / "default" / origin / "bootstrap-dynamic", root, cpu)
                 static_results.append({"library": library, "origin": origin, "program": "//:bootstrap", "libc_linkage": "dynamic",
-                                       "passed": True, "interpreter": str(loader)})
+                                       "passed": True, "interpreter": str(loader), **receipt})
         (root / "musl-linkage-results.json").write_text(json.dumps(static_results, indent=2) + "\n")
         # The target remains musl (and may be MSan/GNU C++). A real build tool
         # instead uses its native glibc/libc++ execution platform, both before
@@ -279,8 +293,10 @@ int main() {
             assert (execution_root / probe).read_text().strip() == "libc++", probe
             tool_files = bazel("cquery", *active, "filter('^//:clean$', deps(//:execution_probe))", "--output=files").splitlines()
             tool = execution_root / next(line for line in tool_files if line.endswith("/clean"))
+            verify_elf_cpu(tool, cpu)
             assert "libc.so.6" in subprocess.check_output(["readelf", "--dynamic", tool], text=True)
-            execution_results[origin] = {"cxx_library": "libc++", "libc": "glibc", "passed": True}
+            receipt = _retain_binary(tool, inspection_root / "native-tools" / origin / "clean", root, cpu)
+            execution_results[origin] = {"cxx_library": "libc++", "libc": "glibc", "passed": True, **receipt}
         (root / "musl-execution-results.json").write_text(json.dumps(execution_results, indent=2) + "\n")
         rejected = bazel("cquery", *flags, "--@llvm//config:musl_linkage=static", "--@llvm//config:msan=true",
                          "@llvm//toolchain/args:msan_flags", success=False)
@@ -293,11 +309,13 @@ int main() {
     finally:
         server.shutdown()
         server.server_close()
+        thread.join()
     return results
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    add_bazel_resource_arguments(parser)
     parser.add_argument("--llvm-version", required=True)
     parser.add_argument("--work-dir", type=Path)
     parser.add_argument("--output-dir", type=Path, help="Explicit immutable staging directory; otherwise use a fresh local directory")
@@ -311,7 +329,8 @@ def main():
     checkout = Path(__file__).resolve().parents[2]
     root = args.work_dir or Path(tempfile.mkdtemp(prefix="hermetic-musl-integration-"))
     run(checkout, root, args.llvm_version, args.library or ["libcxx", "libstdcxx"],
-        args.variant or ["default", "msan"], args.bazel_option, args.msan_startup_attempts, args.output_dir)
+        args.variant or ["default", "msan"], args.bazel_option, args.msan_startup_attempts, args.output_dir,
+        jobs=args.jobs, jvm_heap=args.jvm_heap)
 
 
 if __name__ == "__main__":

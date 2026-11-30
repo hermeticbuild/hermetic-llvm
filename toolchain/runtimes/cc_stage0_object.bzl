@@ -1,6 +1,7 @@
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load(":configuration.bzl", "runtime_compilation_mode")
 
 #TODO(cerisier): use a single shared transition
 bootstrap_transition = transition(
@@ -20,6 +21,8 @@ bootstrap_transition = transition(
         "//command_line_option:host_cxxopt": [],
         "//command_line_option:host_conlyopt": [],
         "//command_line_option:host_linkopt": [],
+        "//command_line_option:compilation_mode": runtime_compilation_mode(settings["//config:runtimes_optimization_mode"]),
+        "//command_line_option:strip": "never",
         # CRT objects are deployment-independent, like other runtime archives.
         "//config:musl_linkage": "dynamic",
         "//config:host_musl_linkage": "dynamic",
@@ -55,7 +58,7 @@ bootstrap_transition = transition(
         "//config:host_fuzzer": False,
         "//config:host_profile": False,
     },
-    inputs = [],
+    inputs = ["//config:runtimes_optimization_mode"],
     outputs = [
         "//toolchain:runtime_stage",
         "//command_line_option:copt",
@@ -66,6 +69,8 @@ bootstrap_transition = transition(
         "//command_line_option:host_cxxopt",
         "//command_line_option:host_conlyopt",
         "//command_line_option:host_linkopt",
+        "//command_line_option:compilation_mode",
+        "//command_line_option:strip",
         "//config:musl_linkage",
         "//config:host_musl_linkage",
         "//config:musl_dynamic_linker",

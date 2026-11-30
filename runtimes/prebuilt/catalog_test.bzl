@@ -1,7 +1,7 @@
 """Runtime catalog schema, exact source identity and variant regressions."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":catalog.bzl", "RUNTIME_BUILD_REVISION", "catalog_errors", "compatible_archives", "feature_errors", "features_match", "profile_errors", "profiles_match", "runtime_features")
+load(":catalog.bzl", "RUNTIME_BUILD_REVISION", "catalog_errors", "compatible_archives", "feature_errors", "features_match", "profile_errors", "profiles_match", "runtime_features", "split_debug_requested")
 
 _ENTRY = {
     "id": "llvm-23.1.6-linux-x86_64",
@@ -44,14 +44,32 @@ def _schema_test_impl(ctx):
         ("artifacts", {"x": {"kind": "file", "path": "../outside"}}, "invalid artifact"),
         ("artifacts", {"x": {"kind": "file", "path": "/outside"}}, "invalid artifact"),
         ("artifacts", {"x": {"kind": "file", "path": "lib/../outside"}}, "invalid artifact"),
+        ("artifacts", {"x": {"kind": "file", "path": "C:/outside"}}, "invalid artifact"),
+        ("artifacts", {"x": {"kind": "file", "path": "C:outside"}}, "invalid artifact"),
+        ("artifacts", {"x": {"kind": "file", "path": "lib/runtime.a:stream"}}, "invalid artifact"),
+        ("artifacts", {"probe:static": {"kind": "static", "path": "lib/probe.a"}}, "invalid artifact"),
         ("artifacts", {"x": {"kind": "unknown", "path": "lib/x"}}, "invalid artifact"),
+        ("artifacts", {"x": {"kind": "static", "path": "lib/x.a", "debug_symbols": "lib/x.a.dSYM"}}, "adjacent Darwin"),
+        ("artifacts", {"x": {"kind": "shared", "path": "lib/x.so", "debug_symbols": "lib/x.so.dSYM"}}, "adjacent Darwin"),
     ]:
         asserts.true(env, any([message in error for error in catalog_errors(_catalog(dict(_ENTRY, **{key: value})))]), key)
     asserts.true(env, bool(catalog_errors({"schema_version": 2, "archives": []})))
     asserts.true(env, any(["duplicate runtime archive id" in error for error in catalog_errors(_catalog(_ENTRY, _ENTRY))]))
     asserts.true(env, any(["ambiguous runtime artifact" in error for error in catalog_errors(_catalog(_ENTRY, dict(_ENTRY, id = "another")))]))
+    producer = dict(_ENTRY, id = "another-producer", build_provenance = {"bazel_version": "another"})
+    asserts.true(env, any(["ambiguous runtime artifact" in error for error in catalog_errors(_catalog(_ENTRY, producer))]))
+    asserts.true(env, any(["build_provenance must be an object" in error for error in catalog_errors(_catalog(dict(_ENTRY, build_provenance = [])))]))
+    asserts.equals(env, [], catalog_errors(_catalog(dict(_ENTRY, notices = ["licenses/LLVM.LICENSE.TXT"]))))
+    for notices in [None, "LICENSE", ["../LICENSE"], ["/LICENSE"], ["C:/LICENSE"], ["licenses/LLVM:stream"], [False], ["licenses/LLVM", "licenses/LLVM"]]:
+        errors = catalog_errors(_catalog(dict(_ENTRY, notices = notices)))
+        asserts.true(env, any(["notice" in error for error in errors]), str(notices))
     overlapping = dict(_ENTRY, id = "overlapping", features = {"supported": ["asan"]})
     asserts.true(env, any(["ambiguous runtime artifact" in error for error in catalog_errors(_catalog(_ENTRY, overlapping))]))
+    darwin = dict(_ENTRY, constraint_values = ["@platforms//os:macos", "@platforms//cpu:aarch64"], artifacts = {"probe/shared": {"kind": "shared", "path": "lib/probe.dylib", "debug_symbols": "lib/probe.dylib.dSYM"}})
+    asserts.equals(env, [], catalog_errors(_catalog(darwin)))
+    for symbols in ["../outside.dSYM", "/outside.dSYM", "lib/other.dylib.dSYM", [], None]:
+        invalid = dict(darwin, artifacts = {"probe/shared": dict(darwin["artifacts"]["probe/shared"], debug_symbols = symbols)})
+        asserts.true(env, any(["adjacent Darwin" in error for error in catalog_errors(_catalog(invalid))]), str(symbols))
     return unittest.end(env)
 
 def _matching_test_impl(ctx):
@@ -72,6 +90,40 @@ def _matching_test_impl(ctx):
         ("23.1.6", "a" * 64, str(int(RUNTIME_BUILD_REVISION) + 1)),
     ]:
         asserts.equals(env, [], compatible_archives(index, version, source, revision))
+    for mode in ["opt", "dbg", "fastbuild"]:
+        for enabled in [[], ["dbg"], ["opt", "dbg"], ["fastbuild", "opt", "dbg"]]:
+            profile = dict(_ENTRY["build_profile"], compilation_mode = mode, native_options = {"fission": enabled})
+            active = mode in enabled
+            asserts.equals(env, active, split_debug_requested(profile))
+            asserts.equals(env, not active, profiles_match(profile, profile))
+            asserts.equals(env, active, any(["DWO/DWP delivery" in error for error in profile_errors(profile)]))
+    for option in ["copts", "cxxopts", "conlyopts"]:
+        for value in [
+            "-gsplit-dwarf",
+            "-gsplit-dwarf=split",
+            "-gsplit-dwarf=single",
+            "-split-dwarf-file",
+            "-split-dwarf-file=runtime.dwo",
+            "-split-dwarf-output",
+            "-split-dwarf-output=runtime.dwo",
+            "-Xclang=-split-dwarf-file",
+            "-Xclang=-split-dwarf-file=runtime.dwo",
+            "-Xclang=-split-dwarf-output",
+            "-Xclang=-split-dwarf-output=runtime.dwo",
+            "-Wp,-split-dwarf-file,runtime.dwo",
+            "-Wp,-split-dwarf-output=runtime.dwo",
+            "-Wp,-split-dwarf-file,runtime.dwo,-split-dwarf-output,runtime.dwo",
+        ]:
+            profile = dict(_ENTRY["build_profile"], options = dict(_ENTRY["build_profile"]["options"], **{option: [value]}))
+            asserts.true(env, split_debug_requested(profile))
+            asserts.false(env, profiles_match(profile, profile))
+            asserts.true(env, bool(profile_errors(profile)))
+    profile = dict(_ENTRY["build_profile"], options = dict(_ENTRY["build_profile"]["options"], copts = ["-g", "-gno-split-dwarf", "-DOPTION=-split-dwarf-output", "-Wp,-DOPTION=-split-dwarf-output", "-fdebug-prefix-map=original=-split-dwarf-file"]))
+    asserts.false(env, split_debug_requested(profile))
+    asserts.true(env, profiles_match(profile, profile))
+    for invalid in [None, True, "dbg", ["invalid"], [False]]:
+        profile = dict(_ENTRY["build_profile"], native_options = {"fission": invalid})
+        asserts.true(env, any(["must list compilation modes" in error for error in profile_errors(profile)]), str(invalid))
     return unittest.end(env)
 
 def _variants_test_impl(ctx):

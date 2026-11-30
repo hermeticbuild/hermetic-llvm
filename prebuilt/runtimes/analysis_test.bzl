@@ -1,0 +1,193 @@
+"""Runtime publication guards use the runtime's mode, not the application's."""
+
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//runtimes/prebuilt:defs.bzl", "runtime_alias")
+load("//runtimes/prebuilt:profile.bzl", "runtime_profile")
+load(":defs.bzl", "runtime_bundle")
+
+def _reject_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.expect_failure(env, "CANNOT PUBLISH SPLIT-DWARF RUNTIMES")
+    return analysistest.end(env)
+
+def _accept_impl(ctx):
+    env = analysistest.begin(ctx)
+    archives = [action for action in analysistest.target_actions(env) if action.mnemonic == "RuntimeArchive"]
+    asserts.equals(env, 1, len(archives))
+    for action in archives:
+        # The Python toolchain interpreter runs the script directly. A
+        # py_binary bootstrap would require an undeclared system python3.
+        asserts.true(env, action.argv[1].endswith("/package.py"), str(action.argv))
+        asserts.true(env, any([file.path == action.argv[0] for file in action.inputs.to_list()]), "Python interpreter must be a declared action input")
+    return analysistest.end(env)
+
+def _accept_symbols_impl(ctx):
+    env = analysistest.begin(ctx)
+    symbols = [action for action in analysistest.target_actions(env) if action.mnemonic == "RuntimeDebugSymbols"]
+    asserts.equals(env, 1, len(symbols))
+    for action in symbols:
+        asserts.true(env, action.argv[1].endswith("/debug_symbols.py"), str(action.argv))
+        asserts.true(env, any([file.path == action.argv[0] for file in action.inputs.to_list()]), "dSYM interpreter must be a declared action input")
+    return analysistest.end(env)
+
+def _source_impl(ctx):
+    env = analysistest.begin(ctx)
+    files = analysistest.target_under_test(env)[DefaultInfo].files.to_list()
+    asserts.equals(env, ["package.py"], [file.basename for file in files])
+    return analysistest.end(env)
+
+def _strict_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.expect_failure(env, "SPLIT-DWARF RUNTIME DELIVERY IS NOT IMPLEMENTED")
+    return analysistest.end(env)
+
+_COMMON = {str(Label("//config:runtime_allow_download")): False}
+
+_accept_symbols_test = analysistest.make(_accept_symbols_impl, config_settings = _COMMON)
+
+_reject_debug_test = analysistest.make(
+    _reject_impl,
+    expect_failure = True,
+    config_settings = _COMMON | {
+        str(Label("//config:runtimes_optimization_mode")): "debug",
+        "//command_line_option:compilation_mode": "opt",
+        "//command_line_option:fission": ["dbg"],
+    },
+)
+
+_reject_optimized_test = analysistest.make(
+    _reject_impl,
+    expect_failure = True,
+    config_settings = _COMMON | {
+        str(Label("//config:runtimes_optimization_mode")): "optimized",
+        "//command_line_option:compilation_mode": "dbg",
+        "//command_line_option:fission": ["opt"],
+    },
+)
+
+_accept_optimized_test = analysistest.make(
+    _accept_impl,
+    config_settings = _COMMON | {
+        str(Label("//config:runtimes_optimization_mode")): "optimized",
+        "//command_line_option:compilation_mode": "dbg",
+        "//command_line_option:fission": ["dbg"],
+    },
+)
+
+_accept_debug_test = analysistest.make(
+    _accept_impl,
+    config_settings = _COMMON | {
+        str(Label("//config:runtimes_optimization_mode")): "debug",
+        "//command_line_option:compilation_mode": "opt",
+        "//command_line_option:fission": ["opt"],
+    },
+)
+
+_SPLIT_CONSUMER = {
+    str(Label("//config:runtime_allow_download")): True,
+    str(Label("//config:runtimes_optimization_mode")): "debug",
+    "//command_line_option:compilation_mode": "opt",
+    "//command_line_option:fission": ["dbg"],
+}
+
+_source_fallback_test = analysistest.make(
+    _source_impl,
+    config_settings = _SPLIT_CONSUMER | {str(Label("//config:runtime_allow_source_fallback")): True},
+)
+
+_strict_prebuilt_test = analysistest.make(
+    _strict_impl,
+    expect_failure = True,
+    config_settings = _SPLIT_CONSUMER | {str(Label("//config:runtime_allow_source_fallback")): False},
+)
+
+_CC1_PROFILE = Label("//prebuilt/runtimes:publication_cc1_split_profile")
+_CC1_SETTINGS = {
+    str(Label("//config:runtime_profile")): str(_CC1_PROFILE),
+    "//command_line_option:fission": [],
+}
+
+_reject_cc1_test = analysistest.make(
+    _reject_impl,
+    expect_failure = True,
+    config_settings = _COMMON | _CC1_SETTINGS,
+)
+
+_source_cc1_test = analysistest.make(
+    _source_impl,
+    config_settings = _CC1_SETTINGS | {
+        str(Label("//config:runtime_allow_download")): True,
+        str(Label("//config:runtime_allow_source_fallback")): True,
+    },
+)
+
+_strict_cc1_test = analysistest.make(
+    _strict_impl,
+    expect_failure = True,
+    config_settings = _CC1_SETTINGS | {
+        str(Label("//config:runtime_allow_download")): True,
+        str(Label("//config:runtime_allow_source_fallback")): False,
+    },
+)
+
+def publication_test_suite(name):
+    """Analyze a fake payload; these tests never build or publish an archive."""
+    runtime_profile(
+        name = _CC1_PROFILE.name,
+        copts = ["-g", "-Xclang", "-split-dwarf-file", "-Xclang", "runtime.dwo", "-Xclang", "-split-dwarf-output", "-Xclang", "runtime.dwo"],
+    )
+    fixture = name + "_fixture"
+    runtime_bundle(
+        name = fixture,
+        srcs = ["package.py"],
+        artifacts = [json.encode({"name": "probe/static", "kind": "static", "path": "lib/probe.a"})],
+        component = "probe",
+        target_triple = "x86_64-unknown-linux-gnu",
+        constraint_values = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+        tags = ["manual"],
+    )
+    tests = []
+
+    # Analysis only: a fake dylib exercises the separate dSYM producer action
+    # without compiling compiler-rt or needing an installed system Python.
+    symbols_fixture = name + "_symbols_fixture"
+    runtime_bundle(
+        name = symbols_fixture,
+        srcs = ["package.py"],
+        artifacts = [json.encode({"name": "probe/shared", "kind": "shared", "path": "lib/probe.dylib"})],
+        component = "probe-darwin",
+        target_triple = "aarch64-apple-darwin",
+        constraint_values = ["@platforms//os:macos", "@platforms//cpu:aarch64"],
+        tags = ["manual"],
+    )
+    symbols_test = name + "_symbols_python"
+    _accept_symbols_test(name = symbols_test, target_under_test = ":" + symbols_fixture)
+    tests.append(":" + symbols_test)
+    for suffix, test in [
+        ("reject_debug", _reject_debug_test),
+        ("reject_optimized", _reject_optimized_test),
+        ("accept_optimized", _accept_optimized_test),
+        ("accept_debug", _accept_debug_test),
+        ("reject_cc1", _reject_cc1_test),
+    ]:
+        test_name = name + "_" + suffix
+        test(name = test_name, target_under_test = ":" + fixture)
+        tests.append(":" + test_name)
+    consumer = name + "_consumer"
+    native.filegroup(name = consumer + "_source", srcs = ["package.py"], tags = ["manual"])
+    runtime_alias(
+        name = consumer,
+        actual = ":" + consumer + "_source",
+        artifact = "publication-fixture/source",
+        tags = ["manual"],
+    )
+    for suffix, test in [
+        ("source_fallback", _source_fallback_test),
+        ("strict_prebuilt", _strict_prebuilt_test),
+        ("source_cc1", _source_cc1_test),
+        ("strict_cc1", _strict_cc1_test),
+    ]:
+        test_name = name + "_" + suffix
+        test(name = test_name, target_under_test = ":" + consumer)
+        tests.append(":" + test_name)
+    native.test_suite(name = name, tests = tests)

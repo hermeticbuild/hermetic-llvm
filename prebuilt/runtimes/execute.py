@@ -1,6 +1,22 @@
-"""Strict consumer execution, with opt-in retries for MSan's Docker startup issue."""
+"""Bounded verification commands and opt-in retries for MSan startup failures."""
 
+import re
 import subprocess
+
+
+def bazel_resource_options(jobs=2, jvm_heap="3g", *, ignore_rc=True):
+    """Exit after each invocation; bound workers and the JVM, not total RSS."""
+    if isinstance(jobs, bool) or not isinstance(jobs, int) or jobs < 1:
+        raise ValueError("Bazel jobs must be a positive integer")
+    if not isinstance(jvm_heap, str) or not re.fullmatch(r"[1-9][0-9]*[mMgG]", jvm_heap):
+        raise ValueError("Bazel JVM heap must be a positive size in m or g, such as 1024m or 1g")
+    return (["--batch", *(["--ignore_all_rc_files"] if ignore_rc else []), f"--host_jvm_args=-Xmx{jvm_heap}"],
+            [f"--jobs={jobs}"])
+
+
+def add_bazel_resource_arguments(parser):
+    parser.add_argument("--jobs", type=int, default=2, help="Maximum concurrent Bazel jobs (default: 2)")
+    parser.add_argument("--jvm-heap", default="3g", help="Bazel JVM maximum heap, not total process memory (default: 3g)")
 
 
 def execute(command, *, env, msan_startup_attempts=1):

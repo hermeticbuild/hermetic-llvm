@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import tarfile
 import tempfile
 from urllib.parse import urlsplit
 
@@ -32,15 +33,71 @@ def stage_archive(manifest, output):
     """Verify before staging; never overwrite an immutable asset with new bytes."""
     metadata = json.loads(manifest.read_text())
     archive = Path(str(manifest).removesuffix(".json"))
-    content = archive.read_bytes()
-    if hashlib.sha256(content).hexdigest() != metadata["sha256"]:
+    if file_sha256(archive) != metadata["sha256"]:
         raise ValueError(f"Archive checksum mismatch: {archive}")
     destination = output / Path(urlsplit(metadata["url"]).path).name
-    if destination.exists() and destination.read_bytes() != content:
+    if destination.exists() and file_sha256(destination) != metadata["sha256"]:
         raise ValueError(f"Refusing to overwrite published archive: {destination}")
     if not destination.exists():
         shutil.copyfile(archive, destination)
     return metadata
+
+
+def file_sha256(path):
+    """Bound checksum memory independently of archive size."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def verify_elf_cpu(path, cpu):
+    """Check an actual ELF header rather than trusting a configured filename."""
+    with path.open("rb") as stream:
+        header = stream.read(20)
+    assert len(header) == 20 and header[:6] == b"\x7fELF\x02\x01", (path, header)
+    assert int.from_bytes(header[18:20], "little") == {"x86_64": 62, "aarch64": 183}[cpu], (path, cpu, header)
+
+
+def retain_binary(binary, destination, root, cpu):
+    """Keep verified executable/library bytes before another config replaces them."""
+    verify_elf_cpu(binary, cpu)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    # Several consumers can load the same read-only Bazel library. Preserve
+    # its first verified copy instead of trying to overwrite it, and never
+    # silently change bytes already referenced by an earlier receipt.
+    if destination.exists():
+        if file_sha256(binary) != file_sha256(destination):
+            raise ValueError(f"Refusing to replace retained verification bytes: {destination}")
+    else:
+        shutil.copy2(binary, destination)
+    verify_elf_cpu(destination, cpu)
+    return {"target_cpu": cpu, "binary_file": str(destination.relative_to(root)),
+            "binary_sha256": file_sha256(destination)}
+
+
+def verify_runtime_notices(path, entry):
+    """Keep built-in redistribution data in the real producer/download matrix."""
+    notices = entry.get("notices", [])
+    expected = {"licenses/" + project + ".LICENSE.TXT"
+                for project in ["llvm", "compiler-rt", "libcxx", "libcxxabi", "libunwind"]}
+    if any(name.startswith("libstdcxx/") for name in entry["artifacts"]):
+        expected |= {"licenses/" + name for name in
+                     ["COPYING", "COPYING.LIB", "COPYING.RUNTIME", "COPYING3", "COPYING3.LIB"]}
+    if entry["target_triple"].endswith("-musl"):
+        expected.add("licenses/COPYRIGHT")
+    assert expected <= set(notices), (path, "missing required notices", expected - set(notices))
+    assert len(notices) == len(set(notices)), (path, "duplicate notice paths")
+    with tarfile.open(path) as archive:
+        manifest = json.load(archive.extractfile("runtime.json"))
+        assert manifest["notices"] == notices, (path, "manifest/catalog notice mismatch")
+        actual = [member.name for member in archive.getmembers() if member.name.startswith("licenses/")]
+        assert sorted(actual) == sorted(notices), (path, actual, notices)
+        for name in notices:
+            member = archive.getmember(name)
+            assert member.isfile() and member.size > 0, (path, "empty/non-file notice", name)
+            assert archive.extractfile(member).read(1), (path, "unreadable notice", name)
 
 
 def main():
@@ -72,7 +129,11 @@ toolchains = use_extension("@llvm//extensions:toolchain.bzl", "toolchain")
 use_repo(toolchains, "llvm_toolchains")
 register_toolchains("@llvm_toolchains//:all")
 ''')
-        common = ["--lockfile_mode=off", *args.bazel_option, "--@llvm//config:runtime_allow_download=false"]
+        # Clang's ASan module filename is not covered by -ffile-prefix-map.
+        # Use the same stable runtime action paths as the integration producer;
+        # neither repackaging downloads nor disabling this policy is allowed.
+        common = ["--lockfile_mode=off", *args.bazel_option, "--experimental_output_paths=strip",
+                  "--@llvm//config:runtime_allow_download=false"]
         bazel = [args.bazel, *args.bazel_startup_option]
         subprocess.run([*bazel, "build", *common, *args.bundle], cwd=workspace, check=True)
         files = subprocess.check_output([*bazel, "cquery", *common,

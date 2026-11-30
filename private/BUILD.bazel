@@ -1,10 +1,7 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load(":llvm_project_common_test.bzl", "llvm_project_common_test_suite")
 
-bzl_library(
-    name = "llvm_project_common",
-    srcs = ["llvm_project_common.bzl"],
-    visibility = ["//:__subpackages__"],
-)
+llvm_project_common_test_suite(name = "llvm_project_common_tests")
 
 bzl_library(
     name = "llvm_project_archive",
@@ -37,4 +34,10 @@ bzl_library(
     srcs = ["llvm_project_from_path.bzl"],
     visibility = ["//extensions:__pkg__"],
     deps = [":llvm_project_common"],
+)
+
+bzl_library(
+    name = "llvm_project_common",
+    srcs = ["llvm_project_common.bzl"],
+    visibility = ["//:__subpackages__"],
 )

@@ -51,6 +51,15 @@ load(":version.bzl", "GCC_VERSION")
 
 package(default_visibility = ["//visibility:public"])
 
+# Redistribution data only; this does not change libstdc++ configure policy.
+filegroup(
+    name = "license_files",
+    srcs = glob(
+        ["COPYING*"],
+        allow_empty = True,
+    ),
+)
+
 # This BUILD file is a Bazel translation of GCC libstdc++'s generated build.
 # Keep hand-maintained source/header partitions aligned with the upstream
 # libstdc++-v3/include/Makefile.am, libsupc++/Makefile.am, src/Makefile.am,

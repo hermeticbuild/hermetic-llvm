@@ -47,3 +47,35 @@ if [[ "$(trim "$OUTPUT")" != "$(trim "$EXPECTED_OUTPUT")" ]]; then
   echo "------------------"
   exit 1
 fi
+
+# A system libstdc++ can also print the expected output. Verify the dynamic
+# loader selects the configured runtime, whether source-built or downloaded.
+RUNTIME="${EXPECTED_RUNTIME:-}"
+if [[ ! -f "$RUNTIME" && -n "${RUNFILES_DIR:-}" ]]; then
+  if [[ -f "${RUNFILES_DIR}/${RUNTIME}" ]]; then
+    RUNTIME="${RUNFILES_DIR}/${RUNTIME}"
+  elif [[ -f "${RUNFILES_DIR}/_main/${RUNTIME}" ]]; then
+    RUNTIME="${RUNFILES_DIR}/_main/${RUNTIME}"
+  fi
+fi
+if [[ ! -f "$RUNTIME" ]]; then
+  echo "expected libstdc++ runtime is not available: ${RUNTIME}" >&2
+  exit 1
+fi
+TRACE="$(LD_TRACE_LOADED_OBJECTS=1 "${BIN}" 2>&1)"
+LOADED="$(printf '%s\n' "$TRACE" | awk '$1 == "libstdc++.so.6" && $2 == "=>" {
+  path = substr($0, index($0, "=>") + 2)
+  sub(/^[[:space:]]+/, "", path)
+  sub(/[[:space:]]+\(0x[[:xdigit:]]+\)[[:space:]]*$/, "", path)
+  print path
+}')"
+if [[ -z "$LOADED" || ! -f "$LOADED" ]]; then
+  echo "libstdc++ dynamic consumer did not resolve its C++ runtime: ${BIN}" >&2
+  printf '%s\n' "$TRACE" >&2
+  exit 1
+fi
+if ! cmp -s -- "$LOADED" "$RUNTIME"; then
+  echo "libstdc++ dynamic consumer loaded a different C++ runtime: ${LOADED}; expected ${RUNTIME}" >&2
+  printf '%s\n' "$TRACE" >&2
+  exit 1
+fi

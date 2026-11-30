@@ -334,6 +334,7 @@ bzl_library(
     srcs = ["cc_stage0_object.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        ":configuration",
         "@rules_cc//cc:action_names_bzl",
         "@rules_cc//cc:find_cc_toolchain_bzl",
         "@rules_cc//cc/common",
@@ -366,5 +367,14 @@ bzl_library(
     name = "with_cfg_runtimes_common",
     srcs = ["with_cfg_runtimes_common.bzl"],
     visibility = ["//visibility:public"],
-    deps = ["//config:defs"],
+    deps = [
+        ":configuration",
+        "//config:defs",
+    ],
+)
+
+bzl_library(
+    name = "configuration",
+    srcs = ["configuration.bzl"],
+    visibility = ["//visibility:public"],
 )

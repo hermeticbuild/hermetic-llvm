@@ -16,6 +16,40 @@ def runtime_features(values):
     """Application personality flags are forcibly disabled by runtime rules."""
     return sorted([value for value in values if value not in ["no_exceptions", "no_rtti", "omit_frame_pointer"]])
 
+def _split_debug_option(value):
+    if type(value) != "string":
+        return False
+
+    # The cc1 options also emit external DWOs through -Xclang and -Wp, without
+    # the driver's -gsplit-dwarf spelling. Do not publish a skeleton alone.
+    options = value.removeprefix("-Wp,").split(",") if value.startswith("-Wp,") else [value.removeprefix("-Xclang=")]
+    return any([
+        option.startswith("-gsplit-dwarf") or option.split("=")[0] in ["-split-dwarf-file", "-split-dwarf-output"]
+        for option in options
+    ])
+
+def split_debug_requested(profile):
+    """Check whether the runtime requires split-DWARF delivery, not just -g.
+
+    Args:
+        profile: The normalized runtime build profile.
+
+    Returns:
+        True for active runtime fission modes or explicit split-DWARF options.
+    """
+    native = profile.get("native_options", {})
+    fission = native.get("fission", []) if type(native) == "dict" else []
+    if type(fission) == "list" and profile.get("compilation_mode") in fission:
+        return True
+    options = profile.get("options", {})
+    if type(options) != "dict":
+        return False
+    return any([
+        _split_debug_option(value)
+        for name in ["copts", "cxxopts", "conlyopts"]
+        for value in (options.get(name, []) if type(options.get(name, [])) == "list" else [])
+    ])
+
 def profile_errors(profile):
     """Validate the explicit profile of a generic or tuned runtime.
 
@@ -38,6 +72,10 @@ def profile_errors(profile):
     options = profile.get("options", {})
     if type(profile.get("native_options")) != "dict":
         errors.append("build_profile.native_options must be an object")
+    elif "fission" in profile["native_options"]:
+        fission = profile["native_options"]["fission"]
+        if type(fission) != "list" or any([mode not in ["fastbuild", "opt", "dbg"] for mode in fission]):
+            errors.append("build_profile.native_options.fission must list compilation modes")
     if type(profile.get("settings", {})) != "dict":
         errors.append("build_profile.settings must be an object")
     if type(options) != "dict":
@@ -45,11 +83,13 @@ def profile_errors(profile):
     for key in ["copts", "cxxopts", "conlyopts", "linkopts"]:
         if type(options.get(key)) != "list" or any([type(v) != "string" for v in options.get(key, [])]):
             errors.append("build_profile.options.{} must be an ordered string list".format(key))
+    if split_debug_requested(profile):
+        errors.append("split-DWARF runtime archives are not supported: DWO/DWP delivery is not implemented")
     return errors
 
 def profiles_match(published, requested):
     """Exact ordered-option matching; never guess optimization/ISA equivalence."""
-    return not requested.get("native_options", {}).get("unfingerprinted") and published == requested
+    return not split_debug_requested(requested) and not requested.get("native_options", {}).get("unfingerprinted") and published == requested
 
 def _profile_key(profile):
     return json.encode({
@@ -103,7 +143,9 @@ def _sha256(value):
     return type(value) == "string" and len(value) == 64 and all([c in "0123456789abcdef" for c in value.elems()])
 
 def _relative_path(path):
-    return type(path) == "string" and path and not path.startswith("/") and "\\" not in path and all([part not in ["", ".", ".."] for part in path.split("/")])
+    # Colons are drive/stream separators on Windows and label separators in
+    # generated BUILD files, even when POSIX considers the path relative.
+    return type(path) == "string" and path and not path.startswith("/") and "\\" not in path and ":" not in path and all([part not in ["", ".", ".."] for part in path.split("/")])
 
 def catalog_errors(catalog):
     """Validate schema and selector ambiguity without fetching archives.
@@ -133,6 +175,13 @@ def catalog_errors(catalog):
         for key in ["sha256", "llvm_source_sha256"]:
             if not _sha256(entry.get(key)):
                 errors.append("{} requires a hexadecimal SHA-256 for {}".format(identity, key))
+        if type(entry.get("build_provenance", {})) != "dict":
+            errors.append(identity + " build_provenance must be an object")
+        notices = entry.get("notices", [])
+        if type(notices) != "list" or any([not _relative_path(path) for path in notices]):
+            errors.append(identity + " notices must list relative archive paths")
+        elif len({path: True for path in notices}) != len(notices):
+            errors.append(identity + " has duplicate notice paths")
         capability_errors = feature_errors(entry.get("features")) + profile_errors(entry.get("build_profile"))
         errors.extend([identity + ": " + error for error in capability_errors])
         if capability_errors:
@@ -175,6 +224,8 @@ def catalog_errors(catalog):
             if not _relative_path(artifact) or type(spec) != "dict" or not _relative_path(spec.get("path")) or spec.get("kind") not in ["static", "shared", "file", "directory"]:
                 errors.append("{} has an invalid artifact: {}".format(identity, artifact))
                 continue
+            if "debug_symbols" in spec and (spec["kind"] != "shared" or "@platforms//os:macos" not in constraints or not _relative_path(spec["debug_symbols"]) or spec["debug_symbols"] != spec["path"] + ".dSYM"):
+                errors.append("{} requires an adjacent Darwin shared-library dSYM for {}".format(identity, artifact))
             key = signature + artifact
             for previous in selections.get(key, []):
                 if _features_overlap(previous["features"], entry["features"]):

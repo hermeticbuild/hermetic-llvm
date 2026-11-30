@@ -20,6 +20,7 @@ def darwin_bundles(name):
         ("clang_rt.builtins.static", "static", "libclang_rt.builtins.a"),
     ]
     kwargs = dict(
+        notice_files = ["@llvm-project//:runtime_notice_files"],
         srcs = ["//runtimes/compiler-rt:" + library[0] for library in libraries] + ["//runtimes/compiler-rt:sanitizers_headers_include_search_directory"],
         artifacts = [json.encode({
             "name": "compiler-rt/" + artifact,
@@ -47,7 +48,11 @@ def darwin_bundles(name):
         }),
     )
     runtime_bundle(name = name, **kwargs)
-    runtime_execution_bundle(name = name + "_execution", **kwargs)
+    runtime_execution_bundle(
+        name = name + "_execution",
+        target_bundle = select({"@platforms//os:macos": ":" + name, "//conditions:default": None}),
+        **kwargs
+    )
 
 def _artifact(name, kind, path):
     return json.encode({"name": name, "kind": kind, "path": path})
@@ -79,6 +84,10 @@ def linux_bundles():
         for abi in ["gnu", "musl"]
     }
     common = dict(
+        notice_files = ["@llvm-project//:runtime_notice_files"] + select({
+            "//constraints/libc:musl": ["@musl_libc//:license_files"],
+            "//conditions:default": [],
+        }),
         constraint_values = constraints,
         target_triple = select(triples),
         target_compatible_with = ["@platforms//os:linux"],
@@ -137,7 +146,11 @@ def linux_bundles():
         ],
     )
     runtime_bundle(name = "compiler_rt_linux", **compiler)
-    runtime_execution_bundle(name = "compiler_rt_linux_execution", **compiler)
+    runtime_execution_bundle(
+        name = "compiler_rt_linux_execution",
+        target_bundle = select({"@platforms//os:linux": ":compiler_rt_linux", "//conditions:default": None}),
+        **compiler
+    )
 
     libcxx = [
         ("libcxx/libcxx.static", "static", "lib/libc++.a"),
@@ -168,6 +181,11 @@ def linux_bundles():
     }
     cxx = dict(
         common,
+        notice_files = common["notice_files"] + select({
+            "//constraints/cxxstdlib:" + value: ["@gcc//:license_files"] if value.startswith("libstdcxx.") else []
+            for value in CXXSTDLIBS
+            if value != "msvcstl"
+        }),
         component = "cxxstdlib",
         constraint_values = constraints + select({
             "//constraints/cxxstdlib:" + value: ["@llvm//constraints/cxxstdlib:" + value]
@@ -196,7 +214,11 @@ def linux_bundles():
         artifacts = select({key: [_artifact(*artifact) for artifact in artifacts] for key, artifacts in selected.items()}),
     )
     runtime_bundle(name = "cxxstdlib_linux", **cxx)
-    runtime_execution_bundle(name = "cxxstdlib_linux_execution", **cxx)
+    runtime_execution_bundle(
+        name = "cxxstdlib_linux_execution",
+        target_bundle = select({"@platforms//os:linux": ":cxxstdlib_linux", "//conditions:default": None}),
+        **cxx
+    )
 
     # musl's shared libc is also its ELF interpreter. Package it together with
     # the public headers and every startup-object variant; deployment chooses
@@ -218,4 +240,8 @@ def linux_bundles():
         artifacts = [_artifact(*artifact) for artifact in musl_artifacts],
     )
     runtime_bundle(name = "musl_linux", **musl)
-    runtime_execution_bundle(name = "musl_linux_execution", **musl)
+    runtime_execution_bundle(
+        name = "musl_linux_execution",
+        target_bundle = select({"@platforms//os:linux": ":musl_linux", "//conditions:default": None}),
+        **musl
+    )

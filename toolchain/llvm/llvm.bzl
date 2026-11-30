@@ -1,13 +1,20 @@
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@llvm//runtimes:module_map.bzl", "include_path", "module_map")
+load("@rules_cc//cc/toolchains:providers.bzl", "ExecutionRequirementsInfo")
 load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
 load("//:directory.bzl", "headers_directory")
+load("//toolchain:declare_toolchains.bzl", "declare_native_cc_toolchain")
 load(":component_tools.bzl", "component_tools")
 
 _VALIDATE_STATIC_LIBRARY_TOOL = {
     "@rules_cc//cc/toolchains/actions:validate_static_library": ":static_library_validator",
 } if bazel_features.cc.supports_starlarkified_toolchains else {}
+
+_tool_execution_requirements = rule(
+    implementation = lambda ctx: [ExecutionRequirementsInfo(label = ctx.label, requirements = ctx.attr.requirements)],
+    attrs = {"requirements": attr.string_list()},
+)
 
 def declare_llvm_targets(*, exec_os, exec_cpu, suffix = ""):
     """Declares the Bazel interface of one installed LLVM distribution.
@@ -18,6 +25,12 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = ""):
     toolchains. Source-built stages declare the analogous tools and install
     their matching source resource headers in //toolchain/bootstrap.
     """
+
+    # Bazel 8's legacy tool paths are relative to the cc_toolchain's package
+    # and forbid '..'. Linux registrations use this colocated implementation.
+    # Other targets and Bazel 9 keep their existing implementations/layout.
+    if not bazel_features.cc.supports_starlarkified_toolchains:
+        declare_native_cc_toolchain(exec_os = exec_os, exec_cpu = exec_cpu)
 
     # Model the resource directory already installed beside this archive's
     # compiler binaries. This is never the LLVM source tree being compiled.
@@ -306,6 +319,18 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = ""):
         visibility = ["//visibility:public"],
     )
 
+    # Generated runtime sources need stable action input names too: Clang 23's
+    # ASan module filename is not affected by -ffile-prefix-map. Keep opt-in
+    # Bazel path mapping limited to runtime compilation. Marking complete user
+    # compilation as mapped also requires coherent C++ module-map support.
+    _tool_execution_requirements(
+        name = "runtime_compile_requirements",
+        requirements = select({
+            "@llvm//toolchain:runtimes_all": [],
+            "//conditions:default": ["supports-path-mapping"],
+        }) if exec_os == "linux" else [],
+    )
+
     cc_tool(
         name = "clang",
         src = "bin/clang" + suffix,
@@ -314,6 +339,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = ""):
         ],
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
         allowlist_include_directories = builtin_resource_allowlist_directories,
+        execution_requirements = [":runtime_compile_requirements"],
     )
 
     cc_tool(
@@ -324,6 +350,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = ""):
         ],
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
         allowlist_include_directories = builtin_resource_allowlist_directories,
+        execution_requirements = [":runtime_compile_requirements"],
     )
 
     cc_tool(

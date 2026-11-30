@@ -1,12 +1,14 @@
 """Keep the runtime facade stable while choosing a prebuilt or source build."""
 
 load("@runtime_prebuilts//:catalog.bzl", "RUNTIME_ARTIFACTS")
-load(":catalog.bzl", "RUNTIME_FEATURES")
+load(":catalog.bzl", "RUNTIME_FEATURES", "split_debug_requested")
 load(":profile.bzl", "PROFILE_ATTRS", "build_profile")
 
 def _missing_impl(ctx):
     active = [name for flag, name in zip(ctx.attr._selected_features, RUNTIME_FEATURES) if flag[config_common.FeatureFlagInfo].value == "true"]
-    fail("NO COMPATIBLE PREBUILT RUNTIME for {}.\nRequested sanitizer features: {}\nRequested build profile: {}\nEnable --@llvm//config:runtime_allow_source_fallback or disable --@llvm//config:runtime_allow_download to compile it from source.".format(ctx.attr.artifact, active, json.encode(build_profile(ctx))))
+    profile = build_profile(ctx)
+    reason = "\nSPLIT-DWARF RUNTIME DELIVERY IS NOT IMPLEMENTED; a prebuilt must not silently omit DWO/DWP files." if split_debug_requested(profile) else ""
+    fail("NO COMPATIBLE PREBUILT RUNTIME for {}.{}\nRequested sanitizer features: {}\nRequested build profile: {}\nEnable --@llvm//config:runtime_allow_source_fallback or disable --@llvm//config:runtime_allow_download to compile it from source.".format(ctx.attr.artifact, reason, active, json.encode(profile)))
 
 _missing = rule(
     implementation = _missing_impl,

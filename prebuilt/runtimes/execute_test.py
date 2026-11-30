@@ -1,14 +1,39 @@
 """The optional Docker startup workaround must not hide runtime failures."""
 
+import argparse
 import subprocess
 import unittest
 from unittest.mock import patch
 
-from execute import execute
+from execute import add_bazel_resource_arguments, bazel_resource_options, execute
 
 
 def result(code, stderr=""):
     return subprocess.CompletedProcess(["consumer"], code, "", stderr)
+
+
+class BazelResourceTest(unittest.TestCase):
+    def test_defaults_exit_after_each_invocation_and_bound_workers_and_heap(self):
+        self.assertEqual((["--batch", "--ignore_all_rc_files", "--host_jvm_args=-Xmx3g"], ["--jobs=2"]),
+                         bazel_resource_options())
+
+    def test_explicit_small_limits_and_configured_workspace_rc_files(self):
+        self.assertEqual((["--batch", "--host_jvm_args=-Xmx1024m"], ["--jobs=1"]),
+                         bazel_resource_options(1, "1024m", ignore_rc=False))
+
+    def test_invalid_limits_are_rejected(self):
+        for jobs, heap in [(0, "1g"), (-1, "1g"), (True, "1g"), (1.5, "1g"),
+                           (1, "0g"), (1, "-1g"), (1, "1"), (1, "1g --nobatch"), (1, None)]:
+            with self.subTest(jobs=jobs, heap=heap), self.assertRaises(ValueError):
+                bazel_resource_options(jobs, heap)
+
+    def test_cli_has_consistent_defaults_and_explicit_limits(self):
+        parser = argparse.ArgumentParser()
+        add_bazel_resource_arguments(parser)
+        defaults = parser.parse_args([])
+        self.assertEqual((2, "3g"), (defaults.jobs, defaults.jvm_heap))
+        small = parser.parse_args(["--jobs=1", "--jvm-heap=1g"])
+        self.assertEqual((1, "1g"), (small.jobs, small.jvm_heap))
 
 
 class ExecuteTest(unittest.TestCase):

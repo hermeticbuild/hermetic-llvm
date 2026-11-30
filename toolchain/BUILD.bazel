@@ -690,6 +690,7 @@ bzl_library(
         "//platforms:common",
         "//toolchain/args:resource_directory_args",
         "@bazel_features//:features",
+        "@rules_cc//cc/toolchains:legacy_tool",
     ],
 )
 

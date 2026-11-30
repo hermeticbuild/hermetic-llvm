@@ -1,6 +1,7 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load(":catalog_test.bzl", "catalog_test_suite")
 load(":profile.bzl", "native_options", "runtime_profile")
+load(":profile_test.bzl", "profile_test_suite")
 
 runtime_profile(
     name = "generic",
@@ -17,7 +18,12 @@ native_options(
     visibility = ["//visibility:public"],
 )
 
-catalog_test_suite(name = "catalog_tests")
+catalog_test_suite(name = "catalog_unit_tests")
+
+test_suite(
+    name = "catalog_tests",
+    tests = [":catalog_unit_tests"] + profile_test_suite(name = "profile_tests"),
+)
 
 exports_files(["catalog.json"])
 
@@ -45,6 +51,7 @@ bzl_library(
     visibility = ["//visibility:public"],
     deps = [
         ":catalog",
+        "//toolchain/runtimes:configuration",
         "@bazel_features//:features",
         "@bazel_skylib//rules:common_settings",
         "@rules_cc//cc/toolchains:args",
@@ -72,4 +79,10 @@ bzl_library(
         "@rules_cc//cc/common:cc_info",
         "@rules_cc//cc/common:cc_shared_library_info",
     ],
+)
+
+bzl_library(
+    name = "producer_version",
+    srcs = ["producer_version.bzl"],
+    visibility = ["//visibility:public"],
 )

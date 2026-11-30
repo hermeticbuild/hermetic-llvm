@@ -4,6 +4,7 @@ load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:args_list.bzl", "cc_args_list")
+load("//toolchain/runtimes:configuration.bzl", "runtime_build_configuration", "runtime_compilation_mode")
 load(":catalog.bzl", "runtime_features")
 
 RuntimeProfileInfo = provider("Ordered options applied when building a target runtime.", fields = ["options"])
@@ -95,14 +96,20 @@ def build_profile(ctx):
     Returns:
         The compatibility metadata of the selected runtime build profile.
     """
-    profile = ctx.attr._runtime_profile
-    native = json.decode(ctx.attr._native_options[BuildSettingInfo].value)
+    profile = ctx.attr._runtime_profile[0]
+    native = json.decode(ctx.attr._native_options[0][BuildSettingInfo].value)
+    mode = runtime_compilation_mode(ctx.attr._runtime_optimization[BuildSettingInfo].value)
+
+    # Fission modes that never run in this runtime configuration change neither
+    # compiler flags nor debug payloads. Do not make them a compatibility key.
+    if type(native.get("fission")) == "list":
+        native["fission"] = [mode] if mode in native["fission"] else []
     if RuntimeProfileInfo not in profile:
         native["unfingerprinted"].append("runtime_profile")
     return {
         "options": profile[RuntimeProfileInfo].options if RuntimeProfileInfo in profile else {key: [] for key in OPTION_NAMES},
         "optimization": ctx.attr._runtime_optimization[BuildSettingInfo].value,
-        "compilation_mode": ctx.var["COMPILATION_MODE"],
+        "compilation_mode": mode,
         "features": runtime_features(ctx.features),
         "disabled_features": runtime_features(ctx.disabled_features),
         "macos_minimum_os": str(ctx.fragments.apple.macos_minimum_os_flag or "14.0"),
@@ -114,9 +121,10 @@ def build_profile(ctx):
     }
 
 PROFILE_ATTRS = {
-    "_runtime_profile": attr.label(default = "//config:runtime_profile"),
+    "_runtime_profile": attr.label(default = "//config:runtime_profile", cfg = runtime_build_configuration),
     "_runtime_optimization": attr.label(default = "//config:runtimes_optimization_mode"),
-    "_native_options": attr.label(default = "//runtimes/prebuilt:native_options"),
+    "_native_options": attr.label(default = "//runtimes/prebuilt:native_options", cfg = runtime_build_configuration),
     "_empty_sysroot": attr.label(default = "//config:empty_sysroot"),
     "_stub_libgcc_s": attr.label(default = "//config:experimental_stub_libgcc_s"),
+    "_allowlist_function_transition": attr.label(default = "@bazel_tools//tools/allowlists/function_transition_allowlist"),
 }

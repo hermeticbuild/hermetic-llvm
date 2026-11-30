@@ -12,3 +12,11 @@ for section in .debug_cu_index .debug_info.dwo; do
     exit 1
   fi
 done
+
+if [[ -n "${BINARY:-}" ]]; then
+  output="$("./${BINARY}")"
+  if [[ "$output" != "Hello, World!" ]]; then
+    echo "unexpected fission consumer output: $output" >&2
+    exit 1
+  fi
+fi

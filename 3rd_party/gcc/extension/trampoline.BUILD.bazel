@@ -15,6 +15,7 @@ bzl_library(
 _SELECTED_FACADE_TARGETS = [
     "abi_headers_include_search_directory",
     "headers_include_search_directory",
+    "license_files",
     "libstdcxx.shared",
     "libstdcxx.static",
     "libstdcxxfs",
@@ -23,6 +24,7 @@ _SELECTED_FACADE_TARGETS = [
 ]
 
 _VERSION_MATRIX_TARGETS = [
+    "license_files",
     "libstdcxx_autoconf_audit_inputs",
     "libstdcxx_cxx26",
 ]

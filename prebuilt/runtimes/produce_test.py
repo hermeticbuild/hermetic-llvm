@@ -38,8 +38,9 @@ class CatalogTest(unittest.TestCase):
                 entry = {"id": "configured-runtime", "sha256": "a" * 64,
                          "url": "https://example.test/configured-runtime.tar.gz"}
                 startup = ["--output_base=" + str(workspace / "build")]
-                # Even an explicitly supplied true must not repackage downloads.
-                requested = options + ["--@llvm//config:runtime_allow_download=true"]
+                # Publication policy wins over conflicting requested options.
+                requested = options + ["--@llvm//config:runtime_allow_download=true",
+                                       "--experimental_output_paths=off"]
                 argv = ["produce.py", "--workspace", str(workspace), "--output-dir", str(output)]
                 argv += ["--bundle=" + bundle for bundle in bundles]
                 argv += ["--bazel-option=" + option for option in requested]
@@ -48,7 +49,8 @@ class CatalogTest(unittest.TestCase):
                      patch("produce.subprocess.check_output", side_effect=[manifest + "\n", str(execution_root) + "\n"]) as query, \
                      patch("produce.stage_archive", return_value=entry) as stage:
                     main()
-                source_options = ["--lockfile_mode=off", *requested, "--@llvm//config:runtime_allow_download=false"]
+                source_options = ["--lockfile_mode=off", *requested, "--experimental_output_paths=strip",
+                                  "--@llvm//config:runtime_allow_download=false"]
                 build.assert_called_once_with(["bazelisk", *startup, "build", *source_options, *bundles],
                                               cwd=workspace, check=True)
                 self.assertEqual(["bazelisk", *startup, "cquery", *source_options,
@@ -82,8 +84,9 @@ class CatalogTest(unittest.TestCase):
             manifest.write_text(json.dumps(metadata))
             output = root / "output"
             output.mkdir()
-            self.assertEqual(metadata, stage_archive(manifest, output))
-            self.assertEqual(metadata, stage_archive(manifest, output))
+            with patch.object(Path, "read_bytes", side_effect=AssertionError("unbounded read")):
+                self.assertEqual(metadata, stage_archive(manifest, output))
+                self.assertEqual(metadata, stage_archive(manifest, output))
             self.assertEqual(archive.read_bytes(), (output / "published.tar.gz").read_bytes())
             (output / "published.tar.gz").write_bytes(b"do not replace")
             with self.assertRaisesRegex(ValueError, "Refusing to overwrite"):

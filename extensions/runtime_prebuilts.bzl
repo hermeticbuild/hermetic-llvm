@@ -28,7 +28,8 @@ def _archive_build(entry):
         path = spec["path"]
         kind = spec["kind"]
         if kind in ["static", "shared"]:
-            lines.append("runtime_import(name = {name}, kind = {kind}, library = {path})".format(name = repr(name), kind = repr(kind), path = repr(path)))
+            symbols = "glob([{}], allow_empty = False)".format(repr(spec["debug_symbols"] + "/**")) if "debug_symbols" in spec else "[]"
+            lines.append("runtime_import(name = {name}, kind = {kind}, library = {path}, debug_symbols = {symbols}, notice_files = {notices})".format(name = repr(name), kind = repr(kind), path = repr(path), symbols = symbols, notices = repr(entry.get("notices", []))))
         elif kind == "directory":
             lines.append("copy_to_directory(name = {name}, srcs = glob([{glob}], allow_empty = False), root_paths = [{path}])".format(name = repr(name + "_tree"), glob = repr(path + "/**"), path = repr(path)))
             lines.append("directory_info(name = {}, src = {})".format(repr(name), repr(":" + name + "_tree")))

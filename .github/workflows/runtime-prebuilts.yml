@@ -24,48 +24,83 @@ jobs:
   build:
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         os: [macos-26, macos-26-intel]
+        policy: [optimized, debug]
     runs-on: ${{ matrix.os }}
     env:
       USE_BAZEL_VERSION: "9.3.2"
       LLVM_VERSION: ${{ inputs.llvm_version }}
+      POLICY: ${{ matrix.policy }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
       - name: Test catalog and packaging
         run: >-
-          bazel test --remote_cache= --bes_backend= --experimental_remote_downloader=
+          bazel --batch --ignore_all_rc_files --host_jvm_args=-Xmx3g test --jobs=2
+          --remote_cache= --bes_backend= --experimental_remote_downloader=
           //runtimes/prebuilt:catalog_tests
+          //private:llvm_project_common_tests
           //prebuilt/runtimes:package_test //prebuilt/runtimes:produce_test
+          //prebuilt/runtimes:publication_tests
           //prebuilt/runtimes:execute_test
           //prebuilt/runtimes:verify_libc_test
+          //prebuilt/runtimes:debug_symbols_test
+          //prebuilt/runtimes:darwin_debug_unit_test
+          //prebuilt/runtimes:linux_integration_unit_test
+          //prebuilt/runtimes:symbol_delivery_unit_test
       - name: Verify real source and prebuilt consumers
         run: >-
           python3 prebuilt/runtimes/integration_test.py --llvm-version "$LLVM_VERSION"
+          --runtime-optimization "$POLICY"
           --work-dir "$RUNNER_TEMP/runtime-verification"
       - name: Verify independent execution and target runtimes
         run: >-
           python3 prebuilt/runtimes/integration_test.py --llvm-version "$LLVM_VERSION"
+          --runtime-optimization "$POLICY"
           --cross-target --work-dir "$RUNNER_TEMP/runtime-verification"
+      - name: Verify standalone compiler-rt debug symbols
+        run: |
+          runtime_cpu="$(uname -m)"
+          if [[ "$runtime_cpu" == arm64 ]]; then
+            runtime_cpu=aarch64
+          fi
+          python3 prebuilt/runtimes/darwin_debug_test.py \
+            --llvm-version "$LLVM_VERSION" --target-cpu "$runtime_cpu" \
+            --runtime-optimization "$POLICY" --verify-compiler-rt \
+            --work-dir "$RUNNER_TEMP/runtime-symbol-verification"
       - name: Stage conservative compiler-rt bundle
         run: |
           python3 prebuilt/runtimes/produce.py \
             --llvm-version "$LLVM_VERSION" \
             --bundle @llvm//prebuilt/runtimes:compiler_rt_darwin \
             --bundle @llvm//prebuilt/runtimes:compiler_rt_darwin_execution \
+            --bazel-startup-option=--batch \
+            --bazel-startup-option=--ignore_all_rc_files \
+            --bazel-startup-option=--host_jvm_args=-Xmx3g \
+            --bazel-option=--jobs=2 \
             --bazel-option=--remote_cache= \
             --bazel-option=--bes_backend= \
             --bazel-option=--experimental_remote_downloader= \
-            --output-dir release
+            --bazel-option=--@llvm//config:runtimes_optimization_mode="$POLICY" --output-dir release
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: runtime-${{ inputs.llvm_version }}-${{ matrix.os }}
+          name: runtime-${{ inputs.llvm_version }}-${{ matrix.os }}-${{ matrix.policy }}
           path: release/*
           if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: verification-${{ inputs.llvm_version }}-${{ matrix.os }}-${{ matrix.policy }}
+          path: |
+            ${{ runner.temp }}/runtime-verification/**/*results.json
+            ${{ runner.temp }}/runtime-symbol-verification/**/darwin-debug-results.json
+          if-no-files-found: warn
 
   linux:
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm]
         library: [libcxx, libstdcxx]
@@ -74,7 +109,9 @@ jobs:
           - {variant: default, mode: opt, policy: optimized}
           - {variant: default, mode: dbg, policy: debug}
           - {variant: asan, mode: opt, policy: optimized}
+          - {variant: asan, mode: dbg, policy: debug}
           - {variant: ubsan, mode: opt, policy: optimized}
+          - {variant: ubsan, mode: dbg, policy: debug}
           - {variant: msan, mode: opt, policy: optimized}
           - {variant: msan, mode: dbg, policy: debug}
     runs-on: ${{ matrix.os }}
@@ -98,12 +135,14 @@ jobs:
             --llvm-version "$LLVM_VERSION" --library "$LIBRARY" \
             --variant "$VARIANT" --mode "$MODE" --runtime-optimization "$POLICY" \
             "${extra[@]}" \
-            --work-dir "$RUNNER_TEMP/runtime-verification"
+            --bazel-option=--jobs=2 --work-dir "$RUNNER_TEMP/runtime-verification"
+          result="$RUNNER_TEMP/runtime-verification/$LLVM_VERSION/results.json"
+          cp "$result" "${result%results.json}baseline-results.json"
           if [[ "$VARIANT" == asan || "$VARIANT" == msan ]]; then
             python3 prebuilt/runtimes/linux_integration_test.py \
               --llvm-version "$LLVM_VERSION" --library "$LIBRARY" \
               --variant "$VARIANT" --mode "$MODE" --runtime-optimization "$POLICY" \
-              --with-ubsan --work-dir "$RUNNER_TEMP/runtime-verification"
+              --with-ubsan --bazel-option=--jobs=2 --work-dir "$RUNNER_TEMP/runtime-verification"
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -113,10 +152,17 @@ jobs:
             ${{ runner.temp }}/runtime-verification/${{ inputs.llvm_version }}/published/catalog.json
             ${{ runner.temp }}/runtime-verification/${{ inputs.llvm_version }}/published/SHA256.txt
           if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: verification-${{ inputs.llvm_version }}-${{ matrix.os }}-${{ matrix.library }}-${{ matrix.profile.variant }}-${{ matrix.profile.mode }}
+          path: ${{ runner.temp }}/runtime-verification/**/*results.json
+          if-no-files-found: warn
 
   musl:
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm]
         library: [libcxx, libstdcxx]
@@ -134,6 +180,7 @@ jobs:
         run: >-
           python3 prebuilt/runtimes/musl_integration_test.py
           --llvm-version "$LLVM_VERSION" --library "$LIBRARY" --variant "$VARIANT"
+          --bazel-option=--jobs=2
           --work-dir "$RUNNER_TEMP/runtime-musl-verification"
           --output-dir "$RUNNER_TEMP/runtime-musl-release"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -144,6 +191,12 @@ jobs:
             ${{ runner.temp }}/runtime-musl-release/catalog.json
             ${{ runner.temp }}/runtime-musl-release/SHA256.txt
           if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: verification-${{ inputs.llvm_version }}-${{ matrix.os }}-musl-${{ matrix.library }}-${{ matrix.variant }}
+          path: ${{ runner.temp }}/runtime-musl-verification/**/*results.json
+          if-no-files-found: warn
 
   publish:
     if: inputs.publish
@@ -164,7 +217,6 @@ jobs:
           LLVM_VERSION: ${{ inputs.llvm_version }}
         run: |
           python3 - <<'PY'
-          import hashlib
           import json
           import os
           from pathlib import Path
@@ -172,10 +224,10 @@ jobs:
           import sys
           from urllib.parse import urlsplit
           sys.path.insert(0, "prebuilt/runtimes")
-          from produce import merge_catalogs
+          from produce import file_sha256, merge_catalogs
           catalogs = list(Path("downloaded").glob("*/catalog.json"))
-          if len(catalogs) != 38:
-              raise SystemExit("Expected two Darwin, 28 glibc and eight musl verification catalogs")
+          if len(catalogs) != 48:
+              raise SystemExit("Expected four Darwin, 36 glibc and eight musl verification catalogs")
           merged = merge_catalogs(*(json.loads(path.read_text()) for path in catalogs))
           output = Path("release")
           output.mkdir()
@@ -188,7 +240,7 @@ jobs:
                   name = Path(urlsplit(entry["url"]).path).name
                   tags.add(urlsplit(entry["url"]).path.split("/")[-2])
                   source = path.parent / name
-                  if hashlib.sha256(source.read_bytes()).hexdigest() != entry["sha256"]:
+                  if file_sha256(source) != entry["sha256"]:
                       raise SystemExit("Archive checksum mismatch")
                   shutil.copyfile(source, output / name)
                   checksums.append(f"{entry['sha256']}  {name}\n")

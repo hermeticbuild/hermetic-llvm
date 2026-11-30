@@ -1,4 +1,5 @@
 load("//config:defs.bzl", "INSTRUMENTATION_SETTINGS")
+load(":configuration.bzl", "RUNTIME_COMPILATION_MODE")
 
 # Inherit only the sanitizer settings supported by the C++ standard library
 # runtimes. The caller still decides whether to enable any of them.
@@ -18,12 +19,18 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
     builder.set("host_conlyopt", [])
     builder.set("host_linkopt", [])
 
+    # Runtime profiles are evaluated in their own policy's build mode, not the
+    # application's -c mode. This also makes mode-dependent select() consistent.
+    builder.set("compilation_mode", RUNTIME_COMPILATION_MODE)
+
     # Archives contain both C++ linkage variants. Build shared libraries
     # against shared musl even when applications use static libc. Archive
     # identities must not depend on application interpreter paths. Bootstrap
     # executables are different: preserve their configured linkage and loader,
     # particularly the static default used on hosts without a musl loader.
     if not executable:
+        # fastbuild's default stripping must not discard delivered symbols.
+        builder.set("strip", "never")
         for prefix in ["", "host_"]:
             builder.set(Label("//config:" + prefix + "musl_linkage"), "dynamic")
             builder.set(Label("//config:" + prefix + "musl_dynamic_linker"), "")

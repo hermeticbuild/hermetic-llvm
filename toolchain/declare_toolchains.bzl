@@ -1,4 +1,5 @@
 load("@bazel_features//:features.bzl", "bazel_features")
+load("@rules_cc//cc/toolchains:legacy_tool.bzl", "cc_legacy_tool")
 load("//platforms:common.bzl", "MSVC_TARGET_STAGE0_SUPPORTED_EXECS", "SUPPORTED_EXECS", "SUPPORTED_TARGETS")
 load("//toolchain:merged_resource_directory.bzl", "merged_resource_directory")
 load("//toolchain:selects.bzl", "platform_cc_tool_map", "platform_module_map", "platform_resource_dir")
@@ -8,14 +9,32 @@ load(":cc_toolchain.bzl", "cc_toolchain")
 def _cc_toolchain_name(exec_os, exec_cpu):
     return exec_os + "_" + exec_cpu + "_cc_toolchain"
 
-def declare_cc_toolchains(*, execs = SUPPORTED_EXECS):
-    """Declares the LLVM prebuilt cc_toolchain implementations.
+def _legacy_tools(name, exec_os):
+    # Native Bazel 8 needs the legacy dwp path even with action configs. Once
+    # any action-capable tool has a legacy path, it also requires the complete
+    # legacy tool set. These declarations live at the compiler archive root:
+    # native tool paths must be normalized and cannot cross repository roots.
+    tools = {
+        "ar": "llvm-ar",
+        "cpp": "clang",
+        "dwp": "llvm-dwp",
+        "gcc": "clang",
+        "ld": "ld.lld",
+        "nm": "llvm-nm",
+        "objdump": "llvm-objdump",
+        "strip": "llvm-strip",
+    }
+    targets = []
+    for tool, binary in tools.items():
+        target = name + "_legacy_" + tool
+        cc_legacy_tool(name = target, tool_name = tool, path = "bin/" + binary + (".exe" if exec_os == "windows" else ""))
+        targets.append(":" + target)
+    return targets
 
-    Args:
-        execs: List of (os, arch) tuples describing exec platforms.
-    """
+def _declare_cc_toolchains(*, execs, native_tool_paths = False):
     for (exec_os, exec_cpu) in execs:
         cc_toolchain_name = _cc_toolchain_name(exec_os, exec_cpu)
+        legacy_tools = _legacy_tools(cc_toolchain_name, exec_os) if native_tool_paths else []
         msvc_case_overlays = [] if exec_os == "windows" else ["@llvm//toolchain/args/windows/msvc:case_overlays"]
 
         # Bind the directory beside the tool map, before another rule's exec
@@ -37,6 +56,8 @@ def declare_cc_toolchains(*, execs = SUPPORTED_EXECS):
         cc_toolchain(
             name = cc_toolchain_name,
             tool_map = platform_cc_tool_map(exec_os, exec_cpu),
+            legacy_tools = legacy_tools,
+            visibility = ["//visibility:public"] if native_tool_paths else None,
             module_map = platform_module_map(exec_os, exec_cpu),
             # llvm-ar's default response-file parser follows the execution OS.
             supports_gnu_param_file_quoting = exec_os in ["linux", "macos"],
@@ -61,6 +82,23 @@ def declare_cc_toolchains(*, execs = SUPPORTED_EXECS):
             }),
         )
 
+def declare_cc_toolchains(*, execs = SUPPORTED_EXECS):
+    """Declares the LLVM prebuilt cc_toolchain implementations.
+
+    Args:
+        execs: List of (os, arch) tuples describing exec platforms.
+    """
+    _declare_cc_toolchains(execs = execs)
+
+def declare_native_cc_toolchain(*, exec_os, exec_cpu):
+    """Declare a Bazel 8 Linux-target implementation at its compiler archive root.
+
+    Args:
+        exec_os: OS of the installed compiler executable.
+        exec_cpu: CPU of the installed compiler executable.
+    """
+    _declare_cc_toolchains(execs = [(exec_os, exec_cpu)], native_tool_paths = True)
+
 def declare_toolchains(*, execs = SUPPORTED_EXECS, targets = SUPPORTED_TARGETS):
     """Declares the toolchain() targets for the LLVM prebuilt compiler and runtimes.
 
@@ -71,6 +109,11 @@ def declare_toolchains(*, execs = SUPPORTED_EXECS, targets = SUPPORTED_TARGETS):
     for (exec_os, exec_cpu) in execs:
         cc_toolchain_name = _cc_toolchain_name(exec_os, exec_cpu)
         for (target_os, target_cpu) in targets:
+            implementation = cc_toolchain_name
+            if target_os == "linux" and not bazel_features.cc.supports_starlarkified_toolchains:
+                # Only Linux needs the native DWP path. Keep other native
+                # targets and all Bazel 9 implementations in their old layout.
+                implementation = platform_resource_dir(exec_os, exec_cpu).relative(":" + cc_toolchain_name)
             target_settings = ["@llvm//toolchain:bootstrap_stage0_prebuilt_seed"]
             if target_os == "windows":
                 target_settings.append("@llvm//platforms/config:windows_" + target_cpu + "_mingw_compatible")
@@ -86,7 +129,7 @@ def declare_toolchains(*, execs = SUPPORTED_EXECS, targets = SUPPORTED_TARGETS):
                     "@platforms//os:" + target_os,
                 ],
                 target_settings = target_settings,
-                toolchain = cc_toolchain_name,
+                toolchain = implementation,
                 toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
                 visibility = ["//visibility:public"],
             )
