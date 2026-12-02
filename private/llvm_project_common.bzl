@@ -118,6 +118,32 @@ def _expose_third_party_build_files(rctx):
     rctx.delete("utils/bazel/third_party_build/BUILD.bazel")
     rctx.file("utils/bazel/third_party_build/BUILD.bazel", """exports_files(["pfm.BUILD"])\n""", executable = False)
 
+def _runtime_notice_files(rctx):
+    # A local source override may already contain this name. Never write
+    # through a source-tree symlink or overwrite that directory's contents.
+    # Enumerate entries rather than checking Path.exists: a dangling source
+    # symlink exists as a directory entry even though its target does not.
+    existing = {entry.basename: True for entry in rctx.path(".").readdir()}
+    directory = None
+    for index in range(128):
+        candidate = "_hermetic_runtime_notices" + ("_" + str(index) if index else "")
+        if candidate not in existing:
+            directory = candidate
+            break
+    if directory == None:
+        fail("Cannot allocate a generated runtime notice directory")
+    files = []
+    for project in ["", "llvm", "compiler-rt", "libcxx", "libcxxabi", "libunwind"]:
+        source = rctx.path((project + "/" if project else "") + "LICENSE.TXT")
+
+        # Minimal local source fixtures need not contain redistribution data.
+        # Publication rejects custom sources independently of this filegroup.
+        if source.exists:
+            destination = directory + "/" + (project or "llvm-project") + ".LICENSE.TXT"
+            rctx.file(destination, rctx.read(source), executable = False)
+            files.append(destination)
+    return files
+
 def write_llvm_project_files(rctx):
     _expose_third_party_build_files(rctx)
     rctx.file("BUILD.bazel", """\
@@ -128,7 +154,13 @@ bzl_library(
     srcs = ["vars.bzl"],
     visibility = ["//visibility:public"],
 )
-""", executable = False)
+""" + """
+filegroup(
+    name = "runtime_notice_files",
+    srcs = {},
+    visibility = ["//visibility:public"],
+)
+""".format(json.encode(_runtime_notice_files(rctx))), executable = False)
     _write_llvm_vars(rctx)
     _write_llvm_targets(rctx)
 

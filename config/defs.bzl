@@ -1,4 +1,5 @@
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo", "bool_flag", "bool_setting", "string_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo", "bool_flag", "bool_setting", "string_flag", "string_setting")
+load(":instrumentation.bzl", _INSTRUMENTATION_SETTINGS = "INSTRUMENTATION_SETTINGS")
 
 OPTIMIZATION_MODES = [
     "debug",
@@ -15,22 +16,7 @@ FASTBUILD_OPTIMIZATION_MODES = [
     "Oz",
 ]
 
-INSTRUMENTATION_SETTINGS = [
-    "ubsan",
-    "cfi",
-    "msan",
-    "dfsan",
-    "nsan",
-    "safestack",
-    "rtsan",
-    "tysan",
-    "tsan",
-    "asan",
-    "lsan",
-    "xray",
-    "fuzzer",
-    "profile",
-]
+INSTRUMENTATION_SETTINGS = _INSTRUMENTATION_SETTINGS
 
 def _is_exec_configuration(ctx):
     # TODO(cerisier): Is there a better way to detect cfg=exec?
@@ -68,6 +54,18 @@ def _selected_sanitizer_bool_flag_impl(ctx):
 
 _selected_sanitizer_bool_flag = rule(
     implementation = _selected_sanitizer_bool_flag_impl,
+    attrs = {
+        "host_setting": attr.label(mandatory = True),
+        "target_setting": attr.label(mandatory = True),
+    },
+)
+
+def _selected_string_flag_impl(ctx):
+    setting = ctx.attr.host_setting if _is_exec_configuration(ctx) else ctx.attr.target_setting
+    return [config_common.FeatureFlagInfo(value = setting[BuildSettingInfo].value)]
+
+_selected_string_flag = rule(
+    implementation = _selected_string_flag_impl,
     attrs = {
         "host_setting": attr.label(mandatory = True),
         "target_setting": attr.label(mandatory = True),
@@ -143,6 +141,64 @@ def _declare_sanitizer_config_setting(sanitizer):
     )
 
 def config_settings():
+    for prefix in ["", "host_"]:
+        string_flag(
+            name = prefix + "musl_linkage",
+            build_setting_default = "static",
+            values = ["static", "dynamic"],
+        )
+        string_flag(
+            name = prefix + "musl_dynamic_linker",
+            build_setting_default = "",
+        )
+    for setting in ["musl_linkage", "musl_dynamic_linker"]:
+        _selected_string_flag(
+            name = setting + "_selected_config",
+            target_setting = ":" + setting,
+            host_setting = ":host_" + setting,
+        )
+    native.config_setting(
+        name = "musl_dynamic_linkage",
+        flag_values = {":musl_linkage_selected_config": "dynamic"},
+    )
+    native.config_setting(
+        name = "musl_static_linkage",
+        constraint_values = ["//constraints/libc:musl"],
+        flag_values = {":musl_linkage_selected_config": "static"},
+    )
+    string_flag(
+        name = "darwin_linker",
+        build_setting_default = "lld",
+        values = ["lld", "apple"],
+    )
+    native.config_setting(
+        name = "darwin_apple_linker",
+        flag_values = {":darwin_linker": "apple"},
+    )
+    string_setting(name = "runtime_native_option_snapshot", build_setting_default = "{}")
+    for mode in ["always", "never", "sometimes"]:
+        native.config_setting(name = "runtime_strip_" + mode, values = {"strip": mode})
+    native.label_flag(
+        name = "runtime_profile",
+        build_setting_default = "//runtimes/prebuilt:generic",
+    )
+    bool_flag(
+        name = "runtime_allow_download",
+        build_setting_default = True,
+    )
+    bool_flag(
+        name = "runtime_allow_source_fallback",
+        build_setting_default = True,
+    )
+    native.config_setting(
+        name = "runtime_downloads_disabled",
+        flag_values = {":runtime_allow_download": "false"},
+    )
+    native.config_setting(
+        name = "runtime_allow_source_fallback_enabled",
+        flag_values = {":runtime_allow_source_fallback": "true"},
+    )
+
     # Compiler semantics: suppress implicit C++ headers and implicit C++
     # libraries independently. Explicit consumer dependencies remain valid.
     # Target policy must not leak into unrelated execution tools.

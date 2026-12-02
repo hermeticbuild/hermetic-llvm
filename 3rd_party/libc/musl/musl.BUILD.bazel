@@ -12,6 +12,12 @@ MUSL_SUPPORTED_ARCHS = [
     "arm",
 ]
 
+filegroup(
+    name = "license_files",
+    srcs = ["COPYRIGHT"],
+    visibility = ["//visibility:public"],
+)
+
 # Exposed for e2e tests that compare Starlark header generation against musl's sed scripts.
 exports_files(
     [
@@ -282,6 +288,7 @@ alias(
 )
 
 exports_files([
+    "dynamic.list",
     "crt/crt1.c",
     "crt/rcrt1.c",
     "crt/Scrt1.c",

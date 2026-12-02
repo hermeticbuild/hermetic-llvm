@@ -1,13 +1,23 @@
+load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("//runtimes:defs.bzl", "stub_library")
+load("//runtimes/prebuilt:defs.bzl", "runtime_alias")
 
-alias(
+runtime_alias(
     name = "libunwind.static",
     actual = "@llvm-project//libunwind:libunwind.static",
     visibility = ["//visibility:public"],
 )
 
-alias(
+copy_file(
+    name = "libunwind.static.gnu_link_name",
+    src = ":libunwind.static",
+    out = "gnu_link_name/libunwind.a",
+    allow_symlink = True,
+    visibility = ["//visibility:public"],
+)
+
+runtime_alias(
     name = "libunwind.shared",
     actual = "@llvm-project//libunwind:libunwind.shared",
     visibility = ["//visibility:public"],

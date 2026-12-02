@@ -15,6 +15,7 @@ load(
 # libstdc++-v3/include/Makefile.am, libsupc++/Makefile.am, and
 # src/*/Makefile.am inputs.
 _GCC_ARCHIVE_INCLUDES = [
+    "COPYING*",
     "gcc/BASE-VER",
     "gcc/DATESTAMP",
     "gcc/ginclude/unwind-arm-common.h",
@@ -110,7 +111,7 @@ def _gcc_impl(module_ctx):
                 urls = ["https://github.com/gcc-mirror/gcc/archive/{}.tar.gz".format(release["commit"])],
             )
 
-    _gcc_trampoline_repository(name = "gcc")
+    _gcc_trampoline_repository(name = "gcc", release_sources = path == None)
 
     if bazel_features.external_deps.extension_metadata_has_reproducible:
         metadata_kwargs["reproducible"] = True
@@ -130,11 +131,13 @@ gcc = module_extension(
 
 def _gcc_trampoline_repository_impl(repository_ctx):
     repository_ctx.template("BUILD.bazel", repository_ctx.attr._build_file)
+    repository_ctx.file("source.bzl", "GCC_RELEASE_SOURCES = {}\n".format(repository_ctx.attr.release_sources))
     return repository_ctx.repo_metadata(reproducible = True)
 
 _gcc_trampoline_repository = repository_rule(
     implementation = _gcc_trampoline_repository_impl,
     attrs = {
+        "release_sources": attr.bool(mandatory = True),
         "_build_file": attr.label(
             allow_single_file = True,
             default = ":trampoline.BUILD.bazel",

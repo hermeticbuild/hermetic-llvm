@@ -22,6 +22,10 @@ bazel_dep(name = "mimalloc", version = "3.5.3")
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
+producer_version = use_repo_rule("//runtimes/prebuilt:producer_version.bzl", "producer_version")
+
+producer_version(name = "runtime_producer_bazel_version")
+
 rbe_platform_repository = use_repo_rule("//:rbe.bzl", "rbe_platform_repository")
 
 rbe_platform_repository(
@@ -47,6 +51,9 @@ llvm.configure(targets = [
     "X86",
 ])
 use_repo(llvm, "llvm-project", "llvm_version")
+
+runtime_prebuilts = use_extension("//extensions:runtime_prebuilts.bzl", "runtime_prebuilts")
+use_repo(runtime_prebuilts, "runtime_prebuilts")
 
 llvm_toolchain_minimal = use_extension("//extensions:llvm_toolchain_minimal.bzl", "llvm_toolchain_minimal")
 llvm_toolchain_minimal.index(file = "//extensions:llvm_toolchain_minimal_index.json")

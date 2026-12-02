@@ -2,6 +2,7 @@ load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
+load(":sanitizer_validation.bzl", "msan_static_libc_validation")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -566,7 +567,28 @@ cc_args_list(
         "//config:msan_enabled": [
             ":msan_compiler_flags",
             ":msan_linker_flags",
+            ":msan_configuration_validation_args",
         ],
+        "//conditions:default": [],
+    }),
+)
+
+msan_static_libc_validation(
+    name = "msan_static_libc_validation",
+    static_libc = select({
+        "//config:musl_static_linkage": True,
+        "//conditions:default": False,
+    }),
+)
+
+cc_args(
+    name = "msan_configuration_validation_args",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:compile_actions",
+        "@rules_cc//cc/toolchains/actions:link_actions",
+    ],
+    data = select({
+        "//toolchain:runtimes_all": [":msan_static_libc_validation"],
         "//conditions:default": [],
     }),
 )
@@ -1317,4 +1339,9 @@ bzl_library(
         "//constraints/wasi:variants",
         "//constraints/windows/abi:abis",
     ],
+)
+
+bzl_library(
+    name = "sanitizer_validation",
+    srcs = ["sanitizer_validation.bzl"],
 )
