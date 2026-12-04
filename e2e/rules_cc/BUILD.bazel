@@ -55,6 +55,7 @@ load(
 )
 load(":fdo_optimize_test.bzl", "cs_fdo_optimize_test", "fdo_optimize_test")
 load(":musl_header_generation_tests.bzl", "musl_header_generation_tests")
+load(":save_temps.bzl", "save_temps_files")
 load(":thin_lto_features_test.bzl", "thin_lto_features_test")
 load(":windows_msvc_artifacts.bzl", "windows_msvc_artifacts", "windows_msvc_native_test")
 load(":windows_runtime_dynamic_libraries_test.bzl", "windows_runtime_dynamic_libraries_assertion")
@@ -1828,6 +1829,36 @@ sh_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# --save_temps adds actions that only preprocess or only emit assembly. They
+# must neither write an object file in place of the requested output nor get
+# arguments the compiler reports as unused (such as -c), which would fail with
+# warnings as errors.
+cc_library(
+    name = "save_temps_werror",
+    srcs = ["save_temps_werror.c"],
+    copts = select({
+        "@llvm//constraints/windows/abi:msvc": ["/WX"],
+        "//conditions:default": ["-Werror"],
+    }),
+)
+
+save_temps_files(
+    name = "save_temps_werror_outputs",
+    deps = [":save_temps_werror"],
+)
+
+sh_test(
+    name = "save_temps_werror_test",
+    srcs = ["save_temps_test.sh"],
+    data = [":save_temps_werror_outputs"],
+    env = {"SAVE_TEMPS_OUTPUTS": "$(rootpaths :save_temps_werror_outputs)"},
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
 cc_test(
     name = "coverage_lib_test",
     srcs = ["coverage_lib_test.cc"],
@@ -1996,6 +2027,7 @@ _WINDOWS_MSVC_MD_ARTIFACTS = [
     "windows_msvc_generated_def_thinlto.dll",
     "windows_msvc_generated_def_thinlto_binary",
     "windows_msvc_generated_def_thinlto_interface_library",
+    "save_temps_werror_outputs",
 ]
 
 _WINDOWS_MSVC_MT_ARTIFACTS = [

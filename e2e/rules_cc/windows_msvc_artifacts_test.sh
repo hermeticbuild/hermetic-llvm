@@ -33,6 +33,8 @@ LLVM_READOBJ="$(resolve "${LLVM_READOBJ}")"
 
 found_md=0
 found_mt=0
+found_preprocessed=0
+found_assembly=0
 found_thinlto=0
 found_dll_consumer=0
 found_import_library=0
@@ -192,6 +194,20 @@ for artifact_key in ${ARTIFACTS}; do
       fi
       found_mt=1
       ;;
+    save_temps_werror*.i)
+      # --save_temps must preprocess, not write an object file under this name.
+      grep -Fq "return 42;" "${artifact}" ||
+        fail "not a preprocessed source: ${artifact}"
+      if grep -Fq "SAVE_TEMPS_ANSWER" "${artifact}"; then
+        fail "macro not expanded in preprocessed source: ${artifact}"
+      fi
+      found_preprocessed=1
+      ;;
+    save_temps_werror*.s)
+      grep -Fq "save_temps_answer:" "${artifact}" ||
+        fail "not an assembly listing: ${artifact}"
+      found_assembly=1
+      ;;
     windows_msvc_behavior_thinlto.exe)
       found_thinlto=1
       ;;
@@ -241,6 +257,8 @@ done
 
 [[ "${found_md}" == 1 ]] || fail "missing /MD behavior executable"
 [[ "${found_mt}" == 1 ]] || fail "missing /MT behavior executable"
+[[ "${found_preprocessed}" == 1 ]] || fail "missing --save_temps preprocessed source"
+[[ "${found_assembly}" == 1 ]] || fail "missing --save_temps assembly listing"
 [[ "${found_thinlto}" == 1 ]] || fail "missing ThinLTO behavior executable"
 [[ "${found_dll_consumer}" == 1 ]] || fail "missing DLL consumer executable"
 [[ "${found_import_library}" == 1 ]] || fail "missing declared import library"
