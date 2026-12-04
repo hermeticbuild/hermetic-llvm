@@ -34,6 +34,21 @@ assert_matches() {
   grep -Eq -- "${pattern}" "${file}" || fail "${file} does not match: ${pattern}"
 }
 
+assert_arg_present() {
+  local file="$1"
+  local arg="$2"
+  grep -Eq -- "(^|[[:space:]])${arg}([[:space:]]|$)" "${file}" ||
+    fail "${file} does not contain the argument: ${arg}"
+}
+
+assert_arg_absent() {
+  local file="$1"
+  local arg="$2"
+  if grep -Eq -- "(^|[[:space:]])${arg}([[:space:]]|$)" "${file}"; then
+    fail "${file} unexpectedly contains the argument: ${arg}"
+  fi
+}
+
 assert_before() {
   local file="$1"
   local first="$2"
@@ -147,6 +162,14 @@ bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
   --output=commands \
   'mnemonic("CppCompile", //:windows_msvc_generated_def_binary)' \
   >"${action_dir}/dbg-compile-flags.txt"
+for save_temps_output in i s obj; do
+  bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
+    --save_temps \
+    --features=-compiler_param_file \
+    --output=commands \
+    "outputs(\".*save_temps_werror[.]${save_temps_output}\", mnemonic(\"CppCompile\", //:save_temps_werror))" \
+    >"${action_dir}/save-temps-${save_temps_output}-compile.txt"
+done
 bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
   -c opt \
   --features=-compiler_param_file \
@@ -412,6 +435,21 @@ assert_contains "${action_dir}/dbg-compile-flags.txt" "/Z7"
 assert_absent "${action_dir}/dbg-compile-flags.txt" "/O2"
 assert_absent "${action_dir}/dbg-compile-flags.txt" "/DNDEBUG"
 assert_absent "${action_dir}/dbg-compile-flags.txt" "/D_DEBUG"
+
+# --save_temps actions preprocess or emit assembly into their declared output,
+# without /c or /Fo, which would write an object file instead or be reported as
+# unused.
+assert_arg_present "${action_dir}/save-temps-i-compile.txt" "/P"
+assert_matches "${action_dir}/save-temps-i-compile.txt" "/Fi[^ ]*save_temps_werror[.]i"
+assert_arg_absent "${action_dir}/save-temps-i-compile.txt" "/c"
+assert_absent "${action_dir}/save-temps-i-compile.txt" "/Fo"
+assert_matches "${action_dir}/save-temps-s-compile.txt" "/clang:-S /Fa[^ ]*save_temps_werror[.]s"
+assert_arg_absent "${action_dir}/save-temps-s-compile.txt" "/c"
+assert_absent "${action_dir}/save-temps-s-compile.txt" "/Fo"
+assert_arg_present "${action_dir}/save-temps-obj-compile.txt" "/c"
+assert_matches "${action_dir}/save-temps-obj-compile.txt" "/Fo[^ ]*save_temps_werror[.]obj"
+assert_arg_absent "${action_dir}/save-temps-obj-compile.txt" "/P"
+assert_absent "${action_dir}/save-temps-obj-compile.txt" "/clang:-S"
 assert_contains "${action_dir}/pdb-opt-compile-flags.txt" "/O2"
 assert_contains "${action_dir}/pdb-opt-compile-flags.txt" "/Z7"
 assert_absent "${action_dir}/pdb-opt-compile-flags.txt" "-gcodeview"
