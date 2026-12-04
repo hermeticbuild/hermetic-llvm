@@ -333,6 +333,19 @@ jobs:
             //header_order:search_c_macos_x86_64_test \
             //header_order:search_cxx_macos_x86_64_test
 
+      # ld64.lld takes -fatal_warnings rather than --fatal-warnings.
+      - name: bazel test treat_warnings_as_errors
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
+        working-directory: ${{ matrix.folder }}
+        shell: bash
+        run: |
+          bazel \
+            --bazelrc=.bazelrc \
+            test \
+            //:treat_warnings_as_errors_flags_test \
+            //:treat_warnings_as_errors_test
+
       # On macOS, the toolchain uses split copies of the SDK's libc++ headers
       # and links the system libc++ dylib. Check that nostdincxx and
       # nostdlibxx remove them as they do on Linux.
