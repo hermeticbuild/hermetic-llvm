@@ -613,20 +613,20 @@ cc_feature(
     overrides = "@rules_cc//cc/toolchains/features/legacy:coverage",
 )
 
-# Requested by rules_cc 0.2.26+ whenever coverage is enabled.
-# TODO: Override the rules_cc feature after https://github.com/bazelbuild/rules_cc/pull/988.
+# Requested by rules_cc 0.2.26+ whenever coverage is enabled. Since the
+# toolchain doesn't use legacy features, it has to define this feature itself.
 cc_feature(
     name = "coverage_enabled",
-    feature_name = "coverage_enabled",
+    overrides = "@rules_cc//cc/toolchains/features/legacy:coverage_enabled",
 )
 
 # Requested by rules_cc 0.2.26+ only for targets that are instrumented for
 # coverage, i.e. that match --instrumentation_filter or have a direct dependency
-# that does.
-# TODO: Override the rules_cc feature after https://github.com/bazelbuild/rules_cc/pull/988.
+# that does. Since the toolchain doesn't use legacy features, it has to define
+# this feature itself.
 cc_feature(
     name = "coverage_instrumented",
-    feature_name = "coverage_instrumented",
+    overrides = "@rules_cc//cc/toolchains/features/legacy:coverage_instrumented",
 )
 
 # Bazel 8 doesn't request coverage_enabled and coverage_instrumented, so
