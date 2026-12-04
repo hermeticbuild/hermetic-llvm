@@ -88,6 +88,35 @@ cc_feature_set(
     ],
 )
 
+# Bazel's MSVC toolchain passes /WX to cl.exe and link.exe. Here clang-cl also
+# drives the link, so the linker's /WX is forwarded to lld-link.
+cc_args(
+    name = "treat_warnings_as_errors_compile_args",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:c_compile",
+        "@rules_cc//cc/toolchains/actions:cpp_compile",
+    ],
+    args = ["/WX"],
+)
+
+cc_args(
+    name = "treat_warnings_as_errors_link_args",
+    actions = _LINK_ACTIONS,
+    args = [
+        "/clang:-Xlinker",
+        "/clang:/WX",
+    ],
+)
+
+cc_feature(
+    name = "treat_warnings_as_errors",
+    args = [
+        ":treat_warnings_as_errors_compile_args",
+        ":treat_warnings_as_errors_link_args",
+    ],
+    feature_name = "treat_warnings_as_errors",
+)
+
 # rules_cc's generic ThinLTO args target a GNU driver and ELF linker protocol.
 # This repository's fixed LLVM Windows route instead requires the combined
 # clang-cl driver and lld-link/COFF protocol, so keep that bridge together.

@@ -56,6 +56,7 @@ load(
 load(":fdo_optimize_test.bzl", "cs_fdo_optimize_test", "fdo_optimize_test")
 load(":musl_header_generation_tests.bzl", "musl_header_generation_tests")
 load(":thin_lto_features_test.bzl", "thin_lto_features_test")
+load(":toolchain_flags.bzl", "toolchain_flags")
 load(":windows_msvc_artifacts.bzl", "windows_msvc_artifacts", "windows_msvc_native_test")
 load(":windows_runtime_dynamic_libraries_test.bzl", "windows_runtime_dynamic_libraries_assertion")
 
@@ -1828,6 +1829,50 @@ sh_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# treat_warnings_as_errors turns compiler and linker warnings into errors.
+toolchain_flags(
+    name = "treat_warnings_as_errors_flags",
+    features = ["treat_warnings_as_errors"],
+)
+
+toolchain_flags(
+    name = "treat_warnings_as_errors_baseline_flags",
+    features = ["-treat_warnings_as_errors"],
+)
+
+sh_test(
+    name = "treat_warnings_as_errors_flags_test",
+    srcs = ["treat_warnings_as_errors_flags_test.sh"],
+    # The expected compile and link flags.
+    args = ["-Werror"] + select({
+        "@platforms//os:macos": ["-Wl,-fatal_warnings"],
+        "//conditions:default": ["-Wl,--fatal-warnings"],
+    }),
+    data = [
+        ":treat_warnings_as_errors_baseline_flags",
+        ":treat_warnings_as_errors_flags",
+    ],
+    env = {
+        "BASELINE_FLAGS": "$(rootpath :treat_warnings_as_errors_baseline_flags)",
+        "FLAGS": "$(rootpath :treat_warnings_as_errors_flags)",
+    },
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+cc_test(
+    name = "treat_warnings_as_errors_test",
+    srcs = ["treat_warnings_as_errors_test.cc"],
+    exec_properties = select({
+        "@platforms//os:windows": {"test.no-remote": "1"},
+        "//conditions:default": {},
+    }),
+    features = ["treat_warnings_as_errors"],
+)
+
 cc_test(
     name = "coverage_lib_test",
     srcs = ["coverage_lib_test.cc"],
@@ -1996,6 +2041,8 @@ _WINDOWS_MSVC_MD_ARTIFACTS = [
     "windows_msvc_generated_def_thinlto.dll",
     "windows_msvc_generated_def_thinlto_binary",
     "windows_msvc_generated_def_thinlto_interface_library",
+    "treat_warnings_as_errors_flags",
+    "treat_warnings_as_errors_test",
 ]
 
 _WINDOWS_MSVC_MT_ARTIFACTS = [
