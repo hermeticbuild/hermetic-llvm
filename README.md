@@ -306,6 +306,19 @@ At the moment, libstdc++ support is limited to Linux glibc targets. Additional
 targets can be added based on demand; musl + libstdc++ is feasible too, even if
 it is an uncommon configuration.
 
+### libc++ `type_info` comparison on Linux
+
+On Linux, libc++ compares `type_info` by name, as it does on Windows. Each
+output that links the C++ runtime statically has its own copy of the RTTI for
+standard types, so comparing addresses would miss, for example, a
+`std::exception` thrown by a `dlopen`ed library. The trade-offs:
+
+- Distinct types with the same name in anonymous namespaces of different
+  translation units compare equal, as they do with libstdc++ and Clang.
+- A failed match in `catch` or `dynamic_cast` costs a `strcmp`.
+- `type_info::hash_code()` and `before()` use the name, so code compiled against
+  other libc++ headers must not share `std::type_index` keys with this code.
+
 ### ARM (armv7)
 
 armv7 targets default to NEON. Cores without NEON can be selected by adding
