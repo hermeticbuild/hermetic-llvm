@@ -1866,6 +1866,10 @@ sh_test(
 cc_test(
     name = "treat_warnings_as_errors_test",
     srcs = ["treat_warnings_as_errors_test.cc"],
+    exec_properties = select({
+        "@platforms//os:windows": {"test.no-remote": "1"},
+        "//conditions:default": {},
+    }),
     features = ["treat_warnings_as_errors"],
 )
 
