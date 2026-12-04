@@ -162,6 +162,14 @@ bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
   --output=commands \
   'mnemonic("CppCompile", //:windows_msvc_generated_def_binary)' \
   >"${action_dir}/dbg-compile-flags.txt"
+for save_temps_output in i s obj; do
+  bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
+    --save_temps \
+    --features=-compiler_param_file \
+    --output=commands \
+    "outputs(\".*save_temps_werror[.]${save_temps_output}\", mnemonic(\"CppCompile\", //:save_temps_werror))" \
+    >"${action_dir}/save-temps-${save_temps_output}-compile.txt"
+done
 bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
   -c dbg \
   --include_param_files \
@@ -462,6 +470,21 @@ assert_contains "${action_dir}/dbg-static-crt-link.txt" "msvc_static_debug_runti
 assert_absent "${action_dir}/dbg-static-crt-link.txt" "/clang:/DEFAULTLIB:libcmt.lib"
 assert_arg_present "${action_dir}/dbg-libcxx-compile.txt" "/MDd"
 assert_arg_absent "${action_dir}/dbg-libcxx-compile.txt" "/MD"
+
+# --save_temps actions preprocess or emit assembly into their declared output,
+# without /c or /Fo, which would write an object file instead or be reported as
+# unused.
+assert_arg_present "${action_dir}/save-temps-i-compile.txt" "/P"
+assert_matches "${action_dir}/save-temps-i-compile.txt" "/Fi[^ ]*save_temps_werror[.]i"
+assert_arg_absent "${action_dir}/save-temps-i-compile.txt" "/c"
+assert_absent "${action_dir}/save-temps-i-compile.txt" "/Fo"
+assert_matches "${action_dir}/save-temps-s-compile.txt" "/clang:-S /Fa[^ ]*save_temps_werror[.]s"
+assert_arg_absent "${action_dir}/save-temps-s-compile.txt" "/c"
+assert_absent "${action_dir}/save-temps-s-compile.txt" "/Fo"
+assert_arg_present "${action_dir}/save-temps-obj-compile.txt" "/c"
+assert_matches "${action_dir}/save-temps-obj-compile.txt" "/Fo[^ ]*save_temps_werror[.]obj"
+assert_arg_absent "${action_dir}/save-temps-obj-compile.txt" "/P"
+assert_absent "${action_dir}/save-temps-obj-compile.txt" "/clang:-S"
 assert_contains "${action_dir}/pdb-opt-compile-flags.txt" "/O2"
 assert_contains "${action_dir}/pdb-opt-compile-flags.txt" "/Z7"
 assert_absent "${action_dir}/pdb-opt-compile-flags.txt" "-gcodeview"

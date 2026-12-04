@@ -313,28 +313,89 @@ cc_feature(
     overrides = "@rules_cc//cc/toolchains/features/legacy:includes",
 )
 
+# --save_temps adds compile actions whose output_file is the preprocessed
+# source (output_preprocess_file) or the generated assembly
+# (output_assembly_file) rather than an object file. Those actions must neither
+# name an object file with /Fo nor pass /c: clang-cl reports /c as unused when
+# it only preprocesses, which /WX turns into an error. Emitting the assembly
+# with -S instead of /FA keeps clang-cl from also writing an object file into
+# the working directory.
 cc_args(
     name = "compiler_output_args",
     actions = _ASSEMBLE_ACTIONS + _COMPILE_ACTIONS,
-    args = ["/Fo{output_file}"],
-    format = {"output_file": "@rules_cc//cc/toolchains/variables:output_file"},
+    nested = [":object_output_unless_preprocessing"],
     requires_not_none = "@rules_cc//cc/toolchains/variables:output_file",
 )
 
+cc_nested_args(
+    name = "object_output_unless_preprocessing",
+    nested = [":object_output_unless_emitting_assembly"],
+    requires_none = "@rules_cc//cc/toolchains/variables:output_preprocess_file",
+)
+
+cc_nested_args(
+    name = "object_output_unless_emitting_assembly",
+    args = ["/Fo{output_file}"],
+    format = {"output_file": "@rules_cc//cc/toolchains/variables:output_file"},
+    requires_none = "@rules_cc//cc/toolchains/variables:output_assembly_file",
+)
+
 cc_args(
-    name = "compiler_input_args",
-    actions = _ASSEMBLE_ACTIONS + _COMPILE_ACTIONS,
+    name = "preprocess_output_args",
+    actions = _COMPILE_ACTIONS,
     args = [
-        "/c",
-        "{source_file}",
+        "/P",
+        "/Fi{output_preprocess_file}",
     ],
+    format = {"output_preprocess_file": "@rules_cc//cc/toolchains/variables:output_preprocess_file"},
+    requires_not_none = "@rules_cc//cc/toolchains/variables:output_preprocess_file",
+)
+
+cc_args(
+    name = "assembly_output_args",
+    actions = _COMPILE_ACTIONS,
+    args = [
+        "/clang:-S",
+        "/Fa{output_assembly_file}",
+    ],
+    format = {"output_assembly_file": "@rules_cc//cc/toolchains/variables:output_assembly_file"},
+    requires_not_none = "@rules_cc//cc/toolchains/variables:output_assembly_file",
+)
+
+cc_args(
+    name = "compile_only_args",
+    actions = _ASSEMBLE_ACTIONS + _COMPILE_ACTIONS,
+    nested = [":compile_only_unless_preprocessing"],
+    requires_not_none = "@rules_cc//cc/toolchains/variables:source_file",
+)
+
+cc_nested_args(
+    name = "compile_only_unless_preprocessing",
+    nested = [":compile_only_unless_emitting_assembly"],
+    requires_none = "@rules_cc//cc/toolchains/variables:output_preprocess_file",
+)
+
+cc_nested_args(
+    name = "compile_only_unless_emitting_assembly",
+    args = ["/c"],
+    requires_none = "@rules_cc//cc/toolchains/variables:output_assembly_file",
+)
+
+cc_args(
+    name = "source_file_args",
+    actions = _ASSEMBLE_ACTIONS + _COMPILE_ACTIONS,
+    args = ["{source_file}"],
     format = {"source_file": "@rules_cc//cc/toolchains/variables:source_file"},
     requires_not_none = "@rules_cc//cc/toolchains/variables:source_file",
 )
 
 cc_feature(
     name = "compiler_output",
-    args = [":compiler_output_args"],
+    args = [
+        ":compiler_output_args",
+        ":preprocess_output_args",
+        ":assembly_output_args",
+    ],
     overrides = "@rules_cc//cc/toolchains/features/legacy:compiler_output_flags",
 )
 
@@ -364,7 +425,8 @@ cc_args(
 cc_feature(
     name = "compiler_input",
     args = [
-        ":compiler_input_args",
+        ":compile_only_args",
+        ":source_file_args",
         ":assemble_source_env_args",
     ] + select({
         "@platforms//cpu:x86_64": [":assemble_llvm_ml_x86_64_env_args"],

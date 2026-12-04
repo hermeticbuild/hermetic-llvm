@@ -271,7 +271,9 @@ cc_feature_set(
         "@rules_cc//cc/toolchains/args/compile_flags:feature",
 
         # NOTE: This should come after user compile flags since some flags need to be added before the input file (e.g., -x lang)
-        "@rules_cc//cc/toolchains/args/compiler_input_flags:feature",
+        # Inlined below so that --save_temps actions don't receive -c.
+        # TODO: Use upstream version after https://github.com/bazelbuild/rules_cc/pull/1009
+        ":compiler_input_flags",
         "@rules_cc//cc/toolchains/args/compiler_output_flags:feature",
     ],
 )
@@ -348,6 +350,71 @@ cc_args(
     }),
     format = {"runtime_solib_name": "@rules_cc//cc/toolchains/variables:runtime_solib_name"},
     requires_not_none = "@rules_cc//cc/toolchains/variables:runtime_solib_name",
+)
+
+# Taken from rules_cc's cc/toolchains/args/compiler_input_flags/BUILD with
+# https://github.com/bazelbuild/rules_cc/pull/1009 applied. --save_temps adds
+# compile actions that preprocess (-E) or emit assembly (-S) instead of an
+# object file. Clang reports -c as unused on them, which -Werror turns into an
+# error, so -c is only passed when the action produces an object file.
+cc_feature(
+    name = "compiler_input_flags",
+    args = [
+        ":compiler_input_compile_only",
+        ":compiler_input_module_interface",
+        ":compiler_input_module_compile_only",
+        ":compiler_input_source_file",
+    ],
+    overrides = "@rules_cc//cc/toolchains/features/legacy:compiler_input_flags",
+)
+
+cc_args(
+    name = "compiler_input_compile_only",
+    actions = ["@rules_cc//cc/toolchains/actions:compile_actions_without_header_parsing"],
+    nested = [":compiler_input_compile_only_unless_preprocessing"],
+    requires_not_none = "@rules_cc//cc/toolchains/variables:source_file",
+)
+
+cc_nested_args(
+    name = "compiler_input_compile_only_unless_preprocessing",
+    nested = [":compiler_input_compile_only_unless_emitting_assembly"],
+    requires_none = "@rules_cc//cc/toolchains/variables:output_preprocess_file",
+)
+
+cc_nested_args(
+    name = "compiler_input_compile_only_unless_emitting_assembly",
+    args = ["-c"],
+    requires_none = "@rules_cc//cc/toolchains/variables:output_assembly_file",
+)
+
+# A C++20 module interface unit compiles as one whatever its extension. `-x`
+# only applies to the inputs after it, so it goes right before the source.
+cc_args(
+    name = "compiler_input_module_interface",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp20_module_compile"],
+    args = [
+        "-x",
+        "c++-module",
+    ],
+    requires_not_none = "@rules_cc//cc/toolchains/variables:source_file",
+)
+
+cc_args(
+    name = "compiler_input_module_compile_only",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp20_module_actions"],
+    args = ["-c"],
+    requires_not_none = "@rules_cc//cc/toolchains/variables:source_file",
+)
+
+cc_args(
+    name = "compiler_input_source_file",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:compile_actions",
+        "@rules_cc//cc/toolchains/actions:cpp20_module_actions",
+    ],
+    args = ["{source_file}"],
+    format = {"source_file": "@rules_cc//cc/toolchains/variables:source_file"},
+    requires_not_none = "@rules_cc//cc/toolchains/variables:source_file",
 )
 
 # Taken from
@@ -440,7 +507,7 @@ cc_feature_set(
         ":strip_debug_symbols",
         "@rules_cc//cc/toolchains/args/strip_flags:feature",
         "@rules_cc//cc/toolchains/args/include_flags:feature",
-        "@rules_cc//cc/toolchains/args/compiler_input_flags:feature",
+        ":compiler_input_flags",
         "@rules_cc//cc/toolchains/args/compiler_output_flags:feature",
         "@rules_cc//cc/toolchains/args/fission_flags:feature",
         "@rules_cc//cc/toolchains/args/link_flags:feature",
