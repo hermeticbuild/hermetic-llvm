@@ -1,0 +1,27 @@
+load(":runtime_consumers_test.bzl", "consumer_roots", "runtime_bin_dir_probe", "runtime_consumers_test", "runtime_crt_probe", "runtime_msvc_crt_test")
+
+runtime_bin_dir_probe(name = "runtime_probe")
+
+consumer_roots(
+    name = "roots",
+    runtimes = [
+        ":runtime_probe",
+        "@llvm-project//libcxx:libcxx.static.stage0_cxxstdlib",
+    ],
+    tags = ["manual"],
+)
+
+runtime_consumers_test(
+    name = "runtime_consumers_test",
+    target_under_test = ":roots",
+)
+
+runtime_crt_probe(
+    name = "crt_probe",
+    tags = ["manual"],
+)
+
+runtime_msvc_crt_test(
+    name = "runtime_msvc_crt_test",
+    target_under_test = ":crt_probe",
+)
