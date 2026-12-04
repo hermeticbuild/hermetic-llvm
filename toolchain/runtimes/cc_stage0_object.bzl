@@ -1,4 +1,5 @@
 load("@llvm//toolchain/runtimes:with_cfg_runtimes_common.bzl", "RUNTIME_RESET_FEATURES", "runtime_reset_transition_settings")
+load("@llvm//toolchain/runtimes:runtime_configuration.bzl", "runtime_target")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
@@ -150,7 +151,7 @@ def _cc_stage0_object_impl(ctx):
 
     return [DefaultInfo(files = depset([ctx.outputs.out]))]
 
-cc_stage0_object = rule(
+_cc_stage0_object = rule(
     doc = "A rule that links .o and .a files into a single .o file.",
     implementation = _cc_stage0_object_impl,
     attrs = {
@@ -173,3 +174,5 @@ cc_stage0_object = rule(
     fragments = ["cpp"],
     toolchains = use_cc_toolchain(),
 )
+
+cc_stage0_object = runtime_target(_cc_stage0_object)
