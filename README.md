@@ -354,13 +354,17 @@ bazel build \
   //:app
 ```
 
-MSVC targets default to the retail dynamic CRT (`/MD`). Select the retail static
-CRT (`/MT`) with
-`--features=-dynamic_link_msvcrt --features=static_link_msvcrt`.
-Debug CRT modes (`/MDd` and `/MTd`) are not supported. Sanitizers, coverage/FDO,
-header parsing, module maps, and layering checks are also not yet supported for
-MSVC targets; requests for unsupported features fail during analysis rather than
-being ignored.
+MSVC targets default to the dynamic CRT (`/MD`). Select the static CRT (`/MT`)
+with `--features=-dynamic_link_msvcrt --features=static_link_msvcrt`.
+With `--compilation_mode=dbg`, the debug variant of the selected CRT is used
+instead (`/MDd` or `/MTd`), for user code and the C++ runtime libraries alike.
+Binaries built with `/MDd` need the debug runtime DLLs at runtime (such as
+`ucrtbased.dll` and `vcruntime140d.dll`, plus `msvcp140d.dll` with Microsoft
+STL), which come with Visual Studio and the Windows SDK and may not be
+redistributed.
+Sanitizers, coverage/FDO, header parsing, module maps, and layering checks are
+not yet supported for MSVC targets; requests for unsupported features fail
+during analysis rather than being ignored.
 
 To use Microsoft STL, derive a Windows MSVC platform and set the C++
 standard-library constraint to `msvcstl`.
@@ -378,7 +382,7 @@ acceptance flags as above. For ARM64, use
 `@llvm//platforms:windows_aarch64_msvc` as the parent.
 
 Microsoft STL uses native MSVC wide-stdio behavior. Its headers select the
-retail STL library through COFF directives using the configured CRT mode.
+STL library through COFF directives using the configured CRT mode.
 Applications built with `/MD` need the matching Visual C++ redistributable at
 runtime.
 

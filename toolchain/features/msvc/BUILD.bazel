@@ -197,6 +197,23 @@ config_setting(
     values = {"features": "static_link_msvcrt"},
 )
 
+# Like Bazel's own MSVC toolchain, --compilation_mode=dbg selects the debug
+# variant of the CRT (/MDd or /MTd). Runtime libraries built from source, such
+# as libc++, are configured the same way, so the whole link uses one CRT.
+config_setting(
+    name = "debug_crt_config",
+    values = {"compilation_mode": "dbg"},
+)
+
+# Specializes both settings above, so selects can list all three unambiguously.
+config_setting(
+    name = "static_debug_crt_config",
+    values = {
+        "compilation_mode": "dbg",
+        "features": "static_link_msvcrt",
+    },
+)
+
 cc_mutually_exclusive_category(
     name = "crt_mode",
 )
@@ -205,6 +222,12 @@ cc_args(
     name = "static_crt_compile_args",
     actions = _COMPILE_ACTIONS + _LINK_ACTIONS,
     args = ["/MT"],
+)
+
+cc_args(
+    name = "static_debug_crt_compile_args",
+    actions = _COMPILE_ACTIONS + _LINK_ACTIONS,
+    args = ["/MTd"],
 )
 
 cc_feature(
@@ -219,16 +242,25 @@ cc_args(
     args = ["/MD"],
 )
 
+cc_args(
+    name = "dynamic_debug_crt_compile_args",
+    actions = _COMPILE_ACTIONS + _LINK_ACTIONS,
+    args = ["/MDd"],
+)
+
 cc_feature(
     name = "dynamic_link_msvcrt",
     feature_name = "dynamic_link_msvcrt",
     mutually_exclusive = [":crt_mode"],
 )
 
+# /MDd and /MTd also define _DEBUG.
 cc_args_list(
     name = "crt_compile_args",
     args = select({
+        ":static_debug_crt_config": [":static_debug_crt_compile_args"],
         ":static_crt_config": [":static_crt_compile_args"],
+        ":debug_crt_config": [":dynamic_debug_crt_compile_args"],
         "//conditions:default": [":dynamic_crt_compile_args"],
     }),
 )

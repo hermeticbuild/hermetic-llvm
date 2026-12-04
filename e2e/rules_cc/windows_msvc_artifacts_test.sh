@@ -33,6 +33,8 @@ LLVM_READOBJ="$(resolve "${LLVM_READOBJ}")"
 
 found_md=0
 found_mt=0
+found_mdd=0
+found_mtd=0
 found_thinlto=0
 found_dll_consumer=0
 found_import_library=0
@@ -170,6 +172,9 @@ for artifact_key in ${ARTIFACTS}; do
         fail "/MD behavior binary does not import VCRuntime"
       grep -Fq "Name: api-ms-win-crt-" <<<"${imports}" ||
         fail "/MD behavior binary does not import UCRT"
+      if grep -Eiq "Name: (MSVCP140D|VCRUNTIME140D|ucrtbased)[.]dll" <<<"${imports}"; then
+        fail "/MD behavior binary imports a debug Microsoft runtime"
+      fi
       if [[ "${basename}" == windows_msvc_behavior_md.exe ]]; then
         if [[ "${MSVC_STDLIB}" == msvcstl ]]; then
           grep -Fiq "Name: MSVCP140.dll" <<<"${imports}" ||
@@ -187,10 +192,38 @@ for artifact_key in ${ARTIFACTS}; do
       ;;
     windows_msvc_behavior_mt.exe|windows_msvc_com_support_*_mt.exe|windows_msvc_legacy_stdio_mt.exe)
       imports="$("${LLVM_READOBJ}" --coff-imports "${artifact}")"
-      if grep -Eq "Name: (MSVCP140|VCRUNTIME140|api-ms-win-crt-)" <<<"${imports}"; then
+      if grep -Eiq "Name: (MSVCP140|VCRUNTIME140|api-ms-win-crt-|ucrtbase)" <<<"${imports}"; then
         fail "/MT behavior binary imports a dynamic Microsoft runtime"
       fi
       found_mt=1
+      ;;
+    windows_msvc_behavior_mdd.exe|windows_msvc_com_support_*_mdd.exe|windows_msvc_legacy_stdio_mdd.exe)
+      imports="$("${LLVM_READOBJ}" --coff-imports "${artifact}")"
+      grep -Fiq "Name: ucrtbased.dll" <<<"${imports}" ||
+        fail "/MDd binary does not import the debug UCRT: ${artifact}"
+      if grep -Eiq "Name: (MSVCP140|VCRUNTIME140(_1)?)[.]dll|Name: (api-ms-win-crt-|ucrtbase[.]dll)" <<<"${imports}"; then
+        fail "/MDd binary imports a retail Microsoft runtime: ${artifact}"
+      fi
+      if [[ "${basename}" != windows_msvc_legacy_stdio_mdd.exe ]]; then
+        grep -Fiq "Name: VCRUNTIME140D.dll" <<<"${imports}" ||
+          fail "/MDd binary does not import the debug VCRuntime: ${artifact}"
+      fi
+      if [[ "${basename}" == windows_msvc_behavior_mdd.exe ]]; then
+        if [[ "${MSVC_STDLIB}" == msvcstl ]]; then
+          grep -Fiq "Name: MSVCP140D.dll" <<<"${imports}" ||
+            fail "/MDd Microsoft STL behavior binary does not import MSVCP140D"
+        elif grep -Fiq "Name: MSVCP140D.dll" <<<"${imports}"; then
+          fail "/MDd libc++ behavior binary imports MSVCP140D"
+        fi
+      fi
+      found_mdd=1
+      ;;
+    windows_msvc_behavior_mtd.exe|windows_msvc_com_support_*_mtd.exe|windows_msvc_legacy_stdio_mtd.exe)
+      imports="$("${LLVM_READOBJ}" --coff-imports "${artifact}")"
+      if grep -Eiq "Name: (MSVCP140|VCRUNTIME140|api-ms-win-crt-|ucrtbase)" <<<"${imports}"; then
+        fail "/MTd binary imports a dynamic Microsoft runtime: ${artifact}"
+      fi
+      found_mtd=1
       ;;
     windows_msvc_behavior_thinlto.exe)
       found_thinlto=1
@@ -241,6 +274,8 @@ done
 
 [[ "${found_md}" == 1 ]] || fail "missing /MD behavior executable"
 [[ "${found_mt}" == 1 ]] || fail "missing /MT behavior executable"
+[[ "${found_mdd}" == 1 ]] || fail "missing /MDd behavior executable"
+[[ "${found_mtd}" == 1 ]] || fail "missing /MTd behavior executable"
 [[ "${found_thinlto}" == 1 ]] || fail "missing ThinLTO behavior executable"
 [[ "${found_dll_consumer}" == 1 ]] || fail "missing DLL consumer executable"
 [[ "${found_import_library}" == 1 ]] || fail "missing declared import library"
