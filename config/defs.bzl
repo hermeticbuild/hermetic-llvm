@@ -74,6 +74,18 @@ _selected_sanitizer_bool_flag = rule(
     },
 )
 
+def _selected_string_flag_impl(ctx):
+    setting = ctx.attr.host_setting if _is_exec_configuration(ctx) else ctx.attr.target_setting
+    return [config_common.FeatureFlagInfo(value = setting[BuildSettingInfo].value)]
+
+_selected_string_flag = rule(
+    implementation = _selected_string_flag_impl,
+    attrs = {
+        "host_setting": attr.label(mandatory = True),
+        "target_setting": attr.label(mandatory = True),
+    },
+)
+
 def _bazel_fdo_instrument_requested_transition_impl(settings, _attr):
     requested = settings["//command_line_option:fdo_instrument"] or settings["//command_line_option:cs_fdo_instrument"]
     return {"//config:bazel_fdo_instrument_requested": bool(requested)}
@@ -143,6 +155,41 @@ def _declare_sanitizer_config_setting(sanitizer):
     )
 
 def config_settings():
+    for prefix in ["", "host_"]:
+        string_flag(
+            name = prefix + "musl_linkage",
+            build_setting_default = "static",
+            values = ["static", "dynamic"],
+        )
+        string_flag(
+            name = prefix + "musl_dynamic_linker",
+            build_setting_default = "",
+        )
+    for setting in ["musl_linkage", "musl_dynamic_linker"]:
+        _selected_string_flag(
+            name = setting + "_selected_config",
+            target_setting = ":" + setting,
+            host_setting = ":host_" + setting,
+        )
+    native.config_setting(
+        name = "musl_dynamic_linkage",
+        flag_values = {":musl_linkage_selected_config": "dynamic"},
+    )
+    native.config_setting(
+        name = "musl_static_linkage",
+        constraint_values = ["//constraints/libc:musl"],
+        flag_values = {":musl_linkage_selected_config": "static"},
+    )
+    string_flag(
+        name = "darwin_linker",
+        build_setting_default = "lld",
+        values = ["lld", "apple"],
+    )
+    native.config_setting(
+        name = "darwin_apple_linker",
+        flag_values = {":darwin_linker": "apple"},
+    )
+
     # Compiler semantics: suppress implicit C++ headers and implicit C++
     # libraries independently. Explicit consumer dependencies remain valid.
     # Target policy must not leak into unrelated execution tools.

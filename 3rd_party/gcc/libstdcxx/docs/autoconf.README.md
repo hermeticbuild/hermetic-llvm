@@ -86,7 +86,11 @@ the GCC overlay for GCC <13.
 `GLIBCXX_ENABLE_LIBSTDCXX_TIME` define the core hosted C/C++ library surface.
 The active Linux GNU path is modeled with Bazel policies and probes. Wide
 character, C99, TR1, LFS, and time support now follow upstream-style compile or
-link probe groups. The Linux `SYS_clock_gettime` fallback from
+link probe groups.
+`GLIBCXX_CHECK_LFS` probes the normally exposed API, matching GCC: it must not
+enable `_LARGEFILE64_SOURCE` just for the probe. Musl's opt-in aliases would
+otherwise produce `_GLIBCXX_USE_LFS` without those APIs in ordinary consumers.
+The Linux `SYS_clock_gettime` fallback from
 `GLIBCXX_ENABLE_LIBSTDCXX_TIME` is intentionally left undefined for the current
 hosted Linux GNU matrix, where libc `clock_gettime` is expected. Supporting the
 fallback still requires decision-tree support in the probe model so one

@@ -95,6 +95,7 @@ while IFS= read -r path; do
     "$generated_bin"/external/llvm++gcc+gcc_*/generated_host_headers_include_search_directory) role=libstdcxx-host ;;
     "$generated_bin/external/llvm+/runtimes/cxxstdlib/macos_cxx_public_headers") role=cxx-public ;;
     "$generated_bin/external/llvm+/runtimes/cxxstdlib/macos_cxx_detail_headers") role=cxx-detail ;;
+    "$generated_bin/external/llvm+/toolchain/args/macos/sanitizer_guard") role=sanitizer-guard ;;
     external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-*/lib/clang/*/include) role=builtin ;;
     external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-*/lib/clang/*/include/cuda_wrappers) role=cuda-wrappers ;;
     external/llvm++kernel_headers+linux_kernel_headers_*/include) role=linux-kernel ;;

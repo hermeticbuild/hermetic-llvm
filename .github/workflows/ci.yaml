@@ -524,7 +524,7 @@ jobs:
           # Header modules require the Starlark implementation of the C++
           # rules (Bazel 9+).
           excluded_tests=()
-          test_flags=()
+          test_flags=(--@rules_python//python/config_settings:bootstrap_impl=script)
           if [[ "${{ matrix.bazel_version }}" == "8.x" ]]; then
             excluded_tests+=(-//tests/header_modules/...)
             # The target-scoped C++ stdlib settings are supported on Bazel 9+ only.

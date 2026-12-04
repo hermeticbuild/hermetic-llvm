@@ -44,8 +44,8 @@ load(
     "libstdcxx_use_cxx11_abi",
     "libstdcxx_use_dual_abi",
 )
-load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_shared_library")
-load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_static_library")
+load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_cxxstdlib_shared_library")
+load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_cxxstdlib_static_library")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load(":version.bzl", "GCC_VERSION")
 
@@ -927,6 +927,9 @@ LIBSTDCXX_BUILD_HEADER_DEPS = [
     "@llvm//platforms/config:gnu": [
         "@glibc//:gnu_libc_headers",
     ],
+    "@llvm//constraints/libc:musl": [
+        "@musl_libc//:musl_libc_headers",
+    ],
     "//conditions:default": [],
 })
 
@@ -1047,7 +1050,7 @@ cc_library(
     ],
 )
 
-cc_runtime_stage0_static_library(
+cc_runtime_stage0_cxxstdlib_static_library(
     name = "libsupcxx.static",
     deps = [":libsupcxx"],
 )
@@ -1710,7 +1713,10 @@ cc_library(
 # GCC's src/Makefile.am also archives these source partitions, including
 # libsupc++. The static runtime transition selects the compatibility objects
 # without _GLIBCXX_SHARED; the archive must remain usable in shared libraries.
-cc_runtime_stage0_static_library(
+# Preserve ASan/MSan through the runtime boundary, including every dependency
+# compiled into these archives. Linking compiler-rt alone cannot instrument an
+# otherwise uninstrumented C++ standard library.
+cc_runtime_stage0_cxxstdlib_static_library(
     name = "libstdcxx.static",
     visibility = ["//visibility:public"],
     deps = [":libstdcxx"],
@@ -1718,7 +1724,7 @@ cc_runtime_stage0_static_library(
 
 # The shared library version and linker flags should stay aligned with GCC's
 # libstdc++-v3/acinclude.m4 shared library and symbol-version settings.
-cc_runtime_stage1_shared_library(
+cc_runtime_stage1_cxxstdlib_shared_library(
     name = "libstdc++.so.6",
     additional_linker_inputs = [":libstdcxx_symbols_ver"],
     shared_lib_name = "libstdc++.so.6",
@@ -1770,7 +1776,7 @@ cc_library(
     includes = LIBSTDCXX_LIBRARY_INCLUDES,
 )
 
-cc_runtime_stage0_static_library(
+cc_runtime_stage0_cxxstdlib_static_library(
     name = "libstdcxxfs.static",
     deps = [":libstdcxxfs"],
 )

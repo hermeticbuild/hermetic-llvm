@@ -52,9 +52,7 @@ cc_args_list(
         "//conditions:default": [],
     }) + select({
         "//platforms/config:musl": [
-            # TODO: Handle musl dynamic linking.
-            # musl implies static linking for now.
-            "//toolchain/args:static_link_executable",
+            "//toolchain:musl_executable_linkage",
         ],
         "//conditions:default": [],
     }) + [
@@ -334,6 +332,7 @@ bzl_library(
     srcs = ["cc_stage0_object.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        ":configuration",
         "@rules_cc//cc:action_names_bzl",
         "@rules_cc//cc:find_cc_toolchain_bzl",
         "@rules_cc//cc/common",
@@ -366,5 +365,14 @@ bzl_library(
     name = "with_cfg_runtimes_common",
     srcs = ["with_cfg_runtimes_common.bzl"],
     visibility = ["//visibility:public"],
-    deps = ["//config:defs"],
+    deps = [
+        ":configuration",
+        "//config:defs",
+    ],
+)
+
+bzl_library(
+    name = "configuration",
+    srcs = ["configuration.bzl"],
+    visibility = ["//visibility:public"],
 )
