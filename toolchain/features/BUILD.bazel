@@ -386,8 +386,8 @@ cc_args(
     name = "dbg_runtime_debug_define",
     actions = _CONFIGURATION_COMPILE_ACTIONS,
     args = select({
-        # Only retail /MD and /MT are supported. _DEBUG would select debug CRT
-        # behavior that the declared Microsoft runtime closure does not provide.
+        # In dbg, //toolchain/features/msvc:crt_compile_args selects the debug
+        # CRT with /MDd or /MTd, which also define _DEBUG.
         "//constraints/windows/abi:msvc": [],
         "//conditions:default": [
             # windows c runtime requires -D_DEBUG if using debug libraries

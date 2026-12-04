@@ -26,6 +26,20 @@ _MSVC_STATIC_RUNTIME_LIBRARIES = [
     "libvcruntime.lib",
 ]
 
+# Debug CRT variants (/MDd and /MTd), selected by --compilation_mode=dbg. Their
+# UCRT counterparts, ucrtd.lib and libucrtd.lib, come with the Windows SDK.
+_MSVC_DYNAMIC_DEBUG_RUNTIME_LIBRARIES = [
+    "msvcprtd.lib",
+    "msvcrtd.lib",
+    "vcruntimed.lib",
+]
+
+_MSVC_STATIC_DEBUG_RUNTIME_LIBRARIES = [
+    "libcmtd.lib",
+    "libcpmtd.lib",
+    "libvcruntimed.lib",
+]
+
 # Keep LLVM's COM compiler-support dependency separate from the Microsoft STL.
 # new.h is already provided by the selected UCRT include tree.
 _MSVC_COM_SUPPORT_HEADERS = [
@@ -35,9 +49,12 @@ _MSVC_COM_SUPPORT_HEADERS = [
     "comutil.h",
 ]
 
+# comutil.h requests the debug variants when _DEBUG is defined.
 _MSVC_COM_SUPPORT_LIBRARIES = [
     "comsupp.lib",
+    "comsuppd.lib",
     "comsuppw.lib",
+    "comsuppwd.lib",
 ]
 
 # Keep Layer 1's VCRuntime ABI surface separate from Microsoft STL. These are
@@ -214,4 +231,45 @@ copy_to_directory(
         "**/lib/arm64",
         "**/lib/x64",
     ],
+)
+
+copy_to_directory(
+    name = "msvc_dynamic_debug_runtime_libraries",
+    srcs = select({
+        "//platforms/config:windows_aarch64_msvc": [":msvc_lib_arm64"],
+        "//platforms/config:windows_x86_64_msvc": [":msvc_lib_x64"],
+        "//conditions:default": [],
+    }),
+    include_external_repositories = ["**"],
+    include_srcs_patterns = _MSVC_DYNAMIC_DEBUG_RUNTIME_LIBRARIES,
+    root_paths = [
+        "**/lib/arm64",
+        "**/lib/x64",
+    ],
+)
+
+copy_to_directory(
+    name = "msvc_static_debug_runtime_libraries",
+    srcs = select({
+        "//platforms/config:windows_aarch64_msvc": [":msvc_lib_arm64"],
+        "//platforms/config:windows_x86_64_msvc": [":msvc_lib_x64"],
+        "//conditions:default": [],
+    }),
+    include_external_repositories = ["**"],
+    include_srcs_patterns = _MSVC_STATIC_DEBUG_RUNTIME_LIBRARIES,
+    root_paths = [
+        "**/lib/arm64",
+        "**/lib/x64",
+    ],
+)
+
+# The CRT library directory matching //toolchain/features/msvc:crt_compile_args.
+alias(
+    name = "msvc_crt_libraries",
+    actual = select({
+        "//toolchain/features/msvc:static_debug_crt_config": ":msvc_static_debug_runtime_libraries",
+        "//toolchain/features/msvc:static_crt_config": ":msvc_static_runtime_libraries",
+        "//toolchain/features/msvc:debug_crt_config": ":msvc_dynamic_debug_runtime_libraries",
+        "//conditions:default": ":msvc_dynamic_runtime_libraries",
+    }),
 )
