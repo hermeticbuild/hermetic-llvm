@@ -9,11 +9,13 @@ _builder = with_cfg(
 
 # NOTE: runtime static libraries do not have >stage0 dependencies.
 # Those are only needed for shared libraries.
+# buildifier: disable=unused-variable
 _cc_runtime_stage0_static_library, _cc_stage0_static_library_internal = configure_builder_for_runtimes(_builder.clone(), "stage0").build()
 
 # Stage-0 archives for libc++ and libc++abi follow the C++ standard library
 # sanitizer policy. They inherit the allowed caller settings, and the final
 # link supplies the sanitizer runtime when one is enabled.
+# buildifier: disable=unused-variable
 _cc_runtime_stage0_cxxstdlib_static_library, _cc_stage0_cxxstdlib_static_library_internal = configure_builder_for_runtimes(
     _builder.clone(),
     "stage0",
