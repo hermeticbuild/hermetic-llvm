@@ -1,7 +1,22 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 
 # gazelle:exclude cc_unsanitized_library.bzl
+
+string_flag(
+    name = "consumer",
+    build_setting_default = "",
+    scope = "universal",
+    visibility = ["//visibility:private"],
+)
+
+string_flag(
+    name = "consumer_platforms",
+    build_setting_default = "",
+    scope = "target",
+    visibility = ["//visibility:private"],
+)
 
 cc_args_list(
     name = "linker",
@@ -289,6 +304,7 @@ bzl_library(
     srcs = ["cc_runtime_library.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        "@llvm//toolchain/runtimes:runtime_configuration",
         "@llvm//toolchain/runtimes:with_cfg_runtimes_common",
         "@rules_cc//cc:core_rules",
         "@with_cfg.bzl//:with_cfg",
@@ -311,6 +327,7 @@ bzl_library(
     srcs = ["cc_runtime_shared_library.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        "@llvm//toolchain/runtimes:runtime_configuration",
         "@llvm//toolchain/runtimes:with_cfg_runtimes_common",
         "@rules_cc//cc:core_rules",
         "@rules_cc//cc/common",
@@ -323,6 +340,7 @@ bzl_library(
     srcs = ["cc_runtime_static_library.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        "@llvm//toolchain/runtimes:runtime_configuration",
         "@llvm//toolchain/runtimes:with_cfg_runtimes_common",
         "@rules_cc//cc:core_rules",
         "@with_cfg.bzl//:with_cfg",
@@ -334,6 +352,7 @@ bzl_library(
     srcs = ["cc_stage0_object.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        "@llvm//toolchain/runtimes:runtime_configuration",
         "@rules_cc//cc:action_names_bzl",
         "@rules_cc//cc:find_cc_toolchain_bzl",
         "@rules_cc//cc/common",
@@ -367,4 +386,15 @@ bzl_library(
     srcs = ["with_cfg_runtimes_common.bzl"],
     visibility = ["//visibility:public"],
     deps = ["//config:defs"],
+)
+
+bzl_library(
+    name = "runtime_configuration",
+    srcs = ["runtime_configuration.bzl"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//config:defs",
+        "@rules_cc//cc/common:cc_info",
+        "@rules_cc//cc/common:cc_shared_library_info",
+    ],
 )
