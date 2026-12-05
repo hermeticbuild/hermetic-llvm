@@ -1,4 +1,4 @@
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo", "bool_flag", "bool_setting", "string_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo", "bool_flag", "bool_setting", "string_flag", "string_list_flag")
 
 OPTIMIZATION_MODES = [
     "debug",
@@ -191,6 +191,18 @@ def config_settings():
                 ":runtimes_optimization_mode": optimization_mode,
             },
         )
+
+    # libc++ ABI macros to define in libc++'s generated __config_site, the
+    # counterpart of libc++'s LIBCXX_ABI_DEFINES CMake option. Each entry must
+    # be a macro name starting with _LIBCPP_ABI_, for example
+    # _LIBCPP_ABI_BOUNDED_ITERATORS. These macros change the layout of standard
+    # library types, so libc++ and every C++ target of a configuration see the
+    # same list. Execution tools keep the default, an empty list.
+    string_list_flag(
+        name = "libcxx_abi_defines",
+        build_setting_default = [],
+        scope = "target",
+    )
 
     # This flag controls the optimization level used when compiling in fastbuild
     # mode (-c fastbuild).
