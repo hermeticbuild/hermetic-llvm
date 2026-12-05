@@ -1,0 +1,39 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary")
+load("@llvm//:defs.bzl", "exec_test")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+cc_binary(
+    name = "hello",
+    srcs = ["main.c"],
+)
+
+[
+    platform_transition_binary(
+        name = "hello_" + cpu,
+        binary = ":hello",
+        target_platform = "@llvm//platforms:macos_" + cpu,
+    )
+    for cpu in [
+        "aarch64",
+        "x86_64",
+    ]
+]
+
+[
+    exec_test(
+        sh_test,
+        name = cpu + "_signed_test",
+        srcs = ["verify_signed.sh"],
+        args = [
+            "$(rootpath @llvm//tools:llvm-objdump)",
+            "$(rootpath :hello_%s)" % cpu,
+        ],
+        data = [":hello_" + cpu],
+        tools = ["@llvm//tools:llvm-objdump"],
+    )
+    for cpu in [
+        "aarch64",
+        "x86_64",
+    ]
+]
