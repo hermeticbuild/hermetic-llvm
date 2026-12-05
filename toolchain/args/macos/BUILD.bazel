@@ -93,6 +93,9 @@ cc_args(
     }) + [
         "-headerpad_max_install_names",
         "-Wl,-no_warn_duplicate_libraries",
+        # ld64.lld signs only arm64 outputs by default. Sign every arch so
+        # x86_64 binaries match; -Wl,-no_adhoc_codesign in linkopts opts out.
+        "-Wl,-adhoc_codesign",
     ],
 )
 
