@@ -14,6 +14,7 @@ bin_dir_probe = rule(
     implementation = _bin_dir_probe_impl,
 )
 
+# buildifier: disable=unused-variable
 _runtime_bin_dir_probe, _runtime_bin_dir_probe_internal = configure_builder_for_runtimes(
     with_cfg(bin_dir_probe),
     "stage0",
@@ -75,6 +76,7 @@ _crt_probe = rule(
     implementation = _crt_probe_impl,
 )
 
+# buildifier: disable=unused-variable
 _runtime_crt_probe, _runtime_crt_probe_internal = configure_builder_for_runtimes(
     with_cfg(_crt_probe),
     "stage1",
