@@ -64,7 +64,14 @@ def _runtime_consumers_test_impl(ctx):
     asserts.equals(env, roots.target, roots.exec)
     return analysistest.end(env)
 
-runtime_consumers_test = analysistest.make(_runtime_consumers_test_impl)
+# Drop extra execution platforms (`--config remote` adds the RBE platform) so the
+# exec configuration resolves to the same platform as the target one.
+runtime_consumers_test = analysistest.make(
+    _runtime_consumers_test_impl,
+    config_settings = {
+        "//command_line_option:extra_execution_platforms": [],
+    },
+)
 
 def _crt_probe_impl(ctx):
     crt = "static_crt" if "static_link_msvcrt" in ctx.features else "dynamic_crt"
