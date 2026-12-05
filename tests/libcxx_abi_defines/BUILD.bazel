@@ -1,0 +1,51 @@
+load("@llvm//:defs.bzl", "exec_test")
+load("//runtimes/libcxx:config_site.bzl", "libcxx_config_site")
+load(
+    ":defs.bzl",
+    "abi_defines_test",
+    "bounded_cc_binary",
+    "no_abi_defines_test",
+    "not_a_macro_name_test",
+    "not_an_abi_define_test",
+)
+
+# The subject of the analysis tests below, each of which sets
+# //config:libcxx_abi_defines for it.
+libcxx_config_site(
+    name = "config_site",
+    out = "__config_site",
+    content = ["// content"],
+    footer = ["// footer"],
+)
+
+no_abi_defines_test(
+    name = "no_abi_defines_test",
+    target_under_test = ":config_site",
+)
+
+abi_defines_test(
+    name = "abi_defines_test",
+    target_under_test = ":config_site",
+)
+
+not_an_abi_define_test(
+    name = "not_an_abi_define_test",
+    target_under_test = ":config_site",
+)
+
+not_a_macro_name_test(
+    name = "not_a_macro_name_test",
+    target_under_test = ":config_site",
+)
+
+exec_test(
+    bounded_cc_binary,
+    name = "bounded_iterators_test",
+    srcs = ["bounded_iterators.cc"],
+    copts = ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
