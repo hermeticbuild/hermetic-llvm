@@ -14,7 +14,7 @@ _IS_EXEC = "//command_line_option:is exec configuration"
 _MACOS_MINIMUM_OS = "//command_line_option:macos_minimum_os"
 _PLATFORMS = "//command_line_option:platforms"
 
-_HOST_PLATFORM_ALIAS = "@@bazel_tools//tools:host_platform"
+_HOST_PLATFORM_ALIAS = str(Label("@bazel_tools//tools:host_platform"))
 
 _MSVC_CRT_FEATURES = [
     "dynamic_link_msvcrt",

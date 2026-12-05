@@ -8,6 +8,7 @@ _builder = with_cfg(
 )
 
 # TODO(cerisier): Can we remove this so that only root targets are transitioned ?
+# buildifier: disable=unused-variable
 _cc_runtime_stage0_library, _cc_stage0_library_internal = configure_builder_for_runtimes(_builder, "stage0").build()
 
 cc_runtime_stage0_library = runtime_target(_cc_runtime_stage0_library)

@@ -9,11 +9,13 @@ _builder = with_cfg(
     extra_providers = [CcSharedLibraryInfo],
 )
 
+# buildifier: disable=unused-variable
 _cc_runtime_stage0_shared_library, _cc_stage0_shared_library_internal = configure_builder_for_runtimes(_builder.clone(), "stage0", "dynamic").build()
 
 # Stage-0 shared C++ standard library runtimes inherit the caller's allowlisted
 # sanitizer settings for compilation. The consuming executable supplies the
 # sanitizer runtime.
+# buildifier: disable=unused-variable
 _cc_runtime_stage0_cxxstdlib_shared_library, _cc_stage0_cxxstdlib_shared_library_internal = configure_builder_for_runtimes(
     _builder.clone(),
     "stage0",
@@ -21,10 +23,12 @@ _cc_runtime_stage0_cxxstdlib_shared_library, _cc_stage0_cxxstdlib_shared_library
     inherit_sanitizers = CXX_STDLIB_INHERITED_SANITIZERS,
 ).build()
 
+# buildifier: disable=unused-variable
 _cc_runtime_stage1_shared_library, _cc_stage1_shared_library_internal = configure_builder_for_runtimes(_builder.clone(), "stage1", "dynamic").build()
 
 # Stage-1 shared C++ standard library runtimes use the stage-1 link dependencies
 # and the same sanitizer inheritance policy as the stage-0 variants.
+# buildifier: disable=unused-variable
 _cc_runtime_stage1_cxxstdlib_shared_library, _cc_stage1_cxxstdlib_shared_library_internal = configure_builder_for_runtimes(
     _builder.clone(),
     "stage1",
@@ -32,7 +36,10 @@ _cc_runtime_stage1_cxxstdlib_shared_library, _cc_stage1_cxxstdlib_shared_library
     inherit_sanitizers = CXX_STDLIB_INHERITED_SANITIZERS,
 ).build()
 
+# buildifier: disable=unused-variable
 _cc_runtime_stage2_shared_library, _cc_stage2_shared_library_internal = configure_builder_for_runtimes(_builder.clone(), "stage2", "dynamic").build()
+
+# buildifier: disable=unused-variable
 _cc_runtime_stage3_shared_library, _cc_stage3_shared_library_internal = configure_builder_for_runtimes(_builder.clone(), "stage3", "dynamic").build()
 
 cc_runtime_stage0_shared_library = runtime_target(_cc_runtime_stage0_shared_library)
