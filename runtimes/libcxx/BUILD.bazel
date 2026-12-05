@@ -1,3 +1,4 @@
+load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("//runtimes:defs.bzl", "stub_library")
 
@@ -60,4 +61,11 @@ alias(
     name = "libcxxabi_headers_include_search_directory",
     actual = "@llvm-project//libcxxabi:libcxxabi_headers_include_search_directory",
     visibility = ["//visibility:public"],
+)
+
+bzl_library(
+    name = "config_site",
+    srcs = ["config_site.bzl"],
+    visibility = ["//visibility:public"],
+    deps = ["@bazel_skylib//rules:common_settings"],
 )
