@@ -115,7 +115,7 @@ def cc_toolchain(
     cc_feature_set(
         name = name + "_generic_known_features",
         all_of = [
-            "@rules_cc//cc/toolchains/args/layering_check:layering_check",
+            "@llvm//toolchain/features:layering_check",
             "@rules_cc//cc/toolchains/args/layering_check:use_module_maps",
             "@llvm//toolchain/features:static_link_cpp_runtimes",
             "@llvm//toolchain/features/runtime_library_search_directories:feature",
