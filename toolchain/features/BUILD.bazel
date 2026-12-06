@@ -726,7 +726,7 @@ cc_feature(
 cc_args(
     name = "module_map_home_cwd_args",
     actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
+        "@rules_cc//cc/toolchains/actions:source_compile_actions",
     ],
     args = [
         "-Xclang",

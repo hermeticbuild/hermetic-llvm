@@ -54,6 +54,7 @@ load(
     "llvm_coverage_not_instrumented_test",
 )
 load(":fdo_optimize_test.bzl", "cs_fdo_optimize_test", "fdo_optimize_test")
+load(":module_map_flags_test.bzl", "module_map_flags_test")
 load(":musl_header_generation_tests.bzl", "musl_header_generation_tests")
 load(":thin_lto_features_test.bzl", "thin_lto_features_test")
 load(":windows_msvc_artifacts.bzl", "windows_msvc_artifacts", "windows_msvc_native_test")
@@ -193,6 +194,11 @@ thin_lto_features_test(
 thin_lto_features_test(
     name = "thin_lto_all_linkstatic_shared_backends_test",
     shared_backend_features = ["thin_lto_all_linkstatic_use_shared_nonlto_backends"],
+    tags = ["analysis"],
+)
+
+module_map_flags_test(
+    name = "module_map_flags_test",
     tags = ["analysis"],
 )
 
