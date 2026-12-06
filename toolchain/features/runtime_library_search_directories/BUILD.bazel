@@ -46,4 +46,9 @@ cc_nested_args(
         "search_path": "@rules_cc//cc/toolchains/variables:runtime_library_search_directories",
     },
     iterate_over = "@rules_cc//cc/toolchains/variables:runtime_library_search_directories",
+    # Only needed for cc_test links: for every other link rules_cc's own
+    # runtime_library_search_directories feature already emits the identical
+    # $ORIGIN/@loader_path rpaths, so emitting them again here only produces
+    # duplicate -rpath entries (ld64.lld warns about these on macOS).
+    requires_true = "@rules_cc//cc/toolchains/variables:is_cc_test",
 )
