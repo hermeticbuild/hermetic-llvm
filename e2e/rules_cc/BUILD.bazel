@@ -1406,6 +1406,15 @@ cc_test(
 )
 
 cc_test(
+    name = "windows_classic_ctype_table_test",
+    srcs = ["windows_classic_ctype_table_test.cc"],
+    exec_properties = {"test.no-remote": "1"},
+    target_compatible_with = [
+        "@platforms//os:windows",
+    ],
+)
+
+cc_test(
     name = "windows_unicode_test",
     srcs = ["windows_unicode_test.cc"],
     exec_properties = {"test.no-remote": "1"},
