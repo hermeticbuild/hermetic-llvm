@@ -197,14 +197,16 @@ thin_lto_features_test(
     tags = ["analysis"],
 )
 
-# PE/COFF has no rpaths: the toolchain replaces rules_cc's
-# runtime_library_search_directories feature with an empty one on Windows.
+# Only Linux and macOS links get rpaths. PE/COFF has none (the toolchain
+# replaces rules_cc's runtime_library_search_directories feature with an empty
+# one on Windows), and neither feature is enabled for wasi, uefi or none.
 runtime_library_search_directories_test(
     name = "runtime_library_search_directories_test",
     tags = ["analysis"],
     target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
+        "@platforms//os:linux": [],
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
     }),
 )
 
