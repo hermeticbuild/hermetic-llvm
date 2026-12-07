@@ -723,10 +723,16 @@ cc_feature(
     overrides = "@rules_cc//cc/toolchains/features/legacy:cs_fdo_optimize",
 )
 
+# A ThinLTO backend compiles bitcode, not source, so module map and layering
+# check flags do nothing there. They must stay off its command line: a
+# cc_library and a rules_rust rust_library (which always has module_maps off)
+# can register a backend for the same bitcode object, and Bazel only dedupes
+# the two if their command lines are identical. source_compile_actions leaves
+# out lto_backend.
 cc_args(
     name = "module_map_home_cwd_args",
     actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
+        "//toolchain:source_compile_actions",
     ],
     args = [
         "-Xclang",
@@ -739,6 +745,33 @@ cc_feature(
     args = [":module_map_home_cwd_args"],
     feature_name = "module_map_home_cwd",
     requires_any_of = ["@rules_cc//cc/toolchains/args/layering_check:module_maps"],
+    visibility = ["//visibility:public"],
+)
+
+# rules_cc's layering_check feature, except that its flags are limited to
+# source_compile_actions; rules_cc adds them to compile_actions, which includes
+# lto_backend (see module_map_home_cwd_args above). rules_cc's feature can't be
+# overridden, so the toolchain uses this one in its place. The module map and
+# module name args are rules_cc's own: they need build variables that ThinLTO
+# backends never set.
+cc_args(
+    name = "layering_check_args",
+    actions = ["//toolchain:source_compile_actions"],
+    args = [
+        "-fmodules-strict-decluse",
+        "-Wprivate-header",
+    ],
+)
+
+cc_feature(
+    name = "layering_check",
+    args = [
+        ":layering_check_args",
+        "@rules_cc//cc/toolchains/args/layering_check:module_map_file_args",
+        "@rules_cc//cc/toolchains/args/layering_check:module_name_args",
+    ],
+    feature_name = "layering_check",
+    implies = ["@rules_cc//cc/toolchains/args/layering_check:use_module_maps"],
     visibility = ["//visibility:public"],
 )
 
