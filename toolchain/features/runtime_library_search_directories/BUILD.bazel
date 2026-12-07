@@ -12,8 +12,19 @@ package(default_visibility = ["//visibility:private"])
 
 cc_feature(
     name = "feature",
-    args = [":runtime_library_search_directories"],
     feature_name = "runtime_library_search_directories_workaround",
+    implies = [":origin_runtime_library_search_directories"],
+    visibility = ["//visibility:public"],
+)
+
+cc_feature(
+    name = "origin_runtime_library_search_directories",
+    args = [":runtime_library_search_directories"],
+    # Replace rather than supplement the legacy feature: musl discards an
+    # entire RPATH containing an unknown token such as $EXEC_ORIGIN, even
+    # when valid $ORIGIN entries precede it. Retain the existing public
+    # workaround feature above as the enabling/compatibility entry point.
+    overrides = "@rules_cc//cc/toolchains/features/legacy:runtime_library_search_directories",
     visibility = ["//visibility:public"],
 )
 

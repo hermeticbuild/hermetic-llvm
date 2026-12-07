@@ -1,7 +1,32 @@
+load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
+load(":musl_linkage.bzl", "musl_interpreter")
 
 package(default_visibility = ["//visibility:public"])
+
+musl_interpreter(
+    name = "musl_interpreter",
+    default_interpreter = select({
+        "@platforms//cpu:aarch64": "/lib/ld-musl-aarch64.so.1",
+        "@platforms//cpu:x86_64": "/lib/ld-musl-x86_64.so.1",
+        "@platforms//cpu:riscv64": "/lib/ld-musl-riscv64.so.1",
+        "@platforms//cpu:s390x": "/lib/ld-musl-s390x.so.1",
+        "@platforms//cpu:armv7": "/lib/ld-musl-armhf.so.1",
+    }),
+)
+
+cc_args(
+    name = "musl_dynamic_executable_linkage",
+    actions = ["@rules_cc//cc/toolchains/actions:link_executable_actions"],
+    args = [
+        "-Xlinker",
+        "--dynamic-linker",
+        "-Xlinker",
+        "{interpreter}",
+    ],
+    format = {"interpreter": ":musl_interpreter"},
+)
 
 # Use separate public and detail header directories for libc++ modules.
 # libstdc++ keeps a single directory.
@@ -208,4 +233,10 @@ alias(
         "//platforms/config:gnu": ":default_libs_gnu",
     }),
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+bzl_library(
+    name = "musl_linkage",
+    srcs = ["musl_linkage.bzl"],
+    deps = ["@bazel_skylib//rules:common_settings"],
 )

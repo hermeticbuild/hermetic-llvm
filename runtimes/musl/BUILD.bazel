@@ -8,6 +8,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//runtimes:defs.bzl", "stub_library")
 load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
 load(":libc_musl_srcs_filegroup.bzl", "libc_musl_srcs_filegroup")
+load(":shared_link_test.bzl", "shared_link_policy_test")
 
 libc_musl_srcs_filegroup(
     name = "musl_arch_compile_srcs",
@@ -95,6 +96,7 @@ cc_library(
         "-fPIC",
     ],
     implementation_deps = [
+        "@llvm-project//compiler-rt:builtins",
         "@musl_libc//:musl_internal_headers",
         "@musl_libc//:musl_libc_headers_for_musl",
     ],
@@ -105,17 +107,32 @@ cc_library(
 
 cc_runtime_stage0_shared_library(
     name = "musl_libc.shared",
+    additional_linker_inputs = ["@musl_libc//:dynamic.list"],
     user_link_flags = [
         "-Wl,-e,_dlstart",
         # should it be "now"?
         "-Wl,-z,now",
         "-Wl,-soname,libc.so",
+        "-Wl,--dynamic-list=$(location @musl_libc//:dynamic.list)",
+        "-Wl,--exclude-libs=ALL",
+        "-Wl,--no-undefined",
     ],
     visibility = ["//visibility:public"],
     deps = [
         ":musl_ldso",
         ":musl_libc",
     ],
+)
+
+shared_link_policy_test(
+    name = "shared_link_policy_test",
+    tags = ["analysis"],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    target_under_test = ":musl_libc.shared_/musl_libc.shared",
+    visibility = ["//visibility:public"],
 )
 
 cc_library(
@@ -230,9 +247,10 @@ MUSL_LIBS = [
 
 copy_to_directory(
     name = "musl_library_search_directory",
-    srcs = [
-        ":musl_libc.a",
-    ] + [
+    srcs = select({
+        "//config:musl_dynamic_linkage": [":musl_libc.so"],
+        "//conditions:default": [":musl_libc.a"],
+    }) + [
         ":musl_lib{}_stub".format(lib)
         for lib in MUSL_LIBS
     ],

@@ -20,6 +20,7 @@ load(
     "asan_cc_test",
     "asan_filegroup",
     "asan_fission_cc_binary",
+    "asan_libstdcxx_filegroup",
     "assert_msvc_tuple_features",
     "cfi_cc_binary",
     "cs_fdo_instrument_cc_binary",
@@ -34,6 +35,8 @@ load(
     "lsan_cc_binary",
     "lsan_cc_test",
     "msan_cc_binary",
+    "msan_libstdcxx_cc_binary",
+    "msan_libstdcxx_filegroup",
     "nsan_cc_binary",
     "opt_binary",
     "profile_cc_binary",
@@ -56,6 +59,7 @@ load(
 load(":fdo_optimize_test.bzl", "cs_fdo_optimize_test", "fdo_optimize_test")
 load(":module_map_flags_test.bzl", "module_map_flags_test")
 load(":musl_header_generation_tests.bzl", "musl_header_generation_tests")
+load(":musl_runtime_tests.bzl", "musl_runtime_tests")
 load(":thin_lto_features_test.bzl", "thin_lto_features_test")
 load(":windows_msvc_artifacts.bzl", "windows_msvc_artifacts", "windows_msvc_native_test")
 load(":windows_runtime_dynamic_libraries_test.bzl", "windows_runtime_dynamic_libraries_assertion")
@@ -79,9 +83,16 @@ _DSYM_OUTPUT_TEST_ENV = {
 _FISSION_TEST_COMPATIBLE = select({
     "@platforms//os:linux": [],
     "//conditions:default": ["@platforms//:incompatible"],
-}) if bazel_features.cc.supports_starlarkified_toolchains else ["@platforms//:incompatible"]
+}) + ([] if bazel_features.cc.supports_starlarkified_toolchains else select({
+    # The native path fix covers downloaded compilers. Source-bootstrapped
+    # Bazel 8 toolchains still lack a legacy path for their generated DWP tool.
+    "@llvm//toolchain:bootstrap_stage0_prebuilt_seed": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+}))
 
 _ASAN_INTERNAL_SYMBOLIZER_SUPPORTED = bazel_features.cc.supports_starlarkified_toolchains
+
+_ASAN_FISSION_TEST_COMPATIBLE = _FISSION_TEST_COMPATIBLE if _ASAN_INTERNAL_SYMBOLIZER_SUPPORTED else ["@platforms//:incompatible"]
 
 _ASAN_LIBCXX_CONTAINER_OVERFLOW_TEST_COMPATIBLE = select({
     "@platforms//os:linux": [],
@@ -120,6 +131,8 @@ _EXTERNAL_INCLUDE_PATHS_TEST_COMPATIBLE = (
 ) if bazel_features.cc.supports_starlarkified_toolchains else ["@platforms//:incompatible"]
 
 musl_header_generation_tests(name = "musl_header_generation_tests")
+
+musl_runtime_tests()
 
 # Analysis-only fixtures: their contents are never consumed by profile tools.
 write_file(
@@ -445,6 +458,13 @@ platform_transition_filegroup(
     target_platform = ":linux_x86_64_libstdcxx",
 )
 
+platform_transition_filegroup(
+    name = "libstdcxx_shared_linux_x86_64",
+    srcs = ["@llvm//runtimes/libstdcxx:libstdcxx.shared"],
+    target_compatible_with = _LIBSTDCXX_E2E_TARGET_COMPATIBLE_WITH,
+    target_platform = ":linux_x86_64_libstdcxx",
+)
+
 [
     platform_transition_binary(
         name = "libstdcxx_main_dynamic_" + platform_name,
@@ -479,8 +499,14 @@ exec_test(
     sh_test,
     name = "libstdcxx_main_dynamic_output_test",
     srcs = ["libstdcxx_main_dynamic_output_test.sh"],
-    data = [":libstdcxx_main_dynamic_linux_x86_64"],
-    env = {"BINARY": "$(rootpath :libstdcxx_main_dynamic_linux_x86_64)"},
+    data = [
+        ":libstdcxx_main_dynamic_linux_x86_64",
+        ":libstdcxx_shared_linux_x86_64",
+    ],
+    env = {
+        "BINARY": "$(rootpath :libstdcxx_main_dynamic_linux_x86_64)",
+        "EXPECTED_RUNTIME": "$(rootpath :libstdcxx_shared_linux_x86_64)",
+    },
     target_compatible_with = select({
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
@@ -494,8 +520,14 @@ exec_test(
     sh_test,
     name = "libstdcxx_main_dynamic_with_linkopts_output_test",
     srcs = ["libstdcxx_main_dynamic_output_test.sh"],
-    data = [":libstdcxx_main_dynamic_with_linkopts_linux_x86_64"],
-    env = {"BINARY": "$(rootpath :libstdcxx_main_dynamic_with_linkopts_linux_x86_64)"},
+    data = [
+        ":libstdcxx_main_dynamic_with_linkopts_linux_x86_64",
+        ":libstdcxx_shared_linux_x86_64",
+    ],
+    env = {
+        "BINARY": "$(rootpath :libstdcxx_main_dynamic_with_linkopts_linux_x86_64)",
+        "EXPECTED_RUNTIME": "$(rootpath :libstdcxx_shared_linux_x86_64)",
+    },
     target_compatible_with = select({
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
@@ -932,8 +964,14 @@ fission_cc_binary(
 sh_test(
     name = "fission_debug_package_test",
     srcs = ["fission_debug_package_test.sh"],
-    data = [":fission_main.dwp"],
-    env = {"DWP": "$(rootpath :fission_main.dwp)"},
+    data = [
+        ":fission_main",
+        ":fission_main.dwp",
+    ],
+    env = {
+        "BINARY": "$(rootpath :fission_main)",
+        "DWP": "$(rootpath :fission_main.dwp)",
+    },
     target_compatible_with = _FISSION_TEST_COMPATIBLE,
 )
 
@@ -942,7 +980,7 @@ sh_test(
 asan_fission_cc_binary(
     name = "asan_fission_main",
     srcs = ["main.cc"],
-    target_compatible_with = _FISSION_TEST_COMPATIBLE,
+    target_compatible_with = _ASAN_FISSION_TEST_COMPATIBLE,
 )
 
 sh_test(
@@ -953,8 +991,11 @@ sh_test(
         ":asan_fission_main",
         ":asan_fission_main.dwp",
     ],
-    env = {"DWP": "$(rootpath :asan_fission_main.dwp)"},
-    target_compatible_with = _FISSION_TEST_COMPATIBLE,
+    env = {
+        "BINARY": "$(rootpath :asan_fission_main)",
+        "DWP": "$(rootpath :asan_fission_main.dwp)",
+    },
+    target_compatible_with = _ASAN_FISSION_TEST_COMPATIBLE,
 )
 
 cc_binary(
@@ -1018,6 +1059,44 @@ sh_test(
 )
 
 # TODO(zbarsky): Turn more of this into a macro once we have more sanitizers?
+[
+    wrapper(
+        name = sanitizer + "_libstdcxx_" + linkage,
+        srcs = ["@llvm//runtimes/libstdcxx:libstdcxx." + linkage],
+        tags = ["manual"],
+    )
+    for sanitizer, wrapper in [
+        ("asan", asan_libstdcxx_filegroup),
+        ("msan", msan_libstdcxx_filegroup),
+    ]
+    for linkage in [
+        "static",
+        "shared",
+    ]
+]
+
+[
+    sh_test(
+        name = sanitizer + "_libstdcxx_instrumentation_test",
+        srcs = ["libstdcxx_instrumentation_test.sh"],
+        data = ["@llvm//tools:llvm-nm"] + [":" + sanitizer + "_libstdcxx_" + linkage for linkage in [
+            "static",
+            "shared",
+        ]],
+        env = {
+            "NM": "$(rootpath @llvm//tools:llvm-nm)",
+            "STATIC": "$(rootpath :" + sanitizer + "_libstdcxx_static)",
+            "SHARED": "$(rootpath :" + sanitizer + "_libstdcxx_shared)",
+            "SANITIZER": sanitizer,
+        },
+        target_compatible_with = ["@platforms//os:linux"],
+    )
+    for sanitizer in [
+        "asan",
+        "msan",
+    ]
+]
+
 ubsan_cc_binary(
     name = "ubsan_fail",
     srcs = ["ubsan_fail.cc"],
@@ -1078,6 +1157,19 @@ msan_cc_binary(
     srcs = ["msan_fail.cc"],
     target_compatible_with = select({
         "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+exec_test(
+    msan_libstdcxx_cc_binary,
+    name = "msan_libstdcxx_test",
+    srcs = ["msan_libcxx_test.cc"],
+    copts = ["-O1"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"] + select({
+        "@platforms//cpu:aarch64": [],
+        "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
 )

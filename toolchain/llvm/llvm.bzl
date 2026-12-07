@@ -3,6 +3,7 @@ load("@llvm//runtimes:module_map.bzl", "include_path", "module_map")
 load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
 load("//:directory.bzl", "headers_directory")
+load("//toolchain:declare_toolchains.bzl", "declare_native_cc_toolchain")
 load(":component_tools.bzl", "component_tools")
 
 _VALIDATE_STATIC_LIBRARY_TOOL = {
@@ -18,6 +19,12 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = ""):
     toolchains. Source-built stages declare the analogous tools and install
     their matching source resource headers in //toolchain/bootstrap.
     """
+
+    # Bazel 8's legacy tool paths are relative to the cc_toolchain's package
+    # and forbid '..'. Linux registrations use this colocated implementation.
+    # Other targets and Bazel 9 keep their existing implementations/layout.
+    if not bazel_features.cc.supports_starlarkified_toolchains:
+        declare_native_cc_toolchain(exec_os = exec_os, exec_cpu = exec_cpu)
 
     # Model the resource directory already installed beside this archive's
     # compiler binaries. This is never the LLVM source tree being compiled.
@@ -509,6 +516,10 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = ""):
         name = "macos_target_headers",
         srcs = [
             ":builtin_resource_include_dir",
+            # The forced safety header is a toolchain textual header, just
+            # like resource/SDK headers. Declare it in crosstool so strict
+            # layering and header modules keep their dependency guarantees.
+            "@llvm//toolchain/args/macos:_lld_sanitizer_exception_guard_header",
             "@macos_sdk//sysroot",
             "@llvm//sanitizers:sanitizers_headers_include_search_directory",
             # Match the libc++ include paths.
