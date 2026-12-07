@@ -1,0 +1,18 @@
+diff --git a/compiler-rt/lib/sanitizer_common/symbolizer/sanitizer_wrappers.cpp b/compiler-rt/lib/sanitizer_common/symbolizer/sanitizer_wrappers.cpp
+--- a/compiler-rt/lib/sanitizer_common/symbolizer/sanitizer_wrappers.cpp
++++ b/compiler-rt/lib/sanitizer_common/symbolizer/sanitizer_wrappers.cpp
+@@ -13,3 +13,5 @@
++#include "sanitizer_common/sanitizer_platform_interceptors.h"
++
+ #include <dlfcn.h>
+ #include <errno.h>
+ #include <fcntl.h>
+@@ -165,4 +167,8 @@
+ LLVM_SYMBOLIZER_INTERCEPTOR3(read, ssize_t(int, void *, size_t))
+ LLVM_SYMBOLIZER_INTERCEPTOR4(pread, ssize_t(int, void *, size_t, off_t))
++// Match sanitizer interception policy: musl uses pread/off_t and does not
++// expose the glibc-compatible LFS64 API for linking.
++#if SANITIZER_INTERCEPT_PREAD64
+ LLVM_SYMBOLIZER_INTERCEPTOR4(pread64, ssize_t(int, void *, size_t, off64_t))
++#endif
+ LLVM_SYMBOLIZER_INTERCEPTOR2(realpath, char *(const char *, char *))

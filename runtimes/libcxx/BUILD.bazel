@@ -1,25 +1,51 @@
+load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("//runtimes:defs.bzl", "stub_library")
+load("//runtimes/prebuilt:defs.bzl", "runtime_alias", "runtime_aliases")
 
-alias(
+runtime_aliases(
+    targets = {
+        "libcxx_public_headers_directory": "@llvm-project//libcxx:libcxx_public_headers_directory",
+        "libcxx_detail_headers_directory": "@llvm-project//libcxx:libcxx_detail_headers_directory",
+    },
+    visibility = ["//visibility:public"],
+)
+
+copy_file(
+    name = "libcxx.static.gnu_link_name",
+    src = ":libcxx.static",
+    out = "gnu_link_name/libc++.a",
+    allow_symlink = True,
+    visibility = ["//visibility:public"],
+)
+
+copy_file(
+    name = "libcxxabi.static.gnu_link_name",
+    src = ":libcxxabi.static",
+    out = "gnu_link_name/libc++abi.a",
+    allow_symlink = True,
+    visibility = ["//visibility:public"],
+)
+
+runtime_alias(
     name = "libcxx.static",
     actual = "@llvm-project//libcxx:libcxx.static",
     visibility = ["//visibility:public"],
 )
 
-alias(
+runtime_alias(
     name = "libcxx.shared",
     actual = "@llvm-project//libcxx:libcxx.shared",
     visibility = ["//visibility:public"],
 )
 
-alias(
+runtime_alias(
     name = "libcxxabi.static",
     actual = "@llvm-project//libcxxabi:libcxxabi.static",
     visibility = ["//visibility:public"],
 )
 
-alias(
+runtime_alias(
     name = "libcxxabi.shared",
     actual = "@llvm-project//libcxxabi:libcxxabi.shared",
     visibility = ["//visibility:public"],
@@ -44,19 +70,27 @@ copy_to_directory(
 
 copy_to_directory(
     name = "libcxx_msvc_library_search_directory",
-    srcs = [":libcxx.static"],
+    srcs = [":libcxx.static.msvc_link_name"],
     include_external_repositories = ["**"],
-    root_paths = ["**/libcxx"],
+    root_paths = ["**/msvc_link_name"],
     visibility = ["//visibility:public"],
 )
 
-alias(
+copy_file(
+    name = "libcxx.static.msvc_link_name",
+    src = ":libcxx.static",
+    out = "msvc_link_name/libc++.lib",
+    allow_symlink = True,
+    visibility = ["//visibility:public"],
+)
+
+runtime_alias(
     name = "libcxx_headers_include_search_directory",
     actual = "@llvm-project//libcxx:libcxx_headers_include_search_directory",
     visibility = ["//visibility:public"],
 )
 
-alias(
+runtime_alias(
     name = "libcxxabi_headers_include_search_directory",
     actual = "@llvm-project//libcxxabi:libcxxabi_headers_include_search_directory",
     visibility = ["//visibility:public"],

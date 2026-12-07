@@ -1,9 +1,11 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "string_setting")
 load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//runtimes/prebuilt:defs.bzl", "runtime_alias")
 load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
 load("//toolchain/runtimes:cc_stage0_object.bzl", "cc_stage0_object")
 load(":resource_directory.bzl", "resource_directory")
@@ -145,28 +147,56 @@ cc_library(
 )
 
 cc_stage0_object(
-    name = "crti_object",
+    name = "crti_object.source",
     srcs = [
         ":empty",
     ],
-    out = "crti.o",
+    out = "source/crti.o",
     copts = [
         "-target",
     ] + LLVM_TARGET_TRIPLE,
-    visibility = ["//visibility:public"],
+    visibility = ["//visibility:private"],
 )
 
 cc_stage0_object(
-    name = "crtn_object",
+    name = "crtn_object.source",
     srcs = [
         ":empty",
     ],
-    out = "crtn.o",
+    out = "source/crtn.o",
     copts = [
         "-target",
     ] + LLVM_TARGET_TRIPLE,
-    visibility = ["//visibility:public"],
+    visibility = ["//visibility:private"],
 )
+
+[
+    runtime_alias(
+        name = name + ".selected",
+        actual = ":" + name + ".source",
+        artifact = "crt/" + name,
+        visibility = ["//visibility:private"],
+    )
+    for name in [
+        "crti_object",
+        "crtn_object",
+    ]
+]
+
+# Canonical driver names must not depend on the catalog's archive layout.
+[
+    copy_file(
+        name = name,
+        src = ":" + name + ".selected",
+        out = name.removesuffix("_object") + ".o",
+        allow_symlink = True,
+        visibility = ["//visibility:public"],
+    )
+    for name in [
+        "crti_object",
+        "crtn_object",
+    ]
+]
 
 copy_to_directory(
     name = "crt_objects_directory_linux",
@@ -185,16 +215,17 @@ copy_to_directory(
     }) + [
         ":crti_object",
         ":crtn_object",
-        "@llvm-project//compiler-rt:crtbeginS_object",
-        "@llvm-project//compiler-rt:crtbeginT_object",
-        "@llvm-project//compiler-rt:crtbegin_object",
-        "@llvm-project//compiler-rt:crtendS_object",
-        "@llvm-project//compiler-rt:crtend_object",
+        "//runtimes/compiler-rt:crtbeginS_object",
+        "//runtimes/compiler-rt:crtbeginT_object",
+        "//runtimes/compiler-rt:crtbegin_object",
+        "//runtimes/compiler-rt:crtendS_object",
+        "//runtimes/compiler-rt:crtend_object",
     ],
     include_external_repositories = ["**"],
     root_paths = [
         ".",
         "compiler-rt",
+        "runtimes/compiler-rt",
         "runtimes/musl",
     ],
     target_compatible_with = [

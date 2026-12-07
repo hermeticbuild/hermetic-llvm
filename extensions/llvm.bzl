@@ -14,6 +14,7 @@ _DEFAULT_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:no_frontend_builtin_headers.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-driver-best-tool-match.patch",
     "//3rd_party/llvm-project/x.x/patches:compiler-rt-symbolizer_skip_cxa_atexit.patch",
+    "//3rd_party/llvm-project/x.x/patches:compiler-rt-symbolizer-pread64.patch",
     "//3rd_party/llvm-project/x.x/patches:lit_test_stub.patch",
     "//3rd_party/llvm-project/x.x/patches:lld-macho-thinlto-obj-path.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-msvc-trapping-math.patch",
@@ -205,9 +206,10 @@ bzl_library(
 """)
     rctx.file(
         "version.bzl",
-        "LLVM_VERSION = {}\nLLVM_VERSION_MAJOR = {}\n".format(
+        "LLVM_VERSION = {}\nLLVM_VERSION_MAJOR = {}\nLLVM_SOURCE_SHA256 = {}\n".format(
             repr(rctx.attr.llvm_version),
             repr(str(_parse_llvm_major(rctx.attr.llvm_version))),
+            repr(rctx.attr.llvm_source_sha256),
         ),
     )
     return rctx.repo_metadata(reproducible = True)
@@ -216,6 +218,7 @@ _llvm_version_repository = repository_rule(
     implementation = _llvm_version_repository_impl,
     attrs = {
         "llvm_version": attr.string(mandatory = True),
+        "llvm_source_sha256": attr.string(),
     },
 )
 
@@ -267,6 +270,11 @@ def _llvm_impl(mctx):
     _llvm_version_repository(
         name = "llvm_version",
         llvm_version = llvm_version,
+        # Custom source/patch overrides must not reuse official runtime builds.
+        llvm_source_sha256 = "" if any([
+            module.tags.from_path or module.tags.from_git or module.tags.from_archive
+            for module in mctx.modules
+        ]) else llvm_version_index.get(llvm_version, {}).get("sha256", ""),
     )
     _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, _get_llvm_targets(mctx))
 

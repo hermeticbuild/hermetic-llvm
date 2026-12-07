@@ -870,12 +870,14 @@ int main() { return check[0]; }
     ]
 
 def glibcxx_check_lfs(gcc_version):
+    # Like GCC's GLIBCXX_CHECK_LFS, test the API exposed during normal builds.
+    # Defining _LARGEFILE64_SOURCE only here admits musl's optional aliases,
+    # then produces a config.h that refers to APIs absent in the consumer.
     checks = [
         link_check(
             name = "_GLIBCXX_USE_LFS",
             compile_flags = CXX_NO_EXCEPTIONS_FLAGS,
             source = """
-#define _LARGEFILE64_SOURCE 1
 #include <stdio.h>
 #include <sys/stat.h>
 #include <sys/types.h>

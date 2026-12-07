@@ -524,7 +524,9 @@ jobs:
           # Header modules require the Starlark implementation of the C++
           # rules (Bazel 9+).
           excluded_tests=()
-          test_flags=()
+          # Remote workers have no system python3; launch the toolchain runtime
+          # directly instead of bootstrapping Python tests through /usr/bin/env.
+          test_flags=(--@rules_python//python/config_settings:bootstrap_impl=script)
           if [[ "${{ matrix.bazel_version }}" == "8.x" ]]; then
             excluded_tests+=(-//tests/header_modules/...)
             # The target-scoped C++ stdlib settings are supported on Bazel 9+ only.
@@ -541,6 +543,17 @@ jobs:
             "${test_flags[@]}" \
             -- \
             //tests/... \
+            //runtimes/prebuilt:catalog_tests \
+            //private:llvm_project_common_tests \
+            //prebuilt/runtimes:package_test \
+            //prebuilt/runtimes:publication_tests \
+            //prebuilt/runtimes:execute_test \
+            //prebuilt/runtimes:verify_libc_test \
+            //prebuilt/runtimes:produce_test \
+            //prebuilt/runtimes:debug_symbols_test \
+            //prebuilt/runtimes:darwin_debug_unit_test \
+            //prebuilt/runtimes:linux_integration_unit_test \
+            //prebuilt/runtimes:symbol_delivery_unit_test \
             "${excluded_tests[@]}" \
             //tools/case_insensitive_vfs:cli_test \
             //tools/case_insensitive_vfs:test \
