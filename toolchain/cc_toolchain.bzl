@@ -115,7 +115,8 @@ def cc_toolchain(
     cc_feature_set(
         name = name + "_generic_known_features",
         all_of = [
-            "@rules_cc//cc/toolchains/args/layering_check:layering_check",
+            # TODO: Use rules_cc's layering_check once our minimum version includes https://github.com/bazelbuild/rules_cc/pull/976.
+            "@llvm//toolchain/features:layering_check",
             "@rules_cc//cc/toolchains/args/layering_check:use_module_maps",
             "@llvm//toolchain/features:static_link_cpp_runtimes",
             "@llvm//toolchain/features/runtime_library_search_directories:feature",
