@@ -55,6 +55,16 @@ def _runtime_library_search_directories_test_impl(ctx):
                     count,
                     command_line,
                 ))
+            if static_link_cpp_runtimes and is_cc_test:
+                exec_rpath = "$EXEC_ORIGIN/" + _SEARCH_DIR
+                count = len([arg for arg in command_line if arg == exec_rpath])
+                if count != 1:
+                    fail("%s: expected one %s rpath for cc_test with static_link_cpp_runtimes, got %d: %s" % (
+                        ctx.label,
+                        exec_rpath,
+                        count,
+                        command_line,
+                    ))
     return analysistest.end(env)
 
 runtime_library_search_directories_test = rule(
