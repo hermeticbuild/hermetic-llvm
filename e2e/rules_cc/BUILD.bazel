@@ -200,6 +200,10 @@ thin_lto_features_test(
 module_map_flags_test(
     name = "module_map_flags_test",
     tags = ["analysis"],
+    target_compatible_with = select({
+        "windows_msvc_abi": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
 
 cc_library(
