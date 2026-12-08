@@ -2,6 +2,7 @@
 # cc_test links a $EXEC_ORIGIN rpath when static_link_cpp_runtimes is enabled.
 # Only Google's dynamic loader expands $EXEC_ORIGIN, so every link gets the
 # $ORIGIN (@loader_path on macOS) rpath instead.
+# TODO: Use upstream version after https://github.com/bazelbuild/rules_cc/pull/1016
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:nested_args.bzl", "cc_nested_args")
