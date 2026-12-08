@@ -127,7 +127,7 @@ cc_args(
 )
 
 cc_args(
-    name = "default_libs_gnu",
+    name = "default_libs_gnu_begin",
     actions = [
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
@@ -138,12 +138,6 @@ cc_args(
         # In prevention of when all of those can be shared libraries.
         "-Wl,--push-state",
         "-Wl,--as-needed",
-
-        # Since libunwind is linked statically, we need to link pthread as well.
-        "-lpthread",
-        # Since libunwind is linked statically, we need to link dl as well.
-        "-ldl",
-        "-Wl,--pop-state",
     ],
     data = [
         "//runtimes/glibc:glibc_library_search_directory",
@@ -151,6 +145,39 @@ cc_args(
     format = {
         "libc_library_search_path": "//runtimes/glibc:glibc_library_search_directory",
     },
+)
+
+# Resolve libc wrappers and merged glibc >= 2.34 symbols from libc.so.6 first.
+cc_args(
+    name = "default_libs_gnu_libc_first",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:link_actions",
+    ],
+    args = ["-lc"],
+    requires_any_of = ["//toolchain/features:libc_before_pthread"],
+)
+
+cc_args(
+    name = "default_libs_gnu_end",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:link_actions",
+    ],
+    args = [
+        # Since libunwind is linked statically, we need to link pthread as well.
+        "-lpthread",
+        # Since libunwind is linked statically, we need to link dl as well.
+        "-ldl",
+        "-Wl,--pop-state",
+    ],
+)
+
+cc_args_list(
+    name = "default_libs_gnu",
+    args = [
+        ":default_libs_gnu_begin",
+        ":default_libs_gnu_libc_first",
+        ":default_libs_gnu_end",
+    ],
 )
 
 ###

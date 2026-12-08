@@ -225,7 +225,9 @@ def cc_toolchain(
 
     cc_feature_set(
         name = name + "_generic_selected_known_features",
-        all_of = compiler_param_file_features + gnu_quoting_features + select({
+        all_of = compiler_param_file_features + gnu_quoting_features + [
+            "@llvm//toolchain/features:libc_before_pthread",
+        ] + select({
             "@llvm//toolchain:runtimes_none": [
                 "@llvm//toolchain/features:external_include_paths",
                 "@llvm//toolchain/features:fdo_optimize",
@@ -248,6 +250,11 @@ def cc_toolchain(
     cc_feature_set(
         name = name + "_generic_selected_enabled_features",
         all_of = compiler_param_file_features + gnu_quoting_features + select({
+            "@llvm//platforms/config:gnu": [
+                "@llvm//toolchain/features:libc_before_pthread",
+            ],
+            "//conditions:default": [],
+        }) + select({
             "@llvm//toolchain:runtimes_none": [name + "_generic_runtimes_only_enabled_features"],
             "@llvm//toolchain:runtimes_stage1": [name + "_generic_runtimes_only_enabled_features"],
             "@llvm//toolchain:runtimes_stage1_hosted": [name + "_generic_runtimes_only_enabled_features"],
