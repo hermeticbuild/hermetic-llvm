@@ -56,6 +56,7 @@ load(
 load(":fdo_optimize_test.bzl", "cs_fdo_optimize_test", "fdo_optimize_test")
 load(":module_map_flags_test.bzl", "module_map_flags_test")
 load(":musl_header_generation_tests.bzl", "musl_header_generation_tests")
+load(":runtime_library_search_directories_test.bzl", "runtime_library_search_directories_test")
 load(":thin_lto_features_test.bzl", "thin_lto_features_test")
 load(":windows_msvc_artifacts.bzl", "windows_msvc_artifacts", "windows_msvc_native_test")
 load(":windows_runtime_dynamic_libraries_test.bzl", "windows_runtime_dynamic_libraries_assertion")
@@ -203,6 +204,19 @@ module_map_flags_test(
     target_compatible_with = select({
         "windows_msvc_abi": ["@platforms//:incompatible"],
         "//conditions:default": [],
+    }),
+)
+
+# Only Linux and macOS links get rpaths. PE/COFF has none (the toolchain
+# replaces rules_cc's runtime_library_search_directories feature with an empty
+# one on Windows), and neither feature is enabled for wasi, uefi or none.
+runtime_library_search_directories_test(
+    name = "runtime_library_search_directories_test",
+    tags = ["analysis"],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
     }),
 )
 
