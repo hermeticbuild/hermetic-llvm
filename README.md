@@ -73,6 +73,28 @@ change optimization policy or MSVC CRT selection (`/MT` versus `/MD`).
 On MSVC targets the library opt-out removes the toolchain's libc++ default
 library; it does not use the broader `/NODEFAULTLIB` or `/Zl` options.
 
+### libc++ ABI macros
+
+`--@llvm//config:libcxx_abi_defines` lists libc++ ABI macros to define in the
+`__config_site` header that libc++ is built from and that every C++ target
+includes, like libc++'s `LIBCXX_ABI_DEFINES` CMake option. Each entry must be a
+macro name starting with `_LIBCPP_ABI_`. The list defaults to empty and
+declares `scope = "target"`, so execution tools keep the default ABI.
+
+For example, libc++'s [hardening modes](https://libcxx.llvm.org/Hardening.html#abi)
+check iterators only when its bounded-iterator ABI macros are defined:
+
+```
+build --@llvm//config:libcxx_abi_defines=_LIBCPP_ABI_BOUNDED_ITERATORS,_LIBCPP_ABI_BOUNDED_ITERATORS_IN_STRING,_LIBCPP_ABI_BOUNDED_ITERATORS_IN_VECTOR
+build --copt=-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST
+```
+
+These macros change the layout of standard-library types, which is why they
+belong in `__config_site` rather than in `--copt`: the runtime libraries are
+built with the user's compile options reset. Every C++ object linked into a
+binary must see the same list, so do not link code compiled against a
+`__config_site` with a different list, such as a prebuilt C++ library.
+
 ### Header checks and modules
 
 The toolchain supports the following opt-in features. Set `features` on a target or package to enable them selectively, or use the command-line flags below. Pass each feature as a separate `--features` flag.
