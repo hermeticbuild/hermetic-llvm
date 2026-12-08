@@ -20,6 +20,16 @@ def runtime_reset_transition_settings():
         for setting, value in RUNTIME_RESET_SETTINGS.items()
     }
 
+# Release policy is expressed through compiler-personality features rather
+# than user compile options. Reset it at the same runtime boundary as the
+# user options: each runtime owns its exception, RTTI, and frame-pointer
+# requirements independently from the final LLVM product.
+RUNTIME_RESET_FEATURES = [
+    "-no_exceptions",
+    "-no_rtti",
+    "-omit_frame_pointer",
+]
+
 def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", inherit_sanitizers = []):
     # The problem is that compiler-rt and start libs can only be compiled with
     # a specific set of flags and compilation mode. It is not safe to let the user
@@ -34,15 +44,7 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
     builder.set("host_conlyopt", [])
     builder.set("host_linkopt", [])
 
-    # Release policy is expressed through compiler-personality features rather
-    # than user compile options. Reset it at the same runtime boundary as the
-    # options above: each runtime owns its exception, RTTI, and frame-pointer
-    # requirements independently from the final LLVM product.
-    builder.extend("features", [
-        "-no_exceptions",
-        "-no_rtti",
-        "-omit_frame_pointer",
-    ])
+    builder.extend("features", RUNTIME_RESET_FEATURES)
 
     for setting, value in RUNTIME_RESET_SETTINGS.items():
         builder.set(setting, value)
