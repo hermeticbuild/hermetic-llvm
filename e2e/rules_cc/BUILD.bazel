@@ -2212,3 +2212,30 @@ cc_test(
     exec_properties = {"test.no-remote": "1"},
     deps = [":cxx_shared_library_lib"],
 )
+
+cc_binary(
+    name = "libdlopen_exception_plugin.so",
+    srcs = ["dlopen_exception_plugin.cc"],
+    linkshared = True,
+    target_compatible_with = ["@platforms//os:linux"] + select({
+        # We do not support musl libc.so.
+        "@llvm//constraints/libc:musl": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+cc_test(
+    name = "dlopen_exception_test",
+    srcs = ["dlopen_exception_test.cc"],
+    # dlopen only treats the name as a path if it contains a slash.
+    args = ["./$(rootpath :libdlopen_exception_plugin.so)"],
+    data = [":libdlopen_exception_plugin.so"],
+    linkopts = ["-ldl"],
+    # A shared libc++.so.1 would give the test and the plugin one RTTI copy.
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"] + select({
+        # We do not support musl libc.so.
+        "@llvm//constraints/libc:musl": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)

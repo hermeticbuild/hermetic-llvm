@@ -65,6 +65,14 @@ _CONFIG_SITE_WINDOWS_MSVC_STATIC_LIBCXX_LINES = [
     "#define _LIBCPP_NO_AUTO_LINK",
 ]
 
+# Outputs that link libc++ statically each have their own RTTI for std types,
+# so address comparison fails to match an exception from a dlopen'ed library.
+# Compare names like Windows and libstdc++ do; anonymous-namespace types with
+# the same name in different translation units then compare equal.
+_CONFIG_SITE_LINUX_LINES = [
+    "#define _LIBCPP_TYPEINFO_COMPARISON_IMPLEMENTATION 2",
+]
+
 _CONFIG_SITE_PREAMBLE_LINES = [
     "// Generated from this LLVM line's libcxx/include/__config_site.in.",
     "#ifndef _LIBCPP___CONFIG_SITE",
@@ -193,6 +201,10 @@ write_file(
               select({
                   "@platforms//os:windows": _CONFIG_SITE_THREAD_API_WIN32_LINES,
                   "//conditions:default": _CONFIG_SITE_THREAD_API_PTHREAD_LINES,
+              }) +
+              select({
+                  "@platforms//os:linux": _CONFIG_SITE_LINUX_LINES,
+                  "//conditions:default": [],
               }) +
               _CONFIG_SITE_POSTAMBLE_LINES,
     visibility = ["//visibility:public"],
