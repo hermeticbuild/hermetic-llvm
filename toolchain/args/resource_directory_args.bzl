@@ -3,13 +3,14 @@
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 
-def resource_directory_args(name, compile_directory, link_directory):
+def resource_directory_args(name, compile_directory, link_directory, **kwargs):
     """Declare compiler-native compile and fully assembled link directories.
 
     Args:
         name: Name of the stage-gated argument group.
         compile_directory: Resource directory belonging to the selected compiler.
         link_directory: Label of an already assembled resource directory.
+        **kwargs: Common attributes for every target declared.
     """
     cc_args(
         name = name + "_compile",
@@ -19,6 +20,7 @@ def resource_directory_args(name, compile_directory, link_directory):
         args = ["-resource-dir={directory}"],
         data = [compile_directory],
         format = {"directory": compile_directory},
+        **kwargs
     )
 
     cc_args(
@@ -28,6 +30,7 @@ def resource_directory_args(name, compile_directory, link_directory):
         args = ["-resource-dir={directory}"],
         data = [link_directory],
         format = {"directory": link_directory},
+        **kwargs
     )
 
     # Stage0 builds runtime libraries consumed by //runtimes:resource_directory
@@ -44,4 +47,5 @@ def resource_directory_args(name, compile_directory, link_directory):
             "@llvm//toolchain:runtimes_none": [],
             "//conditions:default": [name + "_link"],
         }),
+        **kwargs
     )

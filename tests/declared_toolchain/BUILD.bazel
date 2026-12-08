@@ -1,0 +1,58 @@
+load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
+load("//toolchain:declare_toolchains.bzl", "declare_cc_toolchains")
+load(":contract.bzl", "EXTRA_COMPILE_FLAG", "declared_toolchain_contract", "with_declared_toolchain")
+
+# Selects the toolchain declared below. Nothing else in the repository has it,
+# so the toolchain's targets, including its runtime library aliases, are
+# skipped by `bazel build //...`.
+constraint_setting(name = "toolchain_setting")
+
+constraint_value(
+    name = "declared",
+    constraint_setting = ":toolchain_setting",
+)
+
+platform(
+    name = "platform",
+    constraint_values = [":declared"],
+    parents = ["@platforms//host"],
+)
+
+cc_args(
+    name = "extra_args",
+    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    args = [EXTRA_COMPILE_FLAG],
+)
+
+declare_cc_toolchains(
+    execs = [("linux", "x86_64")],
+    extra_args = [":extra_args"],
+    target_compatible_with = [":declared"],
+)
+
+toolchain(
+    name = "toolchain",
+    exec_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    target_compatible_with = [":declared"],
+    toolchain = ":linux_x86_64_cc_toolchain",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
+# Renders the C++ compile command line of the declared toolchain and checks
+# that it has the extra argument.
+declared_toolchain_contract(
+    name = "contract",
+    target_compatible_with = [":declared"],
+)
+
+with_declared_toolchain(
+    name = "with_declared_toolchain",
+    srcs = [":contract"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)

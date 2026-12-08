@@ -9,7 +9,8 @@ def cc_toolchain(
         module_map = None,
         extra_args = None,
         supports_gnu_param_file_quoting = False,
-        requires_compiler_param_files = False):
+        requires_compiler_param_files = False,
+        **kwargs):
     extra_args = extra_args or []
 
     # Link and archive response files share a quoting feature. Enable the GNU
@@ -63,6 +64,7 @@ def cc_toolchain(
             "@llvm//toolchain:runtimes_stage1_hosted": [],
             "//conditions:default": ["@llvm//toolchain/features/clang_cl:compiler_policy_features"],
         }),
+        **kwargs
     )
 
     cc_feature_set(
@@ -83,6 +85,7 @@ def cc_toolchain(
             # Always last: contains user compile/link arguments.
             "@llvm//toolchain/features/legacy:clang_cl_experimental_replace_legacy_action_config_features",
         ],
+        **kwargs
     )
 
     cc_feature_set(
@@ -100,6 +103,7 @@ def cc_toolchain(
             # Always last: contains user compile/link arguments.
             "@llvm//toolchain/features/legacy:clang_cl_experimental_replace_legacy_action_config_features",
         ],
+        **kwargs
     )
 
     cc_feature_set(
@@ -110,6 +114,7 @@ def cc_toolchain(
             "@llvm//toolchain:runtimes_stage1_hosted": [name + "_msvc_runtimes_enabled_features"],
             "//conditions:default": [name + "_msvc_enabled_features"],
         }),
+        **kwargs
     )
 
     cc_feature_set(
@@ -157,6 +162,7 @@ def cc_toolchain(
             # Always last (contains user_compile_flags and user_link_flags who should apply last).
             "@llvm//toolchain/features/legacy:experimental_replace_legacy_action_config_features",
         ],
+        **kwargs
     )
 
     cc_feature_set(
@@ -206,6 +212,7 @@ def cc_toolchain(
             # Always last (contains user_compile_flags and user_link_flags who should apply last).
             "@llvm//toolchain/features/legacy:experimental_replace_legacy_action_config_features",
         ],
+        **kwargs
     )
 
     cc_feature_set(
@@ -221,6 +228,7 @@ def cc_toolchain(
             # Always last (contains user_compile_flags and user_link_flags who should apply last).
             "@llvm//toolchain/features/legacy:experimental_replace_legacy_action_config_features",
         ],
+        **kwargs
     )
 
     cc_feature_set(
@@ -243,6 +251,7 @@ def cc_toolchain(
             ],
             "//conditions:default": [name + "_generic_known_features"],
         }),
+        **kwargs
     )
 
     cc_feature_set(
@@ -253,6 +262,7 @@ def cc_toolchain(
             "@llvm//toolchain:runtimes_stage1_hosted": [name + "_generic_runtimes_only_enabled_features"],
             "//conditions:default": [name + "_generic_enabled_features"],
         }),
+        **kwargs
     )
 
     cc_feature_set(
@@ -262,6 +272,7 @@ def cc_toolchain(
             "@llvm//constraints/windows/abi:msvc": [name + "_msvc_known_features"],
             "//conditions:default": [name + "_generic_selected_known_features"],
         }),
+        **kwargs
     )
 
     cc_feature_set(
@@ -271,6 +282,7 @@ def cc_toolchain(
             "@llvm//constraints/windows/abi:msvc": [name + "_msvc_selected_enabled_features"],
             "//conditions:default": [name + "_generic_selected_enabled_features"],
         }),
+        **kwargs
     )
 
     native.alias(
@@ -281,6 +293,7 @@ def cc_toolchain(
             "@llvm//toolchain:runtimes_stage1_hosted": "@llvm//runtimes:none",
             "//conditions:default": "@llvm//runtimes:static_runtime_lib",
         }),
+        **kwargs
     )
 
     native.alias(
@@ -290,6 +303,7 @@ def cc_toolchain(
             "@llvm//constraints/windows/abi:msvc": "@llvm//runtimes:none",
             "//conditions:default": name + "_generic_static_runtime_lib",
         }),
+        **kwargs
     )
 
     native.alias(
@@ -300,6 +314,7 @@ def cc_toolchain(
             "@llvm//toolchain:runtimes_stage1_hosted": "@llvm//runtimes:none",
             "//conditions:default": "@llvm//runtimes:dynamic_runtime_lib",
         }),
+        **kwargs
     )
 
     native.alias(
@@ -309,6 +324,7 @@ def cc_toolchain(
             "@llvm//constraints/windows/abi:msvc": "@llvm//runtimes:none",
             "//conditions:default": name + "_generic_dynamic_runtime_lib",
         }),
+        **kwargs
     )
 
     _cc_toolchain(
@@ -378,4 +394,5 @@ def cc_toolchain(
             "@platforms//os:none": "none",
             "@platforms//os:wasi": "wasi",
         }, no_match_error = "Unsupported target libc"),
+        **kwargs
     )
