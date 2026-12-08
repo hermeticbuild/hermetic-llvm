@@ -318,6 +318,39 @@ cc_args(
     }),
 )
 
+# Alternatives to opt_no_debug_info and opt_fortify, for toolchains declared
+# with cc_toolchain's opt_debug_level and opt_fortify_source.
+[
+    cc_args(
+        name = "opt_debug_info_level_{}".format(level),
+        actions = _CONFIGURATION_COMPILE_ACTIONS,
+        args = select({
+            "//constraints/windows/abi:msvc": ["/Z7"],
+            "//conditions:default": ["-g{}".format(level)],
+        }),
+    )
+    for level in [
+        1,
+        2,
+        3,
+    ]
+]
+
+[
+    cc_args(
+        name = "opt_fortify_level_{}".format(level),
+        actions = _CONFIGURATION_COMPILE_ACTIONS,
+        args = select({
+            "//constraints/windows/abi:msvc": [],
+            "//conditions:default": ["-D_FORTIFY_SOURCE={}".format(level)],
+        }),
+    )
+    for level in [
+        2,
+        3,
+    ]
+]
+
 cc_args(
     name = "opt_function_sections",
     actions = _CONFIGURATION_COMPILE_ACTIONS,
@@ -804,6 +837,15 @@ cc_feature_set(
     name = "all_non_legacy_builtin_features",
     all_of = [
         ":opt",
+        ":non_legacy_builtin_features_except_opt",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# For toolchains that declare their own opt feature.
+cc_feature_set(
+    name = "non_legacy_builtin_features_except_opt",
+    all_of = [
         ":opt_stub",
         ":dbg",
         ":dbg_stub",
