@@ -964,6 +964,10 @@ cc_library(
             "@llvm-project//libcxxabi:headers",
             ":linux_libc_headers",
         ],
+        # libc++ on the MSVC ABI uses vcruntime as its ABI library, not
+        # libc++abi (see :windows_msvc in libcxx.BUILD.bazel), and takes its C
+        # library headers from the Windows SDK and MSVC toolchain rather than
+        # MinGW. libFuzzer is the only library here that builds for this ABI.
         ":windows_msvc_libcxx": [
             "@llvm-project//libcxx:headers",
         ],
