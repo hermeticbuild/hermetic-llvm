@@ -46,6 +46,13 @@ HDRS = glob(
     allow_empty = True,
 )
 
+# The three bootstrap libraries use the same header set.
+filegroup(
+    name = "internal_headers",
+    srcs = HDRS,
+    visibility = ["//visibility:private"],
+)
+
 cc_runtime_stage0_library(
     name = "glibc_init",
     srcs = ["csu/init.c"],
@@ -63,7 +70,7 @@ cc_runtime_stage0_library(
     srcs = [
         "@llvm//3rd_party/libc/glibc/csu:abi-note-2.31.S",
     ],
-    hdrs = HDRS,
+    hdrs = [":internal_headers"],
     copts = [
         # Normally, we would pass -nostdinc, but since we pass -nostdlibinc
         # from the stage0 toolchain args regarless, having them both cause a
@@ -124,7 +131,7 @@ cc_runtime_stage0_library(
         },
         no_match_error = "Unsupported platform",
     ),
-    hdrs = HDRS,
+    hdrs = [":internal_headers"],
     additional_compiler_inputs = [
         "include/libc-modules.h",
         "include/libc-symbols.h",
@@ -286,7 +293,7 @@ cc_runtime_stage0_library(
         "//conditions:default": [],
     }),
     #TODO: glibc_includes with glob
-    hdrs = HDRS,
+    hdrs = [":internal_headers"],
     additional_compiler_inputs = [
         "include/libc-modules.h",
         "include/libc-symbols.h",
