@@ -969,7 +969,10 @@ cc_library(
 ###
 
 SANITIZER_COMMON_CFLAGS = select({
-    "@platforms//os:windows": [],
+    ":windows_msvc": [],
+    "@platforms//os:windows": [
+        "-fms-extensions",
+    ],
     "//conditions:default": [
         "-fPIC",
     ],
