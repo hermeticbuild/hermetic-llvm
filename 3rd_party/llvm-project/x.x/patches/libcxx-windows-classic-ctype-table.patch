@@ -1,0 +1,36 @@
+diff --git a/libcxx/src/locale.cpp b/libcxx/src/locale.cpp
+--- a/libcxx/src/locale.cpp
++++ b/libcxx/src/locale.cpp
+@@ -931,5 +931,31 @@
+   return _LIBCPP_GET_C_LOCALE->__ctype_b;
+ #  elif defined(_LIBCPP_MSVCRT) || defined(__MINGW32__)
+-  return __pctype_func();
++  // __pctype_func() returns the table of whatever locale the *calling thread*
++  // has right now, not the "C" locale's table. Every ctype<char> built with a
++  // null table (the classic facet and every ctype_byname<char>) caches the
++  // pointer this returns. That locale may be a per-thread one (for example one
++  // set up by __locale_guard) or a global one that a later setlocale()
++  // replaces, and the CRT frees the old table when that happens. The facet is
++  // then left classifying characters from freed memory: digits come back as
++  // whitespace, so ordinary iostream parsing such as `ss >> a >> ch >> b`
++  // fails at random. Build a private copy of the "C" locale's table once
++  // instead; it stays valid however any thread changes its locale.
++  struct __c_table_holder {
++    ctype<char>::mask __table[ctype<char>::table_size];
++
++    __c_table_holder() {
++      _locale_t __c_locale = ::_create_locale(LC_ALL, "C");
++      // With a null locale, _isctype_l would fall back to the calling
++      // thread's locale, which is the bug this code exists to avoid.
++      if (__c_locale == nullptr)
++        std::abort();
++      // 0xFFFF asks _isctype_l for every classification bit at once.
++      for (size_t __i = 0; __i < ctype<char>::table_size; ++__i)
++        __table[__i] = static_cast<ctype<char>::mask>(::_isctype_l(static_cast<int>(__i), 0xFFFF, __c_locale));
++      ::_free_locale(__c_locale);
++    }
++  };
++  static const __c_table_holder __c_table;
++  return __c_table.__table;
+ #  elif defined(__EMSCRIPTEN__)
+   return *__ctype_b_loc();

@@ -568,6 +568,7 @@ cc_library(
             "@platforms//os:windows",
         ],
         deps = [
+            ":windows_classic_ctype_table_check",
             ":windows_msvc_alwayslink",
             ":windows_msvc_behavior_support",
         ],
@@ -640,6 +641,7 @@ cc_test(
         "@platforms//os:windows",
     ],
     deps = [
+        ":windows_classic_ctype_table_check",
         ":windows_msvc_alwayslink",
         ":windows_msvc_behavior_support",
     ],
@@ -1435,6 +1437,24 @@ cc_test(
     target_compatible_with = [
         "@platforms//os:windows",
     ],
+)
+
+cc_library(
+    name = "windows_classic_ctype_table_check",
+    hdrs = ["windows_classic_ctype_table_check.h"],
+    target_compatible_with = [
+        "@platforms//os:windows",
+    ],
+)
+
+cc_test(
+    name = "windows_classic_ctype_table_test",
+    srcs = ["windows_classic_ctype_table_test.cc"],
+    exec_properties = {"test.no-remote": "1"},
+    target_compatible_with = [
+        "@platforms//os:windows",
+    ],
+    deps = [":windows_classic_ctype_table_check"],
 )
 
 cc_test(
