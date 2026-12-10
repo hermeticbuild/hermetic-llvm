@@ -61,6 +61,13 @@ load(":module_map_flags_test.bzl", "module_map_flags_test")
 load(":musl_header_generation_tests.bzl", "musl_header_generation_tests")
 load(":runtime_library_search_directories_test.bzl", "runtime_library_search_directories_test")
 load(":save_temps.bzl", "save_temps_files")
+load(
+    ":thin_lto_backend_inputs_test.bzl",
+    "cfi_thin_lto_backend_inputs_test",
+    "dfsan_thin_lto_backend_inputs_test",
+    "thin_lto_backend_inputs_test",
+    "ubsan_thin_lto_backend_inputs_test",
+)
 load(":thin_lto_features_test.bzl", "thin_lto_features_test")
 load(":windows_msvc_artifacts.bzl", "windows_msvc_artifacts", "windows_msvc_native_test")
 load(":windows_runtime_dynamic_libraries_test.bzl", "windows_runtime_dynamic_libraries_assertion")
@@ -209,6 +216,56 @@ module_map_flags_test(
         "windows_msvc_abi": ["@platforms//:incompatible"],
         "//conditions:default": [],
     }),
+)
+
+cc_binary(
+    name = "thin_lto_probe",
+    testonly = True,
+    srcs = ["main.cc"],
+    features = ["thin_lto"],
+    tags = ["manual"],
+)
+
+# Bazel 8 can't give backends their own files, so they still get all compiler
+# files.
+_THIN_LTO_BACKEND_INPUTS_COMPATIBLE = [] if bazel_features.cc.supports_starlarkified_toolchains else ["@platforms//:incompatible"]
+
+thin_lto_backend_inputs_test(
+    name = "thin_lto_backend_inputs_test",
+    tags = ["analysis"],
+    target_compatible_with = _THIN_LTO_BACKEND_INPUTS_COMPATIBLE,
+    target_under_test = "thin_lto_probe",
+)
+
+# Sanitizer arguments put ignorelists on backend command lines.
+ubsan_thin_lto_backend_inputs_test(
+    name = "ubsan_thin_lto_backend_inputs_test",
+    tags = ["analysis"],
+    target_compatible_with = _THIN_LTO_BACKEND_INPUTS_COMPATIBLE + select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    target_under_test = "thin_lto_probe",
+)
+
+cfi_thin_lto_backend_inputs_test(
+    name = "cfi_thin_lto_backend_inputs_test",
+    tags = ["analysis"],
+    target_compatible_with = _THIN_LTO_BACKEND_INPUTS_COMPATIBLE + select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    target_under_test = "thin_lto_probe",
+)
+
+dfsan_thin_lto_backend_inputs_test(
+    name = "dfsan_thin_lto_backend_inputs_test",
+    tags = ["analysis"],
+    target_compatible_with = _THIN_LTO_BACKEND_INPUTS_COMPATIBLE + select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    target_under_test = "thin_lto_probe",
 )
 
 # Only Linux and macOS links get rpaths. PE/COFF has none (the toolchain
