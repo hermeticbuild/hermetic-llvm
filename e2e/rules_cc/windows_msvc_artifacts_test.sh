@@ -36,6 +36,7 @@ found_mt=0
 found_mdd=0
 found_mtd=0
 found_thinlto=0
+found_treat_warnings_as_errors=0
 found_dll_consumer=0
 found_import_library=0
 found_pdb=0
@@ -228,6 +229,18 @@ for artifact_key in ${ARTIFACTS}; do
     windows_msvc_behavior_thinlto.exe)
       found_thinlto=1
       ;;
+    treat_warnings_as_errors_flags.txt)
+      # clang-cl takes /WX and forwards the linker's /WX to lld-link.
+      for line in \
+        "c-compile: /WX" \
+        "c++-compile: /WX" \
+        "c++-link-executable: /clang:/WX" \
+        "c++-link-dynamic-library: /clang:/WX"; do
+        grep -Fxq -- "${line}" "${artifact}" ||
+          fail "treat_warnings_as_errors does not add \"${line}\""
+      done
+      found_treat_warnings_as_errors=1
+      ;;
     windows_msvc_behavior_debug.exe)
       debug_executable="${artifact}"
       ;;
@@ -277,6 +290,8 @@ done
 [[ "${found_mdd}" == 1 ]] || fail "missing /MDd behavior executable"
 [[ "${found_mtd}" == 1 ]] || fail "missing /MTd behavior executable"
 [[ "${found_thinlto}" == 1 ]] || fail "missing ThinLTO behavior executable"
+[[ "${found_treat_warnings_as_errors}" == 1 ]] ||
+  fail "missing treat_warnings_as_errors flags"
 [[ "${found_dll_consumer}" == 1 ]] || fail "missing DLL consumer executable"
 [[ "${found_import_library}" == 1 ]] || fail "missing declared import library"
 [[ "${found_pdb}" == 1 ]] || fail "missing declared PDB"

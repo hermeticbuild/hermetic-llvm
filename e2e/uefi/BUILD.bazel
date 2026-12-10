@@ -30,6 +30,21 @@ platform_data(
     target = ":uefi_app",
 )
 
+# Compiler and linker warnings become errors; lld-link takes /WX.
+cc_binary(
+    name = "uefi_app_treat_warnings_as_errors",
+    srcs = ["uefi.c"],
+    features = ["treat_warnings_as_errors"],
+    tags = ["manual"],
+    deps = [":uefi_support"],
+)
+
+platform_data(
+    name = "uefi_x86_64_app_treat_warnings_as_errors",
+    platform = "@llvm//platforms:uefi_x86_64",
+    target = ":uefi_app_treat_warnings_as_errors",
+)
+
 qemu_system_target(
     name = "qemu_system_target",
     build_setting_default = "x86_64",
