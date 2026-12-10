@@ -1,5 +1,6 @@
 load("@bazel_lib//lib:repo_utils.bzl", "repo_utils")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "get_auth")
+load(":http_bsdtar_archive.bzl", "copy_file_symlinks")
 
 def _http_pkg_archive_impl(rctx):
     rctx.download(
@@ -33,6 +34,9 @@ def _http_pkg_archive_impl(rctx):
         fail("Failed to extract package: {}".format(res.stderr))
 
     rctx.delete(".downloaded.pkg")
+
+    # TODO(#931): drop once the macOS sandbox issue is fixed upstream.
+    copy_file_symlinks(rctx, rctx.attr.dst)
 
     for file, label in rctx.attr.files.items():
         rctx.file(file, rctx.read(label))

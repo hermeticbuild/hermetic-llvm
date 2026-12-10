@@ -246,6 +246,7 @@ def _osx_extension_impl(mctx):
         else:
             http_bsdtar_archive(
                 add_prefix = "sysroot",
+                copy_file_symlinks = True,
                 type = from_archive.type,
                 **archive_kwargs
             )
