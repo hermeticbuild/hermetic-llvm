@@ -168,6 +168,22 @@ selects.config_setting_group(
     ],
 )
 
+selects.config_setting_group(
+    name = "windows_msvc_debug_crt",
+    match_all = [
+        ":windows_msvc",
+        "@llvm//toolchain/features/msvc:debug_crt_config",
+    ],
+)
+
+selects.config_setting_group(
+    name = "windows_msvc_static_debug_crt",
+    match_all = [
+        ":windows_msvc",
+        "@llvm//toolchain/features/msvc:static_debug_crt_config",
+    ],
+)
+
 write_file(
     name = "__config_site",
     out = "include/__config_site",
@@ -445,9 +461,23 @@ cc_library(
         # clang-cl's /MD and /MT defaults do not name the Microsoft C++
         # exception_ptr provider. Make libc++'s archive own that narrow ABI
         # dependency through a COFF .drectve instead of a Bazel link argument.
+        # Before LLVM 23, libc++'s exception_ptr forwards to __ExceptionPtr* in
+        # the Microsoft C++ library (msvcp140[d].dll / libcpmt[d].lib). The
+        # debug variants follow the CRT mode of the retail ones.
+        # TODO: LLVM 23 implements exception_ptr itself
+        # (https://github.com/llvm/llvm-project/pull/94977) and only calls
+        # vcruntime helpers, so this dependency is likely unneeded there.
+        ":windows_msvc_static_debug_crt": [
+            "/clang:-Xclang",
+            "/clang:--dependent-lib=libcpmtd",
+        ],
         ":windows_msvc_static_crt": [
             "/clang:-Xclang",
             "/clang:--dependent-lib=libcpmt",
+        ],
+        ":windows_msvc_debug_crt": [
+            "/clang:-Xclang",
+            "/clang:--dependent-lib=msvcprtd",
         ],
         ":windows_msvc": [
             "/clang:-Xclang",

@@ -26,6 +26,28 @@ _MSVC_STATIC_RUNTIME_LIBRARIES = [
     "libvcruntime.lib",
 ]
 
+# Debug CRT variants (/MDd and /MTd), selected by --compilation_mode=dbg. Their
+# UCRT counterparts, ucrtd.lib and libucrtd.lib, come with the Windows SDK.
+# Library names follow the tables in
+# https://learn.microsoft.com/en-us/cpp/c-runtime-library/crt-library-features
+# All objects in one link must use the same CRT option, so runtimes built from
+# source (libc++) follow the same selection:
+# https://learn.microsoft.com/en-us/cpp/build/reference/md-mt-ld-use-run-time-library
+# The matching DLLs (ucrtbased, vcruntime<ver>d, msvcp<ver>d) may not be
+# redistributed:
+# https://learn.microsoft.com/en-us/cpp/windows/determining-which-dlls-to-redistribute
+_MSVC_DYNAMIC_DEBUG_RUNTIME_LIBRARIES = [
+    "msvcprtd.lib",
+    "msvcrtd.lib",
+    "vcruntimed.lib",
+]
+
+_MSVC_STATIC_DEBUG_RUNTIME_LIBRARIES = [
+    "libcmtd.lib",
+    "libcpmtd.lib",
+    "libvcruntimed.lib",
+]
+
 # Keep LLVM's COM compiler-support dependency separate from the Microsoft STL.
 # new.h is already provided by the selected UCRT include tree.
 _MSVC_COM_SUPPORT_HEADERS = [
@@ -35,9 +57,16 @@ _MSVC_COM_SUPPORT_HEADERS = [
     "comutil.h",
 ]
 
+# comutil.h selects its COM support library with #pragma comment(lib, ...):
+# comsuppw[d].lib for native wchar_t, comsupp[d].lib for /Zc:wchar_t-, with the
+# "d" variant when _DEBUG is defined. See <MSVC>/include/comutil.h; the wchar_t
+# split is also documented at
+# https://learn.microsoft.com/en-us/cpp/build/reference/zc-wchar-t-wchar-t-is-native-type
 _MSVC_COM_SUPPORT_LIBRARIES = [
     "comsupp.lib",
+    "comsuppd.lib",
     "comsuppw.lib",
+    "comsuppwd.lib",
 ]
 
 # Keep Layer 1's VCRuntime ABI surface separate from Microsoft STL. These are
@@ -214,4 +243,45 @@ copy_to_directory(
         "**/lib/arm64",
         "**/lib/x64",
     ],
+)
+
+copy_to_directory(
+    name = "msvc_dynamic_debug_runtime_libraries",
+    srcs = select({
+        "//platforms/config:windows_aarch64_msvc": [":msvc_lib_arm64"],
+        "//platforms/config:windows_x86_64_msvc": [":msvc_lib_x64"],
+        "//conditions:default": [],
+    }),
+    include_external_repositories = ["**"],
+    include_srcs_patterns = _MSVC_DYNAMIC_DEBUG_RUNTIME_LIBRARIES,
+    root_paths = [
+        "**/lib/arm64",
+        "**/lib/x64",
+    ],
+)
+
+copy_to_directory(
+    name = "msvc_static_debug_runtime_libraries",
+    srcs = select({
+        "//platforms/config:windows_aarch64_msvc": [":msvc_lib_arm64"],
+        "//platforms/config:windows_x86_64_msvc": [":msvc_lib_x64"],
+        "//conditions:default": [],
+    }),
+    include_external_repositories = ["**"],
+    include_srcs_patterns = _MSVC_STATIC_DEBUG_RUNTIME_LIBRARIES,
+    root_paths = [
+        "**/lib/arm64",
+        "**/lib/x64",
+    ],
+)
+
+# The CRT library directory matching //toolchain/features/msvc:crt_compile_args.
+alias(
+    name = "msvc_crt_libraries",
+    actual = select({
+        "//toolchain/features/msvc:static_debug_crt_config": ":msvc_static_debug_runtime_libraries",
+        "//toolchain/features/msvc:static_crt_config": ":msvc_static_runtime_libraries",
+        "//toolchain/features/msvc:debug_crt_config": ":msvc_dynamic_debug_runtime_libraries",
+        "//conditions:default": ":msvc_dynamic_runtime_libraries",
+    }),
 )

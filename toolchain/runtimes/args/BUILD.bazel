@@ -56,8 +56,9 @@ cc_args(
     name = "dbg_runtime_debug_define",
     actions = RUNTIME_SOURCE_COMPILE_ACTIONS,
     args = select({
-        # The MSVC route declares retail CRTs only. _DEBUG must remain absent
-        # until a debug CRT becomes a supported, declared runtime choice.
+        # _DEBUG selects debug CRT behavior, so it follows the CRT rather than
+        # the runtime optimization mode: in dbg, /MDd and /MTd select the debug
+        # CRT and define _DEBUG for the runtimes as well.
         "//constraints/windows/abi:msvc": [],
         "//conditions:default": ["-D_DEBUG"],
     }),

@@ -237,51 +237,30 @@ cc_args(
 )
 
 cc_args(
-    name = "dynamic_crt_library_search_paths",
+    name = "crt_library_search_paths",
     actions = [
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
     args = [
         "/clang:-Xlinker",
-        "/clang:/LIBPATH:{dynamic_crt_library_search_path}",
+        "/clang:/LIBPATH:{crt_library_search_path}",
     ],
-    data = ["//runtimes/msvc:msvc_dynamic_runtime_libraries"],
+    data = ["//runtimes/msvc:msvc_crt_libraries"],
     format = {
-        "dynamic_crt_library_search_path": "//runtimes/msvc:msvc_dynamic_runtime_libraries",
+        "crt_library_search_path": "//runtimes/msvc:msvc_crt_libraries",
     },
 )
 
+# Matches the CRT that //toolchain/features/msvc:crt_compile_args selects.
 cc_args(
-    name = "static_crt_library_search_paths",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:link_actions",
-    ],
-    args = [
-        "/clang:-Xlinker",
-        "/clang:/LIBPATH:{static_crt_library_search_path}",
-    ],
-    data = ["//runtimes/msvc:msvc_static_runtime_libraries"],
-    format = {
-        "static_crt_library_search_path": "//runtimes/msvc:msvc_static_runtime_libraries",
-    },
-)
-
-cc_args(
-    name = "dynamic_crt_default_lib",
+    name = "crt_default_lib",
     actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-    args = [
-        "/clang:-Xlinker",
-        "/clang:/DEFAULTLIB:msvcrt.lib",
-    ],
-)
-
-cc_args(
-    name = "static_crt_default_lib",
-    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-    args = [
-        "/clang:-Xlinker",
-        "/clang:/DEFAULTLIB:libcmt.lib",
-    ],
+    args = ["/clang:-Xlinker"] + select({
+        "//toolchain/features/msvc:static_debug_crt_config": ["/clang:/DEFAULTLIB:libcmtd.lib"],
+        "//toolchain/features/msvc:static_crt_config": ["/clang:/DEFAULTLIB:libcmt.lib"],
+        "//toolchain/features/msvc:debug_crt_config": ["/clang:/DEFAULTLIB:msvcrtd.lib"],
+        "//conditions:default": ["/clang:/DEFAULTLIB:msvcrt.lib"],
+    }),
 )
 
 cc_args(
@@ -341,6 +320,10 @@ cc_args(
             "/clang:/NODEFAULTLIB:msvcprt.lib",
             "/clang:-Xlinker",
             "/clang:/NODEFAULTLIB:libcpmt.lib",
+            "/clang:-Xlinker",
+            "/clang:/NODEFAULTLIB:msvcprtd.lib",
+            "/clang:-Xlinker",
+            "/clang:/NODEFAULTLIB:libcpmtd.lib",
         ],
         "//conditions:default": [],
     }),
@@ -349,7 +332,7 @@ cc_args(
 cc_args_list(
     name = "cxxstdlib_default_libs",
     args = select({
-        # Microsoft STL headers emit the matching retail /DEFAULTLIB.
+        # Microsoft STL headers emit the /DEFAULTLIB matching the CRT mode.
         "//constraints/cxxstdlib:msvcstl": ["msvcstl_suppress_default_libs"],
         "//conditions:default": ["//toolchain/args:clang_cl_static_libcxx_default_lib"],
     }),
@@ -370,16 +353,9 @@ cc_args_list(
         "sdk_library_search_paths",
         "common_support_library_search_paths",
         "com_support_library_search_paths",
+        "crt_library_search_paths",
+        "crt_default_lib",
     ] + select({
-        "//toolchain/features/msvc:static_crt_config": [
-            "static_crt_library_search_paths",
-            "static_crt_default_lib",
-        ],
-        "//conditions:default": [
-            "dynamic_crt_library_search_paths",
-            "dynamic_crt_default_lib",
-        ],
-    }) + select({
         # Hosted C construction tools need the target CRT and SDK, but do not
         # consume the C++ standard library.
         "//toolchain:runtimes_stage1_hosted": [],

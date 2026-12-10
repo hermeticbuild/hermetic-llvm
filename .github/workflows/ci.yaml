@@ -231,6 +231,8 @@ jobs:
             test_targets+=(
               "//:windows_msvc_${cpu}_msvcstl_native_test"
               "//:windows_msvc_${cpu}_libcxx_native_test"
+              "//:windows_msvc_${cpu}_msvcstl_debug_native_test"
+              "//:windows_msvc_${cpu}_libcxx_debug_native_test"
             )
           fi
 

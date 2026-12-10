@@ -575,6 +575,10 @@ cc_library(
     for crt in [
         "md",
         "mt",
+        # Built with --compilation_mode=dbg for the debug CRT (/MDd and /MTd).
+        "mdd",
+        "mtd",
+        # Debug information with the retail CRT.
         "debug",
     ]
 ]
@@ -599,6 +603,8 @@ cc_library(
     for crt in [
         "md",
         "mt",
+        "mdd",
+        "mtd",
     ]
 ]
 
@@ -614,6 +620,8 @@ cc_library(
     for crt in [
         "md",
         "mt",
+        "mdd",
+        "mtd",
     ]
 ]
 
@@ -1925,8 +1933,11 @@ _WINDOWS_MSVC_ARTIFACT_CONFIGS = [
 
 [
     windows_msvc_native_test(
-        name = "windows_msvc_" + cpu + "_" + stdlib + "_native_test",
-        binary = ":windows_msvc_behavior_mt",
+        name = "windows_msvc_" + cpu + "_" + stdlib + ("_debug" if debug_crt else "") + "_native_test",
+        # The static CRTs run without installing Microsoft runtime DLLs,
+        # including the debug ones, which may not be redistributed.
+        binary = ":windows_msvc_behavior_mtd" if debug_crt else ":windows_msvc_behavior_mt",
+        debug_crt = debug_crt,
         tags = [
             "manual",
             "no-remote",
@@ -1938,6 +1949,10 @@ _WINDOWS_MSVC_ARTIFACT_CONFIGS = [
         target_platform = platform,
     )
     for cpu, _ in (_WINDOWS_MSVC_CPUS if bazel_features.cc.supports_starlarkified_toolchains else [])
+    for debug_crt in [
+        False,
+        True,
+    ]
     for stdlib, platform in [
         (
             "libcxx",
@@ -2029,6 +2044,20 @@ _WINDOWS_MSVC_MT_ARTIFACTS = [
     "windows_msvc_legacy_stdio_mt",
 ]
 
+_WINDOWS_MSVC_MDD_ARTIFACTS = [
+    "windows_msvc_com_support_ansi_mdd",
+    "windows_msvc_com_support_unicode_mdd",
+    "windows_msvc_behavior_mdd",
+    "windows_msvc_legacy_stdio_mdd",
+]
+
+_WINDOWS_MSVC_MTD_ARTIFACTS = [
+    "windows_msvc_com_support_ansi_mtd",
+    "windows_msvc_com_support_unicode_mtd",
+    "windows_msvc_behavior_mtd",
+    "windows_msvc_legacy_stdio_mtd",
+]
+
 [
     windows_msvc_artifacts(
         name = name + "_md",
@@ -2054,12 +2083,40 @@ _WINDOWS_MSVC_MT_ARTIFACTS = [
 ]
 
 [
+    windows_msvc_artifacts(
+        name = name + "_mdd",
+        testonly = True,
+        debug_crt = True,
+        static_crt = False,
+        tags = ["manual"],
+        target_platform = platform,
+        targets = _WINDOWS_MSVC_MDD_ARTIFACTS,
+    )
+    for name, platform, _, _ in _WINDOWS_MSVC_ARTIFACT_CONFIGS
+]
+
+[
+    windows_msvc_artifacts(
+        name = name + "_mtd",
+        testonly = True,
+        debug_crt = True,
+        static_crt = True,
+        tags = ["manual"],
+        target_platform = platform,
+        targets = _WINDOWS_MSVC_MTD_ARTIFACTS,
+    )
+    for name, platform, _, _ in _WINDOWS_MSVC_ARTIFACT_CONFIGS
+]
+
+[
     filegroup(
         name = name,
         testonly = True,
         srcs = [
             ":" + name + "_md",
             ":" + name + "_mt",
+            ":" + name + "_mdd",
+            ":" + name + "_mtd",
         ],
         tags = ["manual"],
     )

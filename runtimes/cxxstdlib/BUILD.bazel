@@ -141,10 +141,7 @@ alias(
 
 alias(
     name = "msvcstl_library_search_directory",
-    actual = select({
-        "//toolchain/features/msvc:static_crt_config": "//runtimes/msvc:msvc_static_runtime_libraries",
-        "//conditions:default": "//runtimes/msvc:msvc_dynamic_runtime_libraries",
-    }),
+    actual = "//runtimes/msvc:msvc_crt_libraries",
     visibility = ["//visibility:private"],
 )
 
