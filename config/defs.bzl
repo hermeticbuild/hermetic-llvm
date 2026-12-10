@@ -150,6 +150,8 @@ def config_settings():
     # Bazel 8: --experimental_exclude_starlark_flags_from_exec_config resets
     # all Starlark flags; allowlist other required exec flags with
     # --experimental_propagate_custom_flag, excluding these two settings.
+    # Runtimes build in the exec configuration of their consumer, so this
+    # includes //toolchain/runtimes:consumer.
     bool_flag(
         name = "nostdincxx",
         build_setting_default = False,

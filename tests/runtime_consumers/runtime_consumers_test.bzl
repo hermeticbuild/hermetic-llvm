@@ -1,9 +1,9 @@
-"""Tests that the target and the exec consumers of a platform share each runtime, built with the consumer MSVC CRT."""
+"""Tests that the target and the exec consumers of a platform share each runtime, built like its consumer."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@with_cfg.bzl", "with_cfg")
 load("//toolchain/runtimes:runtime_configuration.bzl", "runtime_target")
-load("//toolchain/runtimes:with_cfg_runtimes_common.bzl", "configure_builder_for_runtimes")
+load("//toolchain/runtimes:with_cfg_runtimes_common.bzl", "CXX_STDLIB_INHERITED_SANITIZERS", "configure_builder_for_runtimes")
 
 def _bin_dir_probe_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".txt")
@@ -65,41 +65,137 @@ def _runtime_consumers_test_impl(ctx):
     return analysistest.end(env)
 
 # Drop extra execution platforms (`--config remote` adds the RBE platform) so the
-# exec configuration resolves to the same platform as the target one.
+# exec configuration resolves to the same platform as the target one. Runtimes
+# follow the compilation mode of their consumer, so both consumers use one.
 runtime_consumers_test = analysistest.make(
     _runtime_consumers_test_impl,
     config_settings = {
+        "//command_line_option:compilation_mode": "opt",
         "//command_line_option:extra_execution_platforms": [],
+        "//command_line_option:host_compilation_mode": "opt",
     },
 )
 
-def _crt_probe_impl(ctx):
-    crt = "static_crt" if "static_link_msvcrt" in ctx.features else "dynamic_crt"
-    out = ctx.actions.declare_file("{}.{}.txt".format(ctx.label.name, crt))
-    ctx.actions.write(out, "")
-    return [DefaultInfo(files = depset([out]))]
+def _config_probe_impl(ctx):
+    # The runtime wrappers forward only files, so each observed setting is a
+    # file name.
+    facts = [
+        "compilation_mode=" + ctx.var["COMPILATION_MODE"],
+        "crt=" + ctx.attr.crt,
+        "windows_msvc=" + ctx.attr.windows_msvc,
+    ] + ["feature=" + feature for feature in ctx.features] + ["sanitizer=" + sanitizer for sanitizer in ctx.attr.sanitizers]
+    outs = []
+    for fact in facts:
+        out = ctx.actions.declare_file("{}/{}".format(ctx.label.name, fact))
+        ctx.actions.write(out, "")
+        outs.append(out)
+    return [DefaultInfo(files = depset(outs))]
 
-_crt_probe = rule(
-    implementation = _crt_probe_impl,
+_config_probe = rule(
+    implementation = _config_probe_impl,
+    attrs = {
+        "crt": attr.string(mandatory = True),
+        "sanitizers": attr.string_list(),
+        "windows_msvc": attr.string(mandatory = True),
+    },
 )
 
 # buildifier: disable=unused-variable
-_runtime_crt_probe, _runtime_crt_probe_internal = configure_builder_for_runtimes(
-    with_cfg(_crt_probe),
+_runtime_config_probe, _runtime_config_probe_internal = configure_builder_for_runtimes(
+    with_cfg(_config_probe),
     "stage1",
+    inherit_sanitizers = CXX_STDLIB_INHERITED_SANITIZERS,
 ).build()
 
-runtime_crt_probe = runtime_target(_runtime_crt_probe)
+_runtime_config_probe_target = runtime_target(_runtime_config_probe)
+
+def runtime_config_probe(name, **kwargs):
+    """A runtime that reports the MSVC CRT, compilation mode, features and sanitizers it is built with."""
+    _runtime_config_probe_target(
+        name = name,
+        # The same selects that pick the CRT flags of the MSVC toolchain.
+        crt = select({
+            Label("//toolchain/features/msvc:static_debug_crt_config"): "static_debug",
+            Label("//toolchain/features/msvc:static_crt_config"): "static",
+            Label("//toolchain/features/msvc:debug_crt_config"): "dynamic_debug",
+            "//conditions:default": "dynamic",
+        }),
+        sanitizers = select({
+            Label("//config:asan_enabled"): ["asan"],
+            "//conditions:default": [],
+        }),
+        windows_msvc = select({
+            Label("//constraints/windows/abi:msvc"): "true",
+            "//conditions:default": "false",
+        }),
+        **kwargs
+    )
+
+def _facts(env):
+    files = analysistest.target_under_test(env)[DefaultInfo].files.to_list()
+    return {file.basename: None for file in files}
+
+def _assert_facts(env, present, absent = []):
+    facts = _facts(env)
+    for fact in present:
+        asserts.true(env, fact in facts, "{} not in {}".format(fact, sorted(facts)))
+    for fact in absent:
+        asserts.false(env, fact in facts, "{} in {}".format(fact, sorted(facts)))
 
 def _runtime_msvc_crt_test_impl(ctx):
     env = analysistest.begin(ctx)
-    files = analysistest.target_under_test(env)[DefaultInfo].files.to_list()
-    asserts.equals(env, ["static_crt"], [file.basename.split(".")[-2] for file in files])
+    _assert_facts(env, ["crt=static", "windows_msvc=true"])
     return analysistest.end(env)
 
 runtime_msvc_crt_test = analysistest.make(
     _runtime_msvc_crt_test_impl,
     config_settings = {
         "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"],
+        "//command_line_option:platforms": [str(Label("//platforms:windows_x86_64_msvc"))],
+    },
+)
+
+# The exec transition takes --host_compilation_mode (opt), but MSVC user code
+# under -c dbg links the debug CRT, so its runtimes must build in dbg too.
+def _runtime_msvc_debug_crt_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    _assert_facts(env, ["compilation_mode=dbg", "crt=dynamic_debug", "windows_msvc=true"])
+    return analysistest.end(env)
+
+runtime_msvc_debug_crt_test = analysistest.make(
+    _runtime_msvc_debug_crt_test_impl,
+    config_settings = {
+        "//command_line_option:compilation_mode": "dbg",
+        "//command_line_option:host_compilation_mode": "opt",
+        "//command_line_option:platforms": [str(Label("//platforms:windows_x86_64_msvc"))],
+    },
+)
+
+# The exec transition swaps --features for --host_features. The runtimes get
+# the features of their consumer, and the host ones stay with the exec tools.
+def _runtime_features_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    _assert_facts(env, ["feature=thin_lto"], ["feature=host_only"])
+    return analysistest.end(env)
+
+runtime_features_test = analysistest.make(
+    _runtime_features_test_impl,
+    config_settings = {
+        "//command_line_option:features": ["thin_lto"],
+        "//command_line_option:host_features": ["host_only"],
+    },
+)
+
+# Sanitizers travel with the consumer, not as flags of their own across the
+# exec transition.
+def _runtime_sanitizer_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    _assert_facts(env, ["sanitizer=asan"])
+    return analysistest.end(env)
+
+runtime_sanitizer_test = analysistest.make(
+    _runtime_sanitizer_test_impl,
+    config_settings = {
+        str(Label("//config:asan")): True,
     },
 )
