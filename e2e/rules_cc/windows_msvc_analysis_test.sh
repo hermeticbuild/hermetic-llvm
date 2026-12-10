@@ -115,6 +115,15 @@ expect_failure \
   //:windows_msvc_crt_default_probe
 
 expect_failure \
+  windows-msvc-gcc-coverage \
+  "MSVC ABI coverage requires --experimental_use_llvm_covmap" \
+  "${common_flags[@]}" \
+  --collect_code_coverage \
+  --instrumentation_filter=//: \
+  --platforms=@llvm//platforms:windows_x86_64_msvc \
+  //:windows_msvc_crt_default_probe
+
+expect_failure \
   windows-msvc-dynamic-libcxx \
   "is incompatible" \
   "${common_flags[@]}" \
