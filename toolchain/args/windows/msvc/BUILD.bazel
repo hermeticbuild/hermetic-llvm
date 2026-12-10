@@ -304,10 +304,8 @@ search_path(
         "//runtimes/msvc:winsdk_um_lib",
         "//runtimes/msvc:msvc_common_support_libraries",
         "//runtimes/msvc:msvc_com_support_libraries",
+        "//runtimes/msvc:msvc_crt_libraries",
     ] + select({
-        "//toolchain/features/msvc:static_crt_config": ["//runtimes/msvc:msvc_static_runtime_libraries"],
-        "//conditions:default": ["//runtimes/msvc:msvc_dynamic_runtime_libraries"],
-    }) + select({
         # Only complete-stage links see the C++ standard library; earlier
         # runtime stages build it.
         "//toolchain:runtimes_all": [":link_lib_cxxstdlib_directory"],

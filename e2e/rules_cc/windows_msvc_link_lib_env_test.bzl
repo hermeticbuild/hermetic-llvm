@@ -69,3 +69,13 @@ windows_msvc_static_crt_link_lib_env_test = analysistest.make(
         "//command_line_option:platforms": [_PLATFORM],
     },
 )
+
+windows_msvc_debug_crt_link_lib_env_test = analysistest.make(
+    _windows_msvc_link_lib_env_test_impl,
+    attrs = _ATTRS,
+    config_settings = {
+        "//command_line_option:compilation_mode": "dbg",
+        "//command_line_option:features": ["-static_link_msvcrt", "dynamic_link_msvcrt"],
+        "//command_line_option:platforms": [_PLATFORM],
+    },
+)
