@@ -8,12 +8,41 @@ load(":cc_toolchain.bzl", "cc_toolchain")
 def _cc_toolchain_name(exec_os, exec_cpu):
     return exec_os + "_" + exec_cpu + "_cc_toolchain"
 
-def declare_cc_toolchains(*, execs = SUPPORTED_EXECS):
+def declare_cc_toolchains(
+        *,
+        execs = SUPPORTED_EXECS,
+        extra_args = None,
+        cxx_standard = None,
+        default_warnings = None,
+        opt_debug_level = None,
+        opt_fortify_source = None,
+        opt_assertions = None,
+        **kwargs):
     """Declares the LLVM prebuilt cc_toolchain implementations.
 
     Args:
         execs: List of (os, arch) tuples describing exec platforms.
+        extra_args: Arguments to add to each toolchain's own, before its features.
+        cxx_standard: As in cc_toolchain.
+        default_warnings: As in cc_toolchain.
+        opt_debug_level: As in cc_toolchain.
+        opt_fortify_source: As in cc_toolchain.
+        opt_assertions: As in cc_toolchain.
+        **kwargs: Common attributes, such as `target_compatible_with`, for every
+            target declared.
     """
+    extra_args = extra_args or []
+    compile_defaults = {
+        key: value
+        for key, value in {
+            "cxx_standard": cxx_standard,
+            "default_warnings": default_warnings,
+            "opt_assertions": opt_assertions,
+            "opt_debug_level": opt_debug_level,
+            "opt_fortify_source": opt_fortify_source,
+        }.items()
+        if value != None
+    }
     for (exec_os, exec_cpu) in execs:
         cc_toolchain_name = _cc_toolchain_name(exec_os, exec_cpu)
         msvc_case_overlays = [] if exec_os == "windows" else ["@llvm//toolchain/args/windows/msvc:case_overlays"]
@@ -24,11 +53,13 @@ def declare_cc_toolchains(*, execs = SUPPORTED_EXECS):
             name = cc_toolchain_name + "_resource_directory",
             parent = platform_resource_dir(exec_os, exec_cpu),
             srcs = ["@llvm//runtimes:resource_directory"],
+            **kwargs
         )
         resource_directory_args(
             name = cc_toolchain_name + "_resource_directory_args",
             compile_directory = platform_resource_dir(exec_os, exec_cpu),
             link_directory = cc_toolchain_name + "_resource_directory",
+            **kwargs
         )
 
         # Even though `tool_map` has an exec transition, Bazel doesn't properly handle
@@ -58,7 +89,8 @@ def declare_cc_toolchains(*, execs = SUPPORTED_EXECS):
                     "@llvm//toolchain/args/windows/msvc:normalized_sdk_compile_args",
                 ] + msvc_case_overlays,
                 "//conditions:default": [],
-            }),
+            }) + extra_args,
+            **(compile_defaults | kwargs)
         )
 
 def declare_toolchains(*, execs = SUPPORTED_EXECS, targets = SUPPORTED_TARGETS):

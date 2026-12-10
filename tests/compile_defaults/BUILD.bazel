@@ -1,0 +1,68 @@
+load("//toolchain:declare_toolchains.bzl", "declare_cc_toolchains")
+load(":contract.bzl", "compile_defaults_contract", "with_changed_defaults", "with_default_toolchain")
+
+# Selects the toolchain declared below, which changes every compile default
+# that cc_toolchain lets a caller change.
+constraint_setting(name = "toolchain_setting")
+
+constraint_value(
+    name = "changed_defaults",
+    constraint_setting = ":toolchain_setting",
+)
+
+platform(
+    name = "platform",
+    constraint_values = [":changed_defaults"],
+    parents = ["@platforms//host"],
+)
+
+declare_cc_toolchains(
+    cxx_standard = "c++20",
+    default_warnings = False,
+    execs = [("linux", "x86_64")],
+    opt_assertions = True,
+    opt_debug_level = 3,
+    opt_fortify_source = 0,
+    target_compatible_with = [":changed_defaults"],
+)
+
+toolchain(
+    name = "toolchain",
+    exec_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    target_compatible_with = [":changed_defaults"],
+    toolchain = ":linux_x86_64_cc_toolchain",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
+# Renders the C and C++ compile command lines and checks them against the
+# defaults of the toolchain it resolves. Only meaningful in opt mode, which the
+# two targets below set.
+compile_defaults_contract(
+    name = "contract",
+    changed_defaults = select({
+        ":changed_defaults": True,
+        "//conditions:default": False,
+    }),
+    tags = ["manual"],
+)
+
+with_changed_defaults(
+    name = "with_changed_defaults",
+    srcs = [":contract"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)
+
+with_default_toolchain(
+    name = "with_default_toolchain",
+    srcs = [":contract"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)

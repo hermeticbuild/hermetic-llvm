@@ -25,7 +25,24 @@ cc_args(
     name = "legacy_default_cxx_compile_flags",
     actions = ["@rules_cc//cc/toolchains/actions:cpp_compile_actions"],
     args = ["-std=c++17"],
+    visibility = ["//visibility:public"],
 )
+
+# Alternatives to legacy_default_cxx_compile_flags, for toolchains declared
+# with cc_toolchain's cxx_standard.
+[
+    cc_args(
+        name = "legacy_default_cxx_compile_flags_" + standard.replace("+", "x"),
+        actions = ["@rules_cc//cc/toolchains/actions:cpp_compile_actions"],
+        args = ["-std=" + standard],
+        visibility = ["//visibility:public"],
+    )
+    for standard in [
+        "c++20",
+        "c++23",
+        "c++26",
+    ]
+]
 
 cc_args(
     name = "legacy_default_stack_protector",
@@ -35,6 +52,7 @@ cc_args(
         "@platforms//os:wasi": [],
         "//conditions:default": ["-fstack-protector"],
     }),
+    visibility = ["//visibility:public"],
 )
 
 cc_args(
@@ -47,6 +65,7 @@ cc_args(
         "-Wunused-but-set-parameter",
         "-Wno-free-nonheap-object",
     ],
+    visibility = ["//visibility:public"],
 )
 
 cc_args(
@@ -55,6 +74,7 @@ cc_args(
     # Enable coloring even without an attached terminal. Bazel removes the
     # escape sequences if --nocolor is specified.
     args = ["-fcolor-diagnostics"],
+    visibility = ["//visibility:public"],
 )
 
 cc_args(
@@ -63,6 +83,7 @@ cc_args(
     # Keep stack frames for debugging, even in opt mode. Product-specific
     # release policy may deliberately override this later in argument order.
     args = ["-fno-omit-frame-pointer"],
+    visibility = ["//visibility:public"],
 )
 
 cc_feature(
@@ -91,12 +112,32 @@ cc_args(
         "@rules_cc//cc/toolchains/actions:linkstamp_compile",
     ],
     args = ["/std:c++17"],
+    visibility = ["//visibility:public"],
 )
+
+[
+    cc_args(
+        name = "clang_cl_legacy_default_cxx_compile_flags_" + standard.replace("+", "x"),
+        actions = [
+            "@rules_cc//cc/toolchains/actions:cpp_compile",
+            "@rules_cc//cc/toolchains/actions:cpp_header_parsing",
+            "@rules_cc//cc/toolchains/actions:linkstamp_compile",
+        ],
+        args = ["/clang:-std=" + standard],
+        visibility = ["//visibility:public"],
+    )
+    for standard in [
+        "c++20",
+        "c++23",
+        "c++26",
+    ]
+]
 
 cc_args(
     name = "clang_cl_legacy_default_stack_protector",
     actions = _CLANG_CL_SOURCE_CODEGEN_ACTIONS,
     args = ["/GS"],
+    visibility = ["//visibility:public"],
 )
 
 cc_args(
@@ -111,18 +152,21 @@ cc_args(
         "/clang:-Wunused-but-set-parameter",
         "/clang:-Wno-free-nonheap-object",
     ],
+    visibility = ["//visibility:public"],
 )
 
 cc_args(
     name = "clang_cl_legacy_default_color_diagnostics",
     actions = _CLANG_CL_FRONTEND_ACTIONS,
     args = ["/clang:-fcolor-diagnostics"],
+    visibility = ["//visibility:public"],
 )
 
 cc_args(
     name = "clang_cl_legacy_default_frame_pointer",
     actions = _CLANG_CL_CODEGEN_ACTIONS,
     args = ["/clang:-fno-omit-frame-pointer"],
+    visibility = ["//visibility:public"],
 )
 
 cc_feature(
