@@ -254,7 +254,9 @@ cc_feature(
     mutually_exclusive = [":crt_mode"],
 )
 
-# /MDd and /MTd also define _DEBUG.
+# /MDd defines _DEBUG, _MT and _DLL; /MTd defines _DEBUG and _MT. No separate
+# _DEBUG define is needed:
+# https://learn.microsoft.com/en-us/cpp/build/reference/md-mt-ld-use-run-time-library
 cc_args_list(
     name = "crt_compile_args",
     args = select({

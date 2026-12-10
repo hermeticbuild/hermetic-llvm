@@ -28,6 +28,14 @@ _MSVC_STATIC_RUNTIME_LIBRARIES = [
 
 # Debug CRT variants (/MDd and /MTd), selected by --compilation_mode=dbg. Their
 # UCRT counterparts, ucrtd.lib and libucrtd.lib, come with the Windows SDK.
+# Library names follow the tables in
+# https://learn.microsoft.com/en-us/cpp/c-runtime-library/crt-library-features
+# All objects in one link must use the same CRT option, so runtimes built from
+# source (libc++) follow the same selection:
+# https://learn.microsoft.com/en-us/cpp/build/reference/md-mt-ld-use-run-time-library
+# The matching DLLs (ucrtbased, vcruntime<ver>d, msvcp<ver>d) may not be
+# redistributed:
+# https://learn.microsoft.com/en-us/cpp/windows/determining-which-dlls-to-redistribute
 _MSVC_DYNAMIC_DEBUG_RUNTIME_LIBRARIES = [
     "msvcprtd.lib",
     "msvcrtd.lib",
@@ -49,7 +57,11 @@ _MSVC_COM_SUPPORT_HEADERS = [
     "comutil.h",
 ]
 
-# comutil.h requests the debug variants when _DEBUG is defined.
+# comutil.h selects its COM support library with #pragma comment(lib, ...):
+# comsuppw[d].lib for native wchar_t, comsupp[d].lib for /Zc:wchar_t-, with the
+# "d" variant when _DEBUG is defined. See <MSVC>/include/comutil.h; the wchar_t
+# split is also documented at
+# https://learn.microsoft.com/en-us/cpp/build/reference/zc-wchar-t-wchar-t-is-native-type
 _MSVC_COM_SUPPORT_LIBRARIES = [
     "comsupp.lib",
     "comsuppd.lib",
