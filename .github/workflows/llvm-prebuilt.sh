@@ -73,6 +73,44 @@ for ((i=0; i<${#PLATFORMS[@]}; i+=3)); do
   cp "${src}" "${dest}"
 done
 
+# Clang's resource directory, shared by every minimal archive, is also
+# published on its own so toolchains can use one copy whose path does not
+# depend on the execution platform.
+resource_dir_src="bazel-out/linux_amd64_musl-opt/bin/prebuilt/llvm/resource_dir_release.tar.zst"
+resource_dir_dest="release/llvm-toolchain-minimal-${LLVM_VERSION}-resource-dir.tar.zst"
+if [[ ! -f "${resource_dir_src}" ]]; then
+  echo "Expected archive not found at ${resource_dir_src}" >&2
+  exit 1
+fi
+cp "${resource_dir_src}" "${resource_dir_dest}"
+
+verify_dir="$(mktemp -d)"
+trap 'rm -rf "${verify_dir}"' EXIT
+
+mkdir "${verify_dir}/resource-dir"
+tar --zstd -xf "${resource_dir_dest}" -C "${verify_dir}/resource-dir"
+top_level="$(cd "${verify_dir}/resource-dir" && find . -mindepth 1 -maxdepth 3 -type d | sort | tr '\n' ' ')"
+expected_top_level="./lib ./lib/clang ./lib/clang/${LLVM_VERSION%%.*} "
+if [[ "${top_level}" != "${expected_top_level}" ]] ||
+  [[ -n "$(cd "${verify_dir}/resource-dir" && find . -mindepth 1 -maxdepth 3 ! -type d)" ]]; then
+  echo "${resource_dir_dest} must contain only lib/clang/${LLVM_VERSION%%.*}" >&2
+  exit 1
+fi
+
+for archive in release/llvm-toolchain-minimal-"${LLVM_VERSION}"-*.tar.zst; do
+  if [[ "${archive}" == "${resource_dir_dest}" ]]; then
+    continue
+  fi
+
+  extracted="${verify_dir}/$(basename "${archive}" .tar.zst)"
+  mkdir "${extracted}"
+  tar --zstd -xf "${archive}" -C "${extracted}" lib/clang
+  if ! diff -r "${verify_dir}/resource-dir/lib/clang" "${extracted}/lib/clang"; then
+    echo "${archive} has a different lib/clang than ${resource_dir_dest}" >&2
+    exit 1
+  fi
+done
+
 (cd release && shasum -a 256 *.tar.zst > SHA256.txt)
 
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
