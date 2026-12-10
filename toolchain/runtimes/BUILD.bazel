@@ -93,6 +93,19 @@ runtime_toolchain_args(
     stage = "stage1_hosted",
 )
 
+# The arguments of the toolchain for the current runtime stage. cc_toolchain
+# selects the per-stage lists directly; this keeps the public name working.
+alias(
+    name = "toolchain_args",
+    actual = select({
+        "//toolchain:runtimes_none": ":stage0_toolchain_args",
+        "//toolchain:runtimes_stage1": ":stage1_toolchain_args",
+        "//toolchain:runtimes_stage1_hosted": ":stage1_hosted_toolchain_args",
+        "//conditions:default": "//toolchain:toolchain_args",
+    }),
+    visibility = ["//visibility:public"],
+)
+
 bzl_library(
     name = "cc_runtime_library",
     srcs = ["cc_runtime_library.bzl"],
@@ -171,13 +184,14 @@ bzl_library(
 #     ],
 # )
 
+# The toolchain_args alias owns the file-stem name Gazelle would generate.
 bzl_library(
-    name = "toolchain_args",
-    srcs = ["toolchain_args.bzl"],
+    name = "toolchain_args_bzl",
+    srcs = ["toolchain_args.bzl"],  # keep
     visibility = ["//visibility:public"],
     deps = [
         "//toolchain:stage_independent",
-        "@rules_cc//cc/toolchains:toolchain_rules",
+        "@rules_cc//cc/toolchains/impl:documented_api",
     ],
 )
 
