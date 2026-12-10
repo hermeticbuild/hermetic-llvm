@@ -195,6 +195,23 @@ bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
   'mnemonic("CppLink", //:windows_msvc_behavior_debug)' \
   >"${action_dir}/pdb-opt-link-flags.txt"
 bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
+  --@llvm//config:fuzzer=true \
+  --features=-compiler_param_file \
+  --output=commands \
+  'mnemonic("CppCompile", //:windows_msvc_behavior_md)' \
+  >"${action_dir}/fuzzer-compile.txt"
+bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
+  --@llvm//config:fuzzer=true \
+  --include_param_files \
+  --output=text \
+  'mnemonic("CppLink", //:windows_msvc_behavior_md)' \
+  >"${action_dir}/fuzzer-link.txt"
+bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
+  --@llvm//config:fuzzer=true \
+  --output=text \
+  'outputs(".*_resource_directory_default_staging/.*", deps(//:windows_msvc_behavior_md))' \
+  >"${action_dir}/fuzzer-resource-directory.txt"
+bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
   --include_param_files \
   --output=text \
   'mnemonic("CppArchive", //:windows_msvc_behavior_support)' \
@@ -671,3 +688,10 @@ assert_contains "${action_dir}/dll-link.txt" "/clang:/DEF:"
 assert_contains "${action_dir}/dll-link.txt" "/clang:/IMPLIB:"
 assert_contains "${action_dir}/dll-link.txt" "/clang:/DLL"
 assert_contains "${action_dir}/dll-link.txt" ".if.lib"
+
+assert_contains "${action_dir}/fuzzer-compile.txt" "-fsanitize=fuzzer"
+assert_contains "${action_dir}/fuzzer-link.txt" "-fsanitize=fuzzer"
+assert_absent "${action_dir}/fuzzer-link.txt" "-Wl,"
+assert_contains "${action_dir}/fuzzer-resource-directory.txt" "_resource_directory_default_staging/clang_rt.fuzzer.lib"
+assert_contains "${action_dir}/fuzzer-resource-directory.txt" "_resource_directory_default_staging/clang_rt.fuzzer_no_main.lib"
+assert_absent "${action_dir}/fuzzer-resource-directory.txt" "libclang_rt.fuzzer"

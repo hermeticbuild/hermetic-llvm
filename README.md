@@ -364,7 +364,8 @@ STL), which come with Visual Studio and the Windows SDK and may not be
 redistributed.
 Sanitizers, coverage/FDO, header parsing, module maps, and layering checks are
 not yet supported for MSVC targets; requests for unsupported features fail
-during analysis rather than being ignored.
+during analysis rather than being ignored. The exception is libFuzzer
+(`--@llvm//config:fuzzer`), which works with libc++ but not Microsoft STL.
 
 To use Microsoft STL, derive a Windows MSVC platform and set the C++
 standard-library constraint to `msvcstl`.
