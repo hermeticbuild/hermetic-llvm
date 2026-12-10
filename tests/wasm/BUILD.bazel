@@ -175,6 +175,17 @@ build_test(
     targets = [":wasi_no_cxx_stdlib_p1"],
 )
 
+platform_transition_filegroup(
+    name = "wasi_profile_runtime_p1",
+    srcs = ["//runtimes/compiler-rt:clang_rt.profile.static"],
+    target_platform = "@llvm//platforms:wasi_wasm32_p1",
+)
+
+build_test(
+    name = "wasi_profile_runtime_test",
+    targets = [":wasi_profile_runtime_p1"],
+)
+
 cc_binary(
     name = "wasi_command",
     srcs = ["wasi_command.c"],
