@@ -112,8 +112,14 @@ def _copy_files(rctx):
 def _write_lse_atomic_sources(rctx):
     # One copy of lse.S per atomic helper, so the objects get distinct names
     # without a copy or symlink action each. Only the compiler-rt BUILD file
-    # in overlay_files uses them.
-    content = rctx.read("compiler-rt/lib/builtins/aarch64/lse.S")
+    # in overlay_files uses them, so skip them when that overlay is not used
+    # or when includes/excludes dropped compiler-rt from the source tree.
+    if "compiler-rt/BUILD.bazel" not in rctx.attr.overlay_files:
+        return
+    source = rctx.path("compiler-rt/lib/builtins/aarch64/lse.S")
+    if not source.exists:
+        return
+    content = rctx.read(source)
     for pat, size, model in LSE_ATOMIC_VARIANTS:
         rctx.file(
             "compiler-rt/lib/builtins/aarch64/lse_{}_{}_{}.S".format(pat, size, model),
