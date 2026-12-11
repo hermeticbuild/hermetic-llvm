@@ -46,7 +46,10 @@ def declare_cc_toolchains(*, execs = SUPPORTED_EXECS):
             # Paths below describe the concrete execution filesystem. Keep
             # target semantics in //toolchain's ordered argument composition.
             extra_args = select({
-                "@platforms//os:uefi": [],
+                # UEFI has no runtimes to merge into a link directory, but its
+                # compiles still need the shared builtin headers: the driver's
+                # default directory beside the compiler is not an input.
+                "@platforms//os:uefi": [cc_toolchain_name + "_resource_directory_args_compile"],
                 "//conditions:default": [cc_toolchain_name + "_resource_directory_args"],
             }) + select({
                 "@llvm//platforms/config:windows_x86_64_msvc": [
