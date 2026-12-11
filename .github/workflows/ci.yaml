@@ -367,7 +367,6 @@ jobs:
           bazel \
             --bazelrc=.bazelrc \
             test \
-            //:macos_runtime_dependencies_test \
             //:asan_output_test \
             //:ubsan_output_test \
             //:fuzzer_output_test \

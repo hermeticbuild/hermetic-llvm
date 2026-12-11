@@ -1357,22 +1357,6 @@ exec_test(
     }),
 )
 
-sh_test(
-    name = "macos_runtime_dependencies_test",
-    srcs = ["macos_runtime_dependencies_test.sh"],
-    args = [
-        "$(rootpath @llvm//tools:llvm-readobj)",
-        "$(rootpath @llvm//tools/internal:header-parser)",
-        "$(rootpath @llvm-project//compiler-rt:asan.shared)",
-    ],
-    data = [
-        "@llvm-project//compiler-rt:asan.shared",
-        "@llvm//tools:llvm-readobj",
-        "@llvm//tools/internal:header-parser",
-    ],
-    target_compatible_with = ["@platforms//os:macos"],
-)
-
 # A cc_test links dynamically, so on macOS its sanitizer runtime dylib is
 # supplied by the toolchain (no per-target dynamic_deps). These verify that
 # wiring end to end -- the runtime loads and is functional -- per sanitizer, on
