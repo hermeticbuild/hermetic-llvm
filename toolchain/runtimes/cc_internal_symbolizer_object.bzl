@@ -20,6 +20,10 @@ def _internal_symbolizer_libcxx_transition_impl(settings, attr):
         # The private runtimes run inside the sanitizer itself.
         "//config:asan": False,
         "//config:host_asan": False,
+        # The symbolizer uses neither exceptions nor RTTI. Without exceptions, libc++abi has no
+        # personality routine for the application's exception handling to bind to.
+        "//runtimes:cxx_exceptions": False,
+        "//runtimes:cxx_rtti": False,
     }
 
 _internal_symbolizer_libcxx_transition = transition(
@@ -38,6 +42,8 @@ _internal_symbolizer_libcxx_transition = transition(
         "//command_line_option:platforms",
         "//config:asan",
         "//config:host_asan",
+        "//runtimes:cxx_exceptions",
+        "//runtimes:cxx_rtti",
     ],
 )
 

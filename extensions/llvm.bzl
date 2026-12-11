@@ -18,6 +18,8 @@ _DEFAULT_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:lld-macho-thinlto-obj-path.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-msvc-trapping-math.patch",
     "//3rd_party/llvm-project/x.x/patches:clang-modules-codegen-exclude-from-explicit-instantiation.patch",
+    # Upstream as llvm/llvm-project#251337.
+    "//3rd_party/llvm-project/x.x/patches:llvm-enable-threads-flag.patch",
 ]
 
 _BEFORE_23_SOURCE_PATCHES = [
