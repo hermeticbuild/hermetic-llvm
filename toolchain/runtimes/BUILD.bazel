@@ -33,6 +33,9 @@ cc_args_list(
         "@platforms//os:macos": [
             "//toolchain/args/macos:default_link_flags",
         ],
+        "@platforms//os:linux": [
+            "//toolchain/args/linux:default_link_flags",
+        ],
         "@platforms//os:windows": ["//toolchain/args/windows:default_link_flags"],
         "//conditions:default": [],
     }),
