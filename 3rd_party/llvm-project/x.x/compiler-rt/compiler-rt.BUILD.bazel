@@ -1512,16 +1512,26 @@ cc_library(
 cc_unsanitized_library(
     name = "sanitizer_common_symbolizer_internal_unsanitized",
     copts = _INTERNAL_SYMBOLIZER_COPTS,
-    cxxopts = _INTERNAL_SYMBOLIZER_CXXOPTS,
+    # The symbolizer and LLVM use neither exceptions nor RTTI. cc_internal_symbolizer_object
+    # builds its private libc++ and libc++abi the same way.
+    cxxopts = _INTERNAL_SYMBOLIZER_CXXOPTS + [
+        "-fno-exceptions",
+        "-fno-rtti",
+    ],
     dep = ":sanitizer_common_symbolizer_internal_impl",
     disable_fission = True,
     # The symbolizer and its LLVM dependencies must produce full-LTO bitcode
     # for cc_internal_symbolizer_object's single-module link. Disable ThinLTO
     # on this dependency graph so application code can keep using ThinLTO.
     disable_thin_lto = True,
+    # The symbolizer runs inside the sanitizer runtime, where LLVM mustn't use threads.
+    disable_threads = True,
     disable_zstd = True,
     platform = select(_INTERNAL_SYMBOLIZER_PLATFORMS),
 )
+
+# For asan_internal_symbolizer_global_symbols_test in e2e/rules_cc.
+exports_files(["lib/sanitizer_common/symbolizer/scripts/global_symbols.txt"])
 
 cc_internal_symbolizer_object(
     name = "sanitizer_common_symbolizer_internal_object",
@@ -1538,6 +1548,7 @@ cc_internal_symbolizer_object(
         "//conditions:default": ["@platforms//:incompatible"],
     }),
     target_triple = LLVM_TARGET_TRIPLE,
+    visibility = ["//visibility:public"],
 )
 
 cc_library(

@@ -79,12 +79,17 @@ cc_library(
     ] + [
         # LIBCXXABI_ENABLE_NEW_DELETE_DEFINITIONS
         "src/stdlib_new_delete.cpp",
-    ] + [
-        # LIBCXXABI_ENABLE_EXCEPTIONS
-        "src/cxa_exception.cpp",
-        "src/cxa_personality.cpp",
-        # src/cxa_noexception.cpp
-    ] + [
+    ] + select({
+        "@llvm//runtimes:cxx_exceptions_disabled": [
+            # LIBCXXABI_ENABLE_EXCEPTIONS=OFF
+            "src/cxa_noexception.cpp",
+        ],
+        "//conditions:default": [
+            # LIBCXXABI_ENABLE_EXCEPTIONS
+            "src/cxa_exception.cpp",
+            "src/cxa_personality.cpp",
+        ],
+    }) + [
         # LIBCXXABI_ENABLE_THREADS
         "src/cxa_thread_atexit.cpp",
     ],
@@ -94,9 +99,10 @@ cc_library(
     copts = [
         "-std=c++23",
         "-fstrict-aliasing",
-        "-funwind-tables",  # if exceptions
-        # "-fno-exceptions", # if no exceptions
     ] + select({
+        "@llvm//runtimes:cxx_exceptions_disabled": ["-fno-exceptions"],
+        "//conditions:default": ["-funwind-tables"],
+    }) + select({
         "@platforms//os:windows": [
             "-Wno-pragma-pack",
             "-Wno-unused-value",

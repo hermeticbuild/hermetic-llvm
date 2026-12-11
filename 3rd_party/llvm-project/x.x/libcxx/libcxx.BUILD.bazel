@@ -152,6 +152,25 @@ selects.config_setting_group(
     ],
 )
 
+# cxx_exceptions_disabled and cxx_rtti_disabled for clang-cl, which spells the flags differently.
+config_setting(
+    name = "windows_msvc_cxx_exceptions_disabled",
+    constraint_values = [
+        "@platforms//os:windows",
+        "@llvm//constraints/windows/abi:msvc",
+    ],
+    flag_values = {"@llvm//runtimes:cxx_exceptions": "false"},
+)
+
+config_setting(
+    name = "windows_msvc_cxx_rtti_disabled",
+    constraint_values = [
+        "@platforms//os:windows",
+        "@llvm//constraints/windows/abi:msvc",
+    ],
+    flag_values = {"@llvm//runtimes:cxx_rtti": "false"},
+)
+
 selects.config_setting_group(
     name = "windows_mingw",
     match_any = [
@@ -483,6 +502,16 @@ cc_library(
             "/clang:-Xclang",
             "/clang:--dependent-lib=msvcprt",
         ],
+        "//conditions:default": [],
+    }) + select({
+        # LIBCXX_ENABLE_EXCEPTIONS=OFF
+        ":windows_msvc_cxx_exceptions_disabled": ["/EHs-c-"],
+        "@llvm//runtimes:cxx_exceptions_disabled": ["-fno-exceptions"],
+        "//conditions:default": [],
+    }) + select({
+        # LIBCXX_ENABLE_RTTI=OFF. /GR- would leave __cpp_rtti defined.
+        ":windows_msvc_cxx_rtti_disabled": ["/clang:-fno-rtti"],
+        "@llvm//runtimes:cxx_rtti_disabled": ["-fno-rtti"],
         "//conditions:default": [],
     }),
     features = select({

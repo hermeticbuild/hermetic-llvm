@@ -12,6 +12,7 @@ def _reset_sanitizers_impl(settings, attr):
         "//command_line_option:features": features,
         "//command_line_option:platforms": str(attr.platform) if attr.platform else settings["//command_line_option:platforms"],
         "@llvm-project//third-party:llvm_enable_zstd": False if attr.disable_zstd else settings["@llvm-project//third-party:llvm_enable_zstd"],
+        "@llvm-project//llvm:enable_threads": False if attr.disable_threads else settings["@llvm-project//llvm:enable_threads"],
         "//command_line_option:fission": [] if attr.disable_fission else settings["//command_line_option:fission"],
         "//config:ubsan": False,
         "//config:cfi": False,
@@ -52,6 +53,7 @@ _reset_sanitizers = transition(
         "//command_line_option:fission",
         "//command_line_option:platforms",
         "@llvm-project//third-party:llvm_enable_zstd",
+        "@llvm-project//llvm:enable_threads",
     ],
     outputs = [
         "//command_line_option:copt",
@@ -60,6 +62,7 @@ _reset_sanitizers = transition(
         "//command_line_option:fission",
         "//command_line_option:platforms",
         "@llvm-project//third-party:llvm_enable_zstd",
+        "@llvm-project//llvm:enable_threads",
         "//config:ubsan",
         "//config:cfi",
         "//config:msan",
@@ -123,6 +126,9 @@ cc_unsanitized_library = rule(
         ),
         "disable_fission": attr.bool(
             doc = "Compile without fission. Set when copts make the objects LTO bitcode, which never produce a .dwo.",
+        ),
+        "disable_threads": attr.bool(
+            doc = "Build dep and its transitive dependencies with LLVM_ENABLE_THREADS=0.",
         ),
         "disable_zstd": attr.bool(),
         "platform": attr.label(),
