@@ -1,0 +1,14 @@
+load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
+
+cc_args(
+    name = "default_link_flags",
+    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    # LLVM's Linux shared runtimes use RELRO and leave binding time to the
+    # loader. Individual runtimes such as musl can still request -z now.
+    args = [
+        "-Wl,-z,relro",
+        # Debuggers use each runtime's build ID to find its debug symbols.
+        "-Wl,--build-id=sha1",
+    ],
+    visibility = ["//toolchain/runtimes:__pkg__"],
+)
