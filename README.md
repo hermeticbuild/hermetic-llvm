@@ -140,6 +140,27 @@ explicit `@llvm//constraints/kernel/linux:<version>` constraint takes
 precedence. Without a `configure` tag, libc-derived defaults are unchanged.
 Only the root module may configure this default, and only once.
 
+### Position-independent executables on Linux
+
+Without `--force_pic`, Linux executables are not position independent unless
+the target platform declares `@llvm//constraints/pie:on`:
+
+| `@llvm//constraints/pie` | glibc (dynamic) | musl (static) |
+|--------------------------|-----------------|---------------|
+| `unset` (default)        | `-no-pie`       | `-static`     |
+| `on`                     | `-pie`          | `-static-pie` |
+| `off`                    | `-no-pie`       | `-static`     |
+
+With `--force_pic`, glibc executables link with `-pie`, even on a `pie:off`
+platform. musl executables link with `-static-pie`, or `-static` on a
+`pie:off` platform.
+
+C and C++ objects this toolchain compiles are position independent, through
+Bazel's `-fPIC` or otherwise Clang's Linux default. Go code is not, outside
+its `pie` linkmode: on a `pie:on` platform, set
+`linkmode = "pie"` on the `go_binary`, or
+`--@rules_go//go/config:linkmode=pie`, or cgo binaries fail to link.
+
 ### Cgo compatibility
 To make the vanilla Go compiler work with a fully hermetic toolchain, we had to send some patches upstream. Only versions of Go >= 1.27 are supported out of the box.
 
