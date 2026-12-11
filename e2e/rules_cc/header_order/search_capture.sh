@@ -97,6 +97,9 @@ while IFS= read -r path; do
     "$generated_bin/external/llvm+/runtimes/cxxstdlib/macos_cxx_detail_headers") role=cxx-detail ;;
     external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-*/lib/clang/*/include) role=builtin ;;
     external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-*/lib/clang/*/include/cuda_wrappers) role=cuda-wrappers ;;
+    # Source-built (stage 1+) compilers share one resource directory.
+    "$generated_bin"/external/*/bootstrap/resource_dir/lib/clang/*/include) role=builtin ;;
+    "$generated_bin"/external/*/bootstrap/resource_dir/lib/clang/*/include/cuda_wrappers) role=cuda-wrappers ;;
     external/llvm++kernel_headers+linux_kernel_headers_*/include) role=linux-kernel ;;
     external/llvm++glibc+glibc_headers_*/include) role=glibc ;;
     "$generated_bin"/external/llvm++musl+musl_libc/generated/*/includes) role=musl ;;
