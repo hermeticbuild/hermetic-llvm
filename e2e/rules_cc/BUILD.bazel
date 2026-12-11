@@ -207,9 +207,8 @@ module_map_flags_test(
     }),
 )
 
-# Only Linux and macOS links get rpaths. PE/COFF has none (the toolchain
-# replaces rules_cc's runtime_library_search_directories feature with an empty
-# one on Windows), and neither feature is enabled for wasi, uefi or none.
+# Only Linux and macOS links are checked for rpaths. PE/COFF has none (the
+# clang-cl toolchain uses an empty runtime_library_search_directories feature).
 runtime_library_search_directories_test(
     name = "runtime_library_search_directories_test",
     tags = ["analysis"],
