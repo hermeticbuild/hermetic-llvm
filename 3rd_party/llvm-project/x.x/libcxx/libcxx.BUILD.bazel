@@ -152,6 +152,14 @@ selects.config_setting_group(
     ],
 )
 
+config_setting(
+    name = "cxx_exceptions_and_rtti_enabled",
+    flag_values = {
+        "@llvm//runtimes:cxx_exceptions": "true",
+        "@llvm//runtimes:cxx_rtti": "true",
+    },
+)
+
 # cxx_exceptions_disabled and cxx_rtti_disabled for clang-cl, which spells the flags differently.
 config_setting(
     name = "windows_msvc_cxx_exceptions_disabled",
@@ -503,12 +511,14 @@ cc_library(
             "/clang:--dependent-lib=msvcprt",
         ],
         "//conditions:default": [],
-    }) + select({
-        # LIBCXX_ENABLE_EXCEPTIONS=OFF
-        ":windows_msvc_cxx_exceptions_disabled": ["/EHs-c-"],
-        "@llvm//runtimes:cxx_exceptions_disabled": ["-fno-exceptions"],
-        "//conditions:default": [],
-    }) + select({
+    }) + select(
+        {
+            ":cxx_exceptions_and_rtti_enabled": [],
+            ":windows_msvc_cxx_exceptions_disabled": ["/EHs-c-"],
+            "@llvm//runtimes:cxx_exceptions_disabled": ["-fno-exceptions"],
+        },
+        no_match_error = "libc++ cannot be built with exceptions enabled and RTTI disabled.",
+    ) + select({
         # LIBCXX_ENABLE_RTTI=OFF. /GR- would leave __cpp_rtti defined.
         ":windows_msvc_cxx_rtti_disabled": ["/clang:-fno-rtti"],
         "@llvm//runtimes:cxx_rtti_disabled": ["-fno-rtti"],

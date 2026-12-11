@@ -28,6 +28,11 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
         "-omit_frame_pointer",
     ])
 
+    # Even when reached from the private symbolizer, ordinary runtimes
+    # are built with exception and RTTI support.
+    builder.set(Label("//runtimes:cxx_exceptions"), True)
+    builder.set(Label("//runtimes:cxx_rtti"), True)
+
     # We are compiling runtimes without any kind of other dependencies.
     builder.set(
         Label("//toolchain:runtime_stage"),
