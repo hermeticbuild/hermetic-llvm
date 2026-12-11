@@ -30,9 +30,8 @@ cc_args_list(
 cc_args_list(
     name = "default_link_flags",
     args = select({
-        "@platforms//os:macos": [
-            "//toolchain/args/macos:default_link_flags",
-        ],
+        "@platforms//os:linux": ["//toolchain/runtimes/args/linux:default_link_flags"],
+        "@platforms//os:macos": ["//toolchain/runtimes/args/macos:default_link_flags"],
         "@platforms//os:windows": ["//toolchain/args/windows:default_link_flags"],
         "//conditions:default": [],
     }),
@@ -67,7 +66,7 @@ cc_args_list(
     name = "stage1_hosted_platform_specific_args",
     args = select({
         "@platforms//os:macos": [
-            "//toolchain:macos_toolchain_args",
+            "//toolchain/args/macos:macos_minimum_os_flags",
         ],
         "@platforms//os:linux": [
             ":linux_hosted_c_toolchain_args",
@@ -84,7 +83,7 @@ cc_args_list(
     name = "platform_specific_args",
     args = select({
         "@platforms//os:macos": [
-            "//toolchain:macos_toolchain_args",
+            "//toolchain/args/macos:macos_minimum_os_flags",
         ],
         "@platforms//os:linux": [],
         # Windows uses the complete :windows_toolchain_args composition below.

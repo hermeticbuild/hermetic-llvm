@@ -1012,6 +1012,14 @@ SANITIZER_COMMON_LINK_FLAGS = [
     "-Wl,-z,text",
 ]
 
+# From DARWIN_COMMON_LINK_FLAGS in compiler-rt/cmake/config-ix.cmake. The
+# runtime toolchain passes -nostdlib++, so name the SDK libraries directly.
+DARWIN_COMMON_LINK_FLAGS = [
+    "-lc++",
+    "-lc++abi",
+    "-fapplication-extension",
+]
+
 ###
 ### compiler-rt/lib/sanitizer_common/CMakeLists.txt.
 ###
@@ -1827,11 +1835,8 @@ cc_runtime_stage0_shared_library(
         ],
         "//conditions:default": [],
     }) + select({
-        "@platforms//os:macos": [
+        "@platforms//os:macos": DARWIN_COMMON_LINK_FLAGS + [
             "-Wl,-install_name,@rpath/libclang_rt.ubsan_osx_dynamic.dylib",
-            "-stdlib=libc++",
-            "-lc++",
-            "-lc++abi",
         ] + weak_symbol_link_flags([
             UBSAN_WEAK_SYMBOLS,
             SANITIZER_COMMON_WEAK_SYMBOLS,
@@ -2669,11 +2674,8 @@ cc_runtime_stage0_shared_library(
         ],
         "//conditions:default": [],
     }) + select({
-        "@platforms//os:macos": [
+        "@platforms//os:macos": DARWIN_COMMON_LINK_FLAGS + [
             "-Wl,-install_name,@rpath/libclang_rt.tsan_osx_dynamic.dylib",
-            "-stdlib=libc++",
-            "-lc++",
-            "-lc++abi",
             "-lobjc",
         ] + weak_symbol_link_flags([
             UBSAN_WEAK_SYMBOLS,
@@ -2845,11 +2847,8 @@ cc_runtime_stage0_shared_library(
         ],
         "//conditions:default": [],
     }) + select({
-        "@platforms//os:macos": [
+        "@platforms//os:macos": DARWIN_COMMON_LINK_FLAGS + [
             "-Wl,-install_name,@rpath/libclang_rt.lsan_osx_dynamic.dylib",
-            "-stdlib=libc++",
-            "-lc++",
-            "-lc++abi",
         ] + weak_symbol_link_flags([
             LSAN_WEAK_SYMBOLS,
             SANITIZER_COMMON_WEAK_SYMBOLS,
@@ -3593,11 +3592,8 @@ cc_runtime_stage0_shared_library(
         # driver adds -rpath at link time), built against the SDK libc++.
         # See lib/asan/CMakeLists.txt (APPLE branch) and DARWIN_COMMON_LINK_FLAGS
         # in cmake/base-config-ix.cmake.
-        "@platforms//os:macos": [
+        "@platforms//os:macos": DARWIN_COMMON_LINK_FLAGS + [
             "-Wl,-install_name,@rpath/libclang_rt.asan_osx_dynamic.dylib",
-            "-stdlib=libc++",
-            "-lc++",
-            "-lc++abi",
         ] + weak_symbol_link_flags([
             ASAN_WEAK_SYMBOLS,
             LSAN_WEAK_SYMBOLS,

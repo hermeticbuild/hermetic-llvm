@@ -1,0 +1,13 @@
+load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
+
+cc_args(
+    name = "default_link_flags",
+    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    args = [
+        # Darwin sanitizer dylibs name their SDK libraries explicitly. The
+        # hosted C tools only need libSystem.
+        "-nostdlib++",
+        "-headerpad_max_install_names",
+    ],
+    visibility = ["//toolchain/runtimes:__pkg__"],
+)
