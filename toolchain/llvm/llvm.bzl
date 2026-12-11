@@ -9,7 +9,7 @@ _VALIDATE_STATIC_LIBRARY_TOOL = {
     "@rules_cc//cc/toolchains/actions:validate_static_library": ":static_library_validator",
 } if bazel_features.cc.supports_starlarkified_toolchains else {}
 
-def declare_llvm_targets(*, exec_os, exec_cpu, suffix = ""):
+def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = ""):
     """Declares the Bazel interface of one installed LLVM distribution.
 
     The bin/* tools and lib/clang/* resource headers below come from the same
@@ -17,22 +17,46 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = ""):
     Stage 0 compiler used to build Stage 1, as well as ordinary prebuilt
     toolchains. Source-built stages declare the analogous tools and install
     their matching source resource headers in //toolchain/bootstrap.
+
+    Args:
+        exec_os: Operating system the installed binaries run on.
+        exec_cpu: CPU the installed binaries run on.
+        suffix: Executable suffix of the installed binaries.
+        resource_dir_repo: Repository holding the release's headers-only
+            resource directory, or empty to use the one in this archive.
     """
 
-    # Model the resource directory already installed beside this archive's
-    # compiler binaries. This is never the LLVM source tree being compiled.
-    headers_directory(
-        name = "builtin_resource_dir",
-        # Grab whichever version-specific dir is there.
-        path = native.glob(["lib/clang/*"], exclude_directories = 0)[0],
-        visibility = ["//visibility:public"],
-    )
+    # This is never the LLVM source tree being compiled.
+    if resource_dir_repo:
+        # Every compiler of the release shares the same resource directory, so
+        # the paths recorded in debug info, dependency files and module maps
+        # do not name the execution platform.
+        native.alias(
+            name = "builtin_resource_dir",
+            actual = "@{}//:builtin_resource_dir".format(resource_dir_repo),
+            visibility = ["//visibility:public"],
+        )
 
-    headers_directory(
-        name = "builtin_resource_include_dir",
-        path = native.glob(["lib/clang/*/include"], exclude_directories = 0)[0],
-        visibility = ["//visibility:public"],
-    )
+        native.alias(
+            name = "builtin_resource_include_dir",
+            actual = "@{}//:builtin_resource_include_dir".format(resource_dir_repo),
+            visibility = ["//visibility:public"],
+        )
+    else:
+        # Model the resource directory already installed beside this archive's
+        # compiler binaries.
+        headers_directory(
+            name = "builtin_resource_dir",
+            # Grab whichever version-specific dir is there.
+            path = native.glob(["lib/clang/*"], exclude_directories = 0)[0],
+            visibility = ["//visibility:public"],
+        )
+
+        headers_directory(
+            name = "builtin_resource_include_dir",
+            path = native.glob(["lib/clang/*/include"], exclude_directories = 0)[0],
+            visibility = ["//visibility:public"],
+        )
 
     # The root covers non-header compiler resources recorded in dependency
     # files, such as sanitizer ignorelists under share/. The include child is
