@@ -251,31 +251,16 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
         }),
     )
 
-    # Keep compiler resources at the driver's default path, independent of
-    # target runtimes. The same tree also supplies link-directory composition.
-    # Compile actions pass the shared :clang_resource_directory as
-    # -resource-dir instead; this copy backs the driver's default lookup and
-    # the link directory.
+    # Keep compiler resources at the driver's default path, for tools that
+    # fall back to it. Compile and link actions name the shared
+    # :clang_resource_directory and the link tree built from it instead, and
+    # allowlist those.
     _declare_resource_directory(
         name = prefix + "/clang_resource_directory",
         # TODO(zbarsky): Probably shouldn't force platform here.
         platform = platform_name,
         destination = prefix + "/lib/clang/{}".format(LLVM_VERSION_MAJOR),
     )
-
-    subdirectory(
-        name = prefix + "/clang_resource_include_directory",
-        parent = prefix + "/clang_resource_directory",
-        path = "include",
-    )
-
-    # Keep the complete tree allowlisted for implicit compiler resources in
-    # dependency files, and expose the include child as the precise builtin
-    # header search path.
-    resource_allowlist_directories = [
-        prefix + "/clang_resource_directory",
-        prefix + "/clang_resource_include_directory",
-    ]
 
     _bootstrap_cc_tool(
         prefix,
@@ -285,7 +270,6 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
             prefix + "/clang_resource_directory",
         ],
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
-        allowlist_include_directories = resource_allowlist_directories,
     )
 
     _bootstrap_cc_tool(
@@ -299,7 +283,6 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
             prefix + "/clang_resource_directory",
         ],
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
-        allowlist_include_directories = resource_allowlist_directories,
     )
 
     _bootstrap_cc_tool(
@@ -322,7 +305,6 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
             # /lldignoreenv prevents the child linker from consuming it.
             "LIB": "__hermetic_llvm_empty_lib__",
         },
-        allowlist_include_directories = resource_allowlist_directories,
     )
 
     bootstrap_binary(
@@ -349,7 +331,6 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
             "clang_cl": prefix + "/bin/clang-cl",
             "llvm_ml": prefix + "/bin/llvm-ml",
         },
-        allowlist_include_directories = resource_allowlist_directories,
     )
 
     cc_tool(
@@ -375,7 +356,6 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
         name = prefix + "/uefi-clang",
         src = prefix + "/bin/clang",
         data = [prefix + "/clang_resource_directory"],
-        allowlist_include_directories = resource_allowlist_directories,
     )
 
     cc_tool(
@@ -385,7 +365,6 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
             prefix + "/clang_resource_directory",
             prefix + "/bin/lld-link",
         ],
-        allowlist_include_directories = resource_allowlist_directories,
     )
 
     bootstrap_binary(
@@ -407,7 +386,6 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
         format = {
             "clangxx": prefix + "/bin/clang++",
         },
-        allowlist_include_directories = resource_allowlist_directories,
     )
 
     for tool in [
@@ -629,6 +607,12 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
         destination = "resource_dir/lib/clang/{}".format(LLVM_VERSION_MAJOR),
     )
 
+    subdirectory(
+        name = "clang_resource_include_directory",
+        parent = "clang_resource_directory",
+        path = "include",
+    )
+
     for (exec_os, exec_cpu) in execs:
         exec_prefix = _exec_prefix(exec_os, exec_cpu)
         stage1_prefix = "stage1_" + exec_prefix
@@ -663,12 +647,15 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
             cc_toolchain_name = _cc_toolchain_name(stage_name, exec_os, exec_cpu)
             merged_resource_directory(
                 name = cc_toolchain_name + "_resource_directory",
-                parent = tool_prefix + "/clang_resource_directory",
+                # Only include/ and share/ are inherited, identical in every
+                # stage and exec platform.
+                parent = "clang_resource_directory",
                 srcs = ["@llvm//runtimes:resource_directory"],
             )
             resource_directory_args(
                 name = cc_toolchain_name + "_resource_directory_args",
                 compile_directory = "clang_resource_directory",
+                compile_include_directory = "clang_resource_include_directory",
                 link_directory = cc_toolchain_name + "_resource_directory",
             )
 
