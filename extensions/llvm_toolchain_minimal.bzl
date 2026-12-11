@@ -75,9 +75,7 @@ def _release_key(index):
 
     return release_key
 
-def _release_repo_specs(index):
-    release_key = _release_key(index)
-    archives = index["releases"][release_key]
+def _release_repo_specs(archives):
     return {
         _repo_name(target): struct(
             build_file = _build_file(target),
@@ -95,13 +93,14 @@ _RESOURCE_DIR_REPO_NAME = "llvm-toolchain-minimal-resource-dir"
 
 def _llvm_toolchain_minimal_impl(module_ctx):
     index = _get_index(module_ctx)
-    repo_specs = _release_repo_specs(index)
+    release = index["releases"][_release_key(index)]
+    repo_specs = _release_repo_specs(release)
 
     # Every minimal archive installs the same lib/clang/<N> tree beside its
     # compiler. When the release also publishes that tree on its own, all
     # compilers share it, so the paths recorded in their outputs do not depend
     # on the execution platform. Older releases keep their own copy.
-    resource_dir = index["releases"][_release_key(index)].get(_RESOURCE_DIR_KEY)
+    resource_dir = release.get(_RESOURCE_DIR_KEY)
     resource_dir_repo = ""
     if resource_dir != None:
         resource_dir_repo = _RESOURCE_DIR_REPO_NAME
