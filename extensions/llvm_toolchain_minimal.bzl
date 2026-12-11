@@ -89,9 +89,28 @@ def _release_repo_specs(index):
         for target in _TARGETS
     }
 
+# Release entry holding the headers-only Clang resource directory archive.
+_RESOURCE_DIR_KEY = "resource-dir"
+_RESOURCE_DIR_REPO_NAME = "llvm-toolchain-minimal-resource-dir"
+
 def _llvm_toolchain_minimal_impl(module_ctx):
     index = _get_index(module_ctx)
     repo_specs = _release_repo_specs(index)
+
+    # Every minimal archive installs the same lib/clang/<N> tree beside its
+    # compiler. When the release also publishes that tree on its own, all
+    # compilers share it, so the paths recorded in their outputs do not depend
+    # on the execution platform. Older releases keep their own copy.
+    resource_dir = index["releases"][_release_key(index)].get(_RESOURCE_DIR_KEY)
+    resource_dir_repo = ""
+    if resource_dir != None:
+        resource_dir_repo = _RESOURCE_DIR_REPO_NAME
+        http_archive(
+            name = resource_dir_repo,
+            build_file = Label("//toolchain/llvm:llvm_resource_dir.BUILD.bazel"),
+            sha256 = resource_dir["sha256"],
+            urls = [resource_dir["url"]],
+        )
 
     for repo_name, spec in repo_specs.items():
         http_archive(
@@ -99,6 +118,7 @@ def _llvm_toolchain_minimal_impl(module_ctx):
             build_file_content = module_ctx.read(spec.build_file).format(
                 exec_os = spec.exec_os,
                 exec_cpu = spec.exec_cpu,
+                resource_dir_repo = resource_dir_repo,
             ),
             sha256 = spec.sha256,
             urls = spec.urls,

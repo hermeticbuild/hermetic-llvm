@@ -71,6 +71,7 @@ Do not run local builds unless the user explicitly asks. Default verification is
    - Use SHA256.txt as the source of truth when updating extensions/llvm_toolchain_minimal_index.json.
 5. Edit extensions/llvm_toolchain_minimal_index.json:
    - Add or replace the new `llvm-<version>-<suffix>` entry under `releases` with the published URLs and sha256 values.
+   - Include the `resource-dir` key for `llvm-toolchain-minimal-<version>-resource-dir.tar.zst`. Every prebuilt compiler then shares that resource directory, so compiler outputs do not depend on the execution platform. Without the key, each compiler uses the `lib/clang` inside its own archive.
    - Set `latest_by_llvm_version["<version>"]` to `llvm-<version>-<suffix>`.
 6. Set `default_prebuilt_llvm_version` to the new version when the repository default should advance to the new release.
 7. Keep LLVM_VERSION in MODULE.bazel at the new version. The llvm_toolchain_minimal extension automatically materializes the release selected by latest_by_llvm_version.
