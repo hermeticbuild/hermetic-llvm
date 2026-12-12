@@ -36,6 +36,31 @@ platform(
     ],
 )
 
+# The default glibc platforms with an explicit //constraints/pie value.
+platform(
+    name = "linux_x86_64_gnu_pie_on",
+    constraint_values = ["//constraints/pie:on"],
+    parents = ["@llvm//platforms:linux_x86_64"],
+)
+
+platform(
+    name = "linux_x86_64_gnu_pie_off",
+    constraint_values = ["//constraints/pie:off"],
+    parents = ["@llvm//platforms:linux_x86_64"],
+)
+
+platform(
+    name = "linux_aarch64_gnu_pie_on",
+    constraint_values = ["//constraints/pie:on"],
+    parents = ["@llvm//platforms:linux_aarch64"],
+)
+
+platform(
+    name = "linux_aarch64_gnu_pie_off",
+    constraint_values = ["//constraints/pie:off"],
+    parents = ["@llvm//platforms:linux_aarch64"],
+)
+
 platform_transition_binary(
     name = "hello_x86_64_musl",
     binary = ":hello",
@@ -55,6 +80,18 @@ platform_transition_binary(
 )
 
 platform_transition_binary(
+    name = "hello_x86_64_gnu_pie_on",
+    binary = ":hello",
+    target_platform = ":linux_x86_64_gnu_pie_on",
+)
+
+platform_transition_binary(
+    name = "hello_x86_64_gnu_pie_off",
+    binary = ":hello",
+    target_platform = ":linux_x86_64_gnu_pie_off",
+)
+
+platform_transition_binary(
     name = "hello_aarch64_musl",
     binary = ":hello",
     target_platform = "@llvm//platforms:linux_aarch64_musl",
@@ -70,6 +107,18 @@ platform_transition_binary(
     name = "hello_aarch64_gnu",
     binary = ":hello",
     target_platform = "@llvm//platforms:linux_aarch64",
+)
+
+platform_transition_binary(
+    name = "hello_aarch64_gnu_pie_on",
+    binary = ":hello",
+    target_platform = ":linux_aarch64_gnu_pie_on",
+)
+
+platform_transition_binary(
+    name = "hello_aarch64_gnu_pie_off",
+    binary = ":hello",
+    target_platform = ":linux_aarch64_gnu_pie_off",
 )
 
 exec_test(
@@ -162,6 +211,70 @@ exec_test(
     ],
     data = [
         ":hello_aarch64_gnu",
+    ],
+    tools = [
+        ":llvm-readelf",
+    ],
+)
+
+exec_test(
+    sh_test,
+    name = "x86_64_glibc_dynamic_pie_on_test",
+    srcs = ["verify_dynamic_pie.sh"],
+    args = [
+        "$(rootpath :llvm-readelf)",
+        "$(rootpath :hello_x86_64_gnu_pie_on)",
+    ],
+    data = [
+        ":hello_x86_64_gnu_pie_on",
+    ],
+    tools = [
+        ":llvm-readelf",
+    ],
+)
+
+exec_test(
+    sh_test,
+    name = "x86_64_glibc_dynamic_pie_off_test",
+    srcs = ["verify_dynamic_non_pie.sh"],
+    args = [
+        "$(rootpath :llvm-readelf)",
+        "$(rootpath :hello_x86_64_gnu_pie_off)",
+    ],
+    data = [
+        ":hello_x86_64_gnu_pie_off",
+    ],
+    tools = [
+        ":llvm-readelf",
+    ],
+)
+
+exec_test(
+    sh_test,
+    name = "aarch64_glibc_dynamic_pie_on_test",
+    srcs = ["verify_dynamic_pie.sh"],
+    args = [
+        "$(rootpath :llvm-readelf)",
+        "$(rootpath :hello_aarch64_gnu_pie_on)",
+    ],
+    data = [
+        ":hello_aarch64_gnu_pie_on",
+    ],
+    tools = [
+        ":llvm-readelf",
+    ],
+)
+
+exec_test(
+    sh_test,
+    name = "aarch64_glibc_dynamic_pie_off_test",
+    srcs = ["verify_dynamic_non_pie.sh"],
+    args = [
+        "$(rootpath :llvm-readelf)",
+        "$(rootpath :hello_aarch64_gnu_pie_off)",
+    ],
+    data = [
+        ":hello_aarch64_gnu_pie_off",
     ],
     tools = [
         ":llvm-readelf",
