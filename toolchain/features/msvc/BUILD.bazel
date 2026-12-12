@@ -28,7 +28,6 @@ _UNSUPPORTED_FEATURES = [
     "fission",
     "fdo_optimize",
     "fully_static_link",
-    "fuzzer",
     "gcc_coverage_map_format",
     "llvm_coverage_map_format",
     "lsan",
@@ -95,7 +94,12 @@ msvc_configuration_validation(
         "//config:" + setting
         for setting in INSTRUMENTATION_SETTINGS
     ],
-    unsupported_features = _UNSUPPORTED_FEATURES + ["supports_start_end_lib"],
+    unsupported_features = _UNSUPPORTED_FEATURES + ["supports_start_end_lib"] + select({
+        # libFuzzer is built against libc++; clang-cl links its
+        # clang_rt.fuzzer*.lib names only from the libc++ runtime directory.
+        "//constraints/cxxstdlib:msvcstl": ["fuzzer"],
+        "//conditions:default": [],
+    }),
 )
 
 cc_args(
