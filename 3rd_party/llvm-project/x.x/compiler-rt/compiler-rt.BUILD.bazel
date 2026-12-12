@@ -3177,6 +3177,9 @@ filegroup(
     srcs = ["lib/profile/" + f for f in PROFILE_SOURCES] + select({
         "@platforms//os:macos": ["lib/profile/InstrProfilingPlatformDarwin.c"],
         "@platforms//os:linux": ["lib/profile/InstrProfilingPlatformLinux.c"],
+        # The Linux file also implements the Wasm profile section bounds;
+        # InstrProfilingPlatformOther.c excludes Wasm.
+        "@platforms//os:wasi": ["lib/profile/InstrProfilingPlatformLinux.c"],
         "@platforms//os:windows": [
             "lib/profile/InstrProfilingPlatformWindows.c",
             "lib/profile/WindowsMMap.c",
@@ -3229,6 +3232,7 @@ cc_library(
         ],
         "@platforms//os:windows": [],
         "@platforms//os:none": [],
+        "@platforms//os:wasi": [],
     }) + select({
         "@llvm//platforms/config:musl": [
             "@musl_libc//:musl_libc_headers",
@@ -3242,6 +3246,9 @@ cc_library(
             "@mingw//:mingw_headers",
         ],
         "@platforms//os:none": [],
+        "@platforms//os:wasi": [
+            "@wasi_libc//:sysroot_headers",
+        ],
     }),
     includes = [
         "include",
@@ -3256,6 +3263,14 @@ cc_library(
             "COMPILER_RT_HAS_UNAME=1",
             "COMPILER_RT_HAS_FCNTL_LCK=1",
         ],
+    }) + select({
+        # compiler-rt/lib/profile/CMakeLists.txt: wasi-libc declares mmap and
+        # getpid only with these.
+        "@platforms//os:wasi": [
+            "_WASI_EMULATED_MMAN",
+            "_WASI_EMULATED_GETPID",
+        ],
+        "//conditions:default": [],
     }),
     alwayslink = True,
 )
