@@ -23,14 +23,11 @@ _LINK_ACTIONS = ["@rules_cc//cc/toolchains/actions:link_actions"]
 _UNSUPPORTED_FEATURES = [
     "asan",
     "cfi",
-    "coverage",
     "dfsan",
     "fission",
     "fdo_optimize",
     "fully_static_link",
-    "fuzzer",
     "gcc_coverage_map_format",
-    "llvm_coverage_map_format",
     "lsan",
     "msan",
     "nsan",
@@ -49,11 +46,9 @@ _UNSUPPORTED_FEATURES = [
 ]
 
 _UNSUPPORTED_LEGACY_FEATURES = {
-    "coverage": "@rules_cc//cc/toolchains/features/legacy:coverage",
     "fdo_optimize": "@rules_cc//cc/toolchains/features/legacy:fdo_optimize",
     "fully_static_link": "@rules_cc//cc/toolchains/features/legacy:fully_static_link",
     "gcc_coverage_map_format": "@rules_cc//cc/toolchains/features/legacy:gcc_coverage_map_format",
-    "llvm_coverage_map_format": "@rules_cc//cc/toolchains/features/legacy:llvm_coverage_map_format",
     "per_object_debug_info": "@rules_cc//cc/toolchains/features/legacy:per_object_debug_info",
 }
 
@@ -89,13 +84,32 @@ cc_feature(
     for feature, label in _UNSUPPORTED_LEGACY_FEATURES.items()
 ]
 
+# bazel coverage without --experimental_use_llvm_covmap requests
+# gcc_coverage_map_format, which clang-cl cannot link.
+config_setting(
+    name = "gcc_coverage_map_format_config",
+    values = {
+        "collect_code_coverage": "true",
+        "experimental_use_llvm_covmap": "false",
+    },
+)
+
 msvc_configuration_validation(
     name = "configuration_validation",
+    gcc_coverage_map_format = select({
+        ":gcc_coverage_map_format_config": True,
+        "//conditions:default": False,
+    }),
     unsupported_build_settings = [
         "//config:" + setting
         for setting in INSTRUMENTATION_SETTINGS
     ],
-    unsupported_features = _UNSUPPORTED_FEATURES + ["supports_start_end_lib"],
+    unsupported_features = _UNSUPPORTED_FEATURES + ["supports_start_end_lib"] + select({
+        # libFuzzer is built against libc++; clang-cl links its
+        # clang_rt.fuzzer*.lib names only from the libc++ runtime directory.
+        "//constraints/cxxstdlib:msvcstl": ["fuzzer"],
+        "//conditions:default": [],
+    }),
 )
 
 cc_args(
@@ -302,6 +316,12 @@ cc_feature_set(
         ":static_link_msvcrt",
         ":static_linking_mode",
         ":supported_configuration",
+        # bazel coverage needs --experimental_use_llvm_covmap here; the gcov
+        # format is rejected by :configuration_validation.
+        "//toolchain/features:coverage",
+        "//toolchain/features:coverage_enabled",
+        "//toolchain/features:coverage_instrumented",
+        "//toolchain/features:llvm_coverage_map_format",
     ] + [
         ":unsupported_" + feature
         for feature in _UNSUPPORTED_FEATURES

@@ -908,6 +908,15 @@ cc_args_list(
     }),
 )
 
+# Refines @platforms//os:windows, so selects can carve out clang-cl.
+config_setting(
+    name = "windows_msvc",
+    constraint_values = [
+        "//constraints/windows/abi:msvc",
+        "@platforms//os:windows",
+    ],
+)
+
 cc_args(
     name = "fuzzer_compiler_flags",
     actions = [
@@ -925,7 +934,19 @@ cc_args(
     ],
     args = [
         "-fsanitize=fuzzer",
-    ],
+    ] + select({
+        # For the sanitizer coverage that -fsanitize=fuzzer enables, clang-cl
+        # embeds /DEFAULTLIB directives for the UBSan runtime, which does not
+        # build for the MSVC ABI. libFuzzer defines the coverage callbacks, and
+        # its MSVC build also defines the coverage section bounds.
+        ":windows_msvc": [
+            "/clang:-Xlinker",
+            "/clang:/NODEFAULTLIB:clang_rt.ubsan_standalone.lib",
+            "/clang:-Xlinker",
+            "/clang:/NODEFAULTLIB:clang_rt.ubsan_standalone_cxx.lib",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 # Profiling arguments are collected here; their callers still choose when to
@@ -963,6 +984,8 @@ cc_args(
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
     args = select({
+        # clang-cl rejects -Wl, and adds /include:__llvm_profile_runtime itself.
+        ":windows_msvc": [],
         "@platforms//os:windows": [
             "-Wl,-u,__llvm_profile_runtime",
             "-Wl,/include:__llvm_profile_runtime",
@@ -1055,6 +1078,7 @@ cc_args(
     name = "llvm_coverage_map_format_link_args",
     actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
     args = ["-fprofile-instr-generate"] + select({
+        ":windows_msvc": [],
         "@platforms//os:windows": [
             "-Wl,-u,__llvm_profile_runtime",
             "-Wl,/include:__llvm_profile_runtime",

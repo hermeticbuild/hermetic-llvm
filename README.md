@@ -362,9 +362,12 @@ Binaries built with `/MDd` need the debug runtime DLLs at runtime (such as
 `ucrtbased.dll` and `vcruntime140d.dll`, plus `msvcp140d.dll` with Microsoft
 STL), which come with Visual Studio and the Windows SDK and may not be
 redistributed.
-Sanitizers, coverage/FDO, header parsing, module maps, and layering checks are
+Sanitizers, FDO, header parsing, module maps, and layering checks are
 not yet supported for MSVC targets; requests for unsupported features fail
-during analysis rather than being ignored.
+during analysis rather than being ignored. The exception is libFuzzer
+(`--@llvm//config:fuzzer`), which works with libc++ but not Microsoft STL.
+`bazel coverage` needs `--experimental_use_llvm_covmap` for MSVC targets:
+clang-cl cannot produce the gcov format Bazel requests by default.
 
 To use Microsoft STL, derive a Windows MSVC platform and set the C++
 standard-library constraint to `msvcstl`.
