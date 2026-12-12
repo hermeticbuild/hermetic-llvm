@@ -13,7 +13,7 @@ on LLVM version bumps.
 
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
+load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
 
 # compiler-rt/lib/sanitizer_common/weak_symbols.txt
 SANITIZER_COMMON_WEAK_SYMBOLS = [
