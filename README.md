@@ -95,6 +95,12 @@ Header parsing, module maps, and layering checks work with the Clang driver, inc
 
 Compiled header modules can speed up incremental builds after the initial module build, but require compatible dependencies and currently do not work for Windows targets. See the [header module guide](toolchain/features/header_modules/README.md) for setup and limitations.
 
+### Warnings as errors
+
+`--features=treat_warnings_as_errors`, or `features = ["treat_warnings_as_errors"]` on a target or package, turns compiler and linker warnings into errors. It adds `-Werror` to C, C++, Objective-C and Objective-C++ compiles and the linker's fatal-warnings option to links. For MSVC targets, it adds `/WX` to C and C++ compiles and passes `/WX` to lld-link. The C and C++ runtimes that the toolchain builds itself are not affected.
+
+To exempt a target, set `features = ["-treat_warnings_as_errors"]` on it. To keep one warning from failing the build, add `-Wno-error=<warning>` to `copts`.
+
 ### Registering a subset of all toolchains
 
 Use the toolchain module extension:

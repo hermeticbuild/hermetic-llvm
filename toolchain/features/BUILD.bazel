@@ -157,6 +157,39 @@ cc_feature_set(
     ],
 )
 
+# Bazel's built-in toolchains define this feature too: warnings from the
+# compiler and the linker become errors.
+cc_args(
+    name = "treat_warnings_as_errors_compile_args",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:c_compile",
+        "@rules_cc//cc/toolchains/actions:cpp_compile",
+        "@rules_cc//cc/toolchains/actions:objc_compile",
+        "@rules_cc//cc/toolchains/actions:objcpp_compile",
+    ],
+    args = ["-Werror"],
+)
+
+cc_args(
+    name = "treat_warnings_as_errors_link_args",
+    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    args = select({
+        "@platforms//os:macos": ["-Wl,-fatal_warnings"],
+        # The UEFI driver links with lld-link.
+        "@platforms//os:uefi": ["-Wl,/WX"],
+        "//conditions:default": ["-Wl,--fatal-warnings"],
+    }),
+)
+
+cc_feature(
+    name = "treat_warnings_as_errors",
+    args = [
+        ":treat_warnings_as_errors_compile_args",
+        ":treat_warnings_as_errors_link_args",
+    ],
+    feature_name = "treat_warnings_as_errors",
+)
+
 cc_feature(
     name = "prefer_pic_for_opt_binaries",
     feature_name = "prefer_pic_for_opt_binaries",

@@ -61,7 +61,10 @@ def cc_toolchain(
             "@llvm//toolchain:runtimes_none": [],
             "@llvm//toolchain:runtimes_stage1": [],
             "@llvm//toolchain:runtimes_stage1_hosted": [],
-            "//conditions:default": ["@llvm//toolchain/features/clang_cl:compiler_policy_features"],
+            "//conditions:default": [
+                "@llvm//toolchain/features/clang_cl:compiler_policy_features",
+                "@llvm//toolchain/features/clang_cl:treat_warnings_as_errors",
+            ],
         }),
     )
 
@@ -153,6 +156,7 @@ def cc_toolchain(
             # We add them to the list of known_features but not in the list of enabled_features.
             "@llvm//toolchain/features:all_non_legacy_builtin_features",
             "@llvm//toolchain/features:compiler_policy_features",
+            "@llvm//toolchain/features:treat_warnings_as_errors",
             "@llvm//toolchain/features/legacy:all_legacy_builtin_features",
             # Always last (contains user_compile_flags and user_link_flags who should apply last).
             "@llvm//toolchain/features/legacy:experimental_replace_legacy_action_config_features",
@@ -258,7 +262,10 @@ def cc_toolchain(
     cc_feature_set(
         name = name + "_selected_known_features",
         all_of = select({
-            "@platforms//os:uefi": ["@llvm//toolchain/features/legacy:uefi_legacy_replacements"],
+            "@platforms//os:uefi": [
+                "@llvm//toolchain/features/legacy:uefi_legacy_replacements",
+                "@llvm//toolchain/features:treat_warnings_as_errors",
+            ],
             "@llvm//constraints/windows/abi:msvc": [name + "_msvc_known_features"],
             "//conditions:default": [name + "_generic_selected_known_features"],
         }),
