@@ -61,6 +61,7 @@ bzl_library(
     srcs = ["http_pkg_archive.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        ":http_bsdtar_archive",
         "@bazel_lib//lib:repo_utils",
         "@bazel_tools//tools/build_defs/repo:utils.bzl",
     ],

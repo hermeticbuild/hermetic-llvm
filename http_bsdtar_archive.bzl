@@ -144,6 +144,33 @@ def download_remote_files(ctx, auth = None):
     # Wait until the requests are done
     return {path: token.wait() for path, token in pending.items()}
 
+# TODO(#931): Temporary. Relative file symlinks in the macOS SDK (for example
+# usr/include/pthread.h -> pthread/pthread.h) were not found by sandboxed
+# compiles on macOS; remove once the root cause is fixed.
+def copy_file_symlinks(rctx, root):
+    """Replaces symlinks to files under root with copies of their targets.
+
+    Symlinks to directories are kept.
+
+    Args:
+      rctx: The repository context.
+      root: Path relative to the repository root to process.
+    """
+    pending = [rctx.path(root)]
+    for _ in range(1000000):
+        if not pending:
+            break
+        for entry in pending.pop().readdir():
+            real = entry.realpath
+            if real != entry:
+                if real.is_dir:
+                    continue
+                content = rctx.read(real)
+                rctx.delete(entry)
+                rctx.file(entry, content, legacy_utf8 = False)
+            elif entry.is_dir:
+                pending.append(entry)
+
 def _http_bsdtar_archive_impl(rctx):
     source_urls = _get_source_urls(rctx)
 
@@ -197,6 +224,8 @@ def _http_bsdtar_archive_impl(rctx):
         rctx.delete(keep_file)
     _ensure_placeholder_dirs(rctx, add_prefix)
     rctx.delete(archive)
+    if rctx.attr.copy_file_symlinks:
+        copy_file_symlinks(rctx, add_prefix or ".")
 
     workspace_and_buildfile(rctx)
     remote_files_info = download_remote_files(rctx)
@@ -239,6 +268,8 @@ _http_bsdtar_archive_attrs = {
     "includes": attr.string_list(default = []),
     "excludes": attr.string_list(default = []),
     "bsdtar_extra_args": attr.string_list(default = []),
+    # TODO(#931): Temporary, see copy_file_symlinks.
+    "copy_file_symlinks": attr.bool(default = False),
 }
 
 http_bsdtar_archive = repository_rule(
