@@ -1,3 +1,4 @@
+#include "windows_classic_ctype_table_check.h"
 #include "windows_msvc_behavior_support.h"
 
 #include <atomic>
@@ -112,6 +113,10 @@ int main() {
   stream >> left >> right;
   if (left + right != 42) {
     return 5;
+  }
+
+  if (!windows_classic_ctype_table_check::Run()) {
+    return 9;
   }
 
   const std::filesystem::path path =
