@@ -3,7 +3,6 @@
 _MODE = "//command_line_option:compilation_mode"
 _PROFILE = "//command_line_option:fdo_profile"
 _GENERATE = "//command_line_option:fdo_instrument"
-_FEATURES = "//command_line_option:features"
 
 _CONFLICTS = [
     _PROFILE,
@@ -22,9 +21,6 @@ def _optimize_impl(settings, attr):
     for option in _CONFLICTS:
         if settings[option]:
             fail("Cannot combine workload optimization with %s" % option)
-    for feature in ["-fdo_optimize", "-fdo_instrument"]:
-        if feature in settings[_FEATURES]:
-            fail("Workload optimization requires the %s feature" % feature[1:])
     return {
         _MODE: "opt",
         _PROFILE: attr.profile,
@@ -32,7 +28,7 @@ def _optimize_impl(settings, attr):
 
 optimize = transition(
     implementation = _optimize_impl,
-    inputs = _CONFLICTS + [_FEATURES],
+    inputs = _CONFLICTS,
     outputs = [_MODE, _PROFILE],
 )
 

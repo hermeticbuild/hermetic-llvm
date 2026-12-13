@@ -15,7 +15,9 @@ _DriverInfo = provider(
     fields = {"libraries": "Labels of the driver's direct dynamic dependencies."},
 )
 
-def _driver_impl(_target, ctx):
+def _driver_impl(target, ctx):
+    if "fdo_instrument" in ctx.disabled_features:
+        fail("Training %s requires the fdo_instrument feature" % target.label)
     return [_DriverInfo(libraries = [dep.label for dep in getattr(ctx.rule.attr, "dynamic_deps", [])])]
 
 _driver = aspect(implementation = _driver_impl)
