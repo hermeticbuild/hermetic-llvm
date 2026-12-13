@@ -35,6 +35,7 @@ It sets Bazel's `fdo_instrument` to `.` only when building Stage 2. This enables
 `-fprofile-generate=.` and supplies the profiling runtime at link time.
 Each workload sets `LLVM_PROFILE_FILE` for the Stage 2 compiler process.
 The workload never runs the program it compiles.
+Direct Stage 2 builds for MSVC use Stage 1 and ThinLTO without instrumentation.
 
 The `bootstrap_stage` build setting selects the matching source-built toolchain
 registration declared by `declare_toolchains.bzl`.
