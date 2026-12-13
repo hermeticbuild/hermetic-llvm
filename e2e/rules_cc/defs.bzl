@@ -264,11 +264,11 @@ fuzzer_asan_cc_binary = _with_macos_sanitizer_runtime(
 )
 
 profile_cc_binary, _profile_cc_binary_internal = with_cfg(cc_binary).set(
-    Label("@llvm//config:profile"),
-    True,
+    "fdo_instrument",
+    ".",
 ).set(
-    Label("@llvm//config:host_profile"),
-    True,
+    Label("@llvm//config:fdo_instrumentation"),
+    "frontend",
 ).set(
     Label("@llvm//config:safestack"),
     select({

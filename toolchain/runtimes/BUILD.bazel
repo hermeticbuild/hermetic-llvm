@@ -142,7 +142,6 @@ cc_args_list(
         "//toolchain/runtimes/args:tsan_flags",
         "//toolchain/runtimes/args:asan_flags",
         "//toolchain/runtimes/args:lsan_flags",
-        "//toolchain/runtimes/args:profile_flags",
 
         # Common default link flags.
         "//toolchain:deterministic_link_flags",
@@ -202,7 +201,6 @@ cc_args_list(
         "//toolchain/runtimes/args:tsan_flags",
         "//toolchain/runtimes/args:asan_flags",
         "//toolchain/runtimes/args:lsan_flags",
-        "//toolchain/runtimes/args:profile_flags",
 
         # Common default link flags.
         "//toolchain:deterministic_link_flags",

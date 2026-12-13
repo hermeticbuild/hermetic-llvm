@@ -34,7 +34,6 @@ bootstrap_transition = transition(
         "//config:lsan": False,
         "//config:xray": False,
         "//config:fuzzer": False,
-        "//config:profile": False,
         "//config:host_asan": False,
         "//config:host_msan": False,
         "//config:host_dfsan": False,
@@ -48,7 +47,6 @@ bootstrap_transition = transition(
         "//config:host_lsan": False,
         "//config:host_xray": False,
         "//config:host_fuzzer": False,
-        "//config:host_profile": False,
     },
     inputs = [],
     outputs = [
@@ -74,7 +72,6 @@ bootstrap_transition = transition(
         "//config:lsan",
         "//config:xray",
         "//config:fuzzer",
-        "//config:profile",
         "//config:host_asan",
         "//config:host_msan",
         "//config:host_dfsan",
@@ -88,7 +85,6 @@ bootstrap_transition = transition(
         "//config:host_lsan",
         "//config:host_xray",
         "//config:host_fuzzer",
-        "//config:host_profile",
     ],
 )
 

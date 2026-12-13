@@ -29,7 +29,6 @@ INSTRUMENTATION_SETTINGS = [
     "lsan",
     "xray",
     "fuzzer",
-    "profile",
 ]
 
 def _is_exec_configuration(ctx):
@@ -251,6 +250,19 @@ def config_settings():
             build_setting_default = False,
         )
         _declare_sanitizer_config_setting(setting)
+
+    # Only --fdo_instrument enables ordinary profile generation.
+    string_flag(
+        name = "fdo_instrumentation",
+        build_setting_default = "ir",
+        scope = "target",
+        values = ["frontend", "ir"],
+    )
+    native.config_setting(
+        name = "fdo_instrumentation_frontend",
+        flag_values = {":fdo_instrumentation": "frontend"},
+        visibility = ["//toolchain/args:__pkg__"],
+    )
 
     # This config setting matches when --fdo_instrument or --cs_fdo_instrument
     # is set, so the profile runtime can be staged for the link.

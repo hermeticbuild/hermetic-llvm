@@ -67,3 +67,12 @@ if [[ ! -s "${PROFRAW}" ]]; then
   echo "instrumented binary did not produce a non-empty .profraw file" >&2
   exit 1
 fi
+
+if [[ -n "${EXPECTED_LEVEL:-}" ]]; then
+  profdata="$(resolve_runfile "$PROFDATA")"
+  summary="$("$profdata" show "$PROFRAW")"
+  if [[ "$summary" != *"Instrumentation level: $EXPECTED_LEVEL"* ]]; then
+    echo "Expected $EXPECTED_LEVEL instrumentation, got $summary" >&2
+    exit 1
+  fi
+fi

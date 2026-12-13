@@ -77,7 +77,6 @@ selects.config_setting_group(
     match_any = [
         ":coverage_enabled",
         "//config:bazel_fdo_instrument_enabled",
-        "//config:profile_enabled",
     ],
 )
 
