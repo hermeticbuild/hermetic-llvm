@@ -77,7 +77,9 @@ workload, combines the counts and rebuilds the binary in `opt` mode. Building
 the original target alone still skips training.
 
 The examples were tested with Bazel 8.9 and 9.3. The runner relies on
-target-matching toolchains, which require at least Bazel 8.2.
+target-matching toolchains, which require at least Bazel 8.2. MSVC targets
+are unsupported because the staged profiling library has a different name
+from the one clang-cl requests.
 
 ```starlark
 load("@llvm//:defs.bzl", "llvm_optimized_binary", "llvm_workload")
