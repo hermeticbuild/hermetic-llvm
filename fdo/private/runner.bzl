@@ -2,6 +2,8 @@
 
 load("@bazel_features//:features.bzl", "bazel_features")
 
+visibility("private")
+
 def _runner_impl(_ctx):
     return [platform_common.ToolchainInfo()]
 

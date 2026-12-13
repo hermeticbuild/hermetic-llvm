@@ -1,5 +1,7 @@
 """Configure the original target once for generation and once for profile use."""
 
+visibility("private")
+
 _MODE = "//command_line_option:compilation_mode"
 _PROFILE = "//command_line_option:fdo_profile"
 _GENERATE = "//command_line_option:fdo_instrument"

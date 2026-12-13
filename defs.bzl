@@ -1,10 +1,3 @@
-load("//fdo:defs.bzl", _llvm_optimized_binary = "llvm_optimized_binary", _llvm_optimized_shared_library = "llvm_optimized_shared_library")
-load("//fdo:workload.bzl", _llvm_workload = "llvm_workload")
-
-llvm_workload = _llvm_workload
-llvm_optimized_binary = _llvm_optimized_binary
-llvm_optimized_shared_library = _llvm_optimized_shared_library
-
 def exec_test(rule, *, name, tags = [], args = [], env = {}, data = [], inner_data = [], tools = [], **kwargs):
     # The inner executable is built in the exec configuration. Keep target
     # artifacts on the outer test unless an inner rule attribute itself uses a
