@@ -5,6 +5,7 @@ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(":disabled_feature_test.bzl", "disabled_feature_test")
 
 _COMPATIBLE = select({
     "@platforms//os:linux": [],
@@ -20,6 +21,28 @@ cc_binary(
     name = "app",
     srcs = ["main.cc"],
     deps = [":math"],
+)
+
+cc_binary(
+    name = "disabled",
+    srcs = ["main.cc"],
+    features = ["-fdo_optimize"],
+    tags = ["manual"],
+    deps = [":math"],
+)
+
+llvm_optimized_binary(
+    name = "disabled_wrapper",
+    tags = ["manual"],
+    target = ":disabled",
+    target_compatible_with = _COMPATIBLE,
+    workloads = [":one"],
+)
+
+disabled_feature_test(
+    name = "disabled_feature_test",
+    target_compatible_with = _COMPATIBLE,
+    target_under_test = ":disabled_wrapper",
 )
 
 write_file(

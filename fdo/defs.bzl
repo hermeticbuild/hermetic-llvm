@@ -6,6 +6,15 @@ load(":collect.bzl", "collect_profiles")
 load(":merge.bzl", "merge_profiles")
 load(":transitions.bzl", "optimize")
 
+def _check_profile_use_impl(target, ctx):
+    # A transition only sees command-line features. The target or its
+    # package can disable profile use even after successful training.
+    if "fdo_optimize" in ctx.disabled_features:
+        fail("Optimizing %s requires the fdo_optimize feature" % target.label)
+    return []
+
+_check_profile_use = aspect(implementation = _check_profile_use_impl)
+
 def _optimized_binary_impl(ctx):
     [target] = ctx.attr.target
     actual = target[DefaultInfo]
@@ -38,13 +47,23 @@ _PROFILE_ATTRS = {
 
 _optimized_binary = rule(
     implementation = _optimized_binary_impl,
-    attrs = dict(_PROFILE_ATTRS, target = attr.label(mandatory = True, cfg = optimize, executable = True)),
+    attrs = dict(_PROFILE_ATTRS, target = attr.label(
+        mandatory = True,
+        cfg = optimize,
+        executable = True,
+        aspects = [_check_profile_use],
+    )),
     executable = True,
 )
 
 _optimized_shared_library = rule(
     implementation = _optimized_shared_library_impl,
-    attrs = dict(_PROFILE_ATTRS, target = attr.label(mandatory = True, cfg = optimize, providers = [CcSharedLibraryInfo])),
+    attrs = dict(_PROFILE_ATTRS, target = attr.label(
+        mandatory = True,
+        cfg = optimize,
+        providers = [CcSharedLibraryInfo],
+        aspects = [_check_profile_use],
+    )),
     provides = [CcSharedLibraryInfo],
 )
 
