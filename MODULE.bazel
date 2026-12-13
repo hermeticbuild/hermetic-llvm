@@ -37,6 +37,8 @@ rbe_platform_repository(
     name = "rbe_platform",
 )
 
+register_toolchains("//fdo:all")
+
 http_archive(
     name = "llvm_fdo_zstd",
     build_file = "//toolchain/bootstrap:zstd_fdo.BUILD.bazel",
