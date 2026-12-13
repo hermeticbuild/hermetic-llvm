@@ -928,12 +928,10 @@ cc_args(
     ],
 )
 
-# Profiling arguments are collected here; their callers still choose when to
-# apply them. The custom profile/host_profile settings (including the LLVM
-# bootstrap) select frontend instrumentation. Native Bazel FDO features select
-# IR or context-sensitive IR instrumentation. Coverage selects frontend counters
-# with coverage mapping. Profile use is independent of how counters were collected.
-# These declarations do not choose a mode; the existing callers do.
+# The custom profile/host_profile settings select frontend instrumentation.
+# Native Bazel FDO features select IR or context-sensitive IR instrumentation.
+# Coverage selects frontend counters with coverage mapping. Profile use is
+# independent of how counters were collected.
 
 # Custom //config:profile and //config:host_profile, via :profile_flags below.
 # Runtime construction also uses the compile half on its own.
