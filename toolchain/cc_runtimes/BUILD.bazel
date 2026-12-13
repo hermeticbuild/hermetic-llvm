@@ -37,6 +37,7 @@ bzl_library(
     name = "cc_runtimes",
     srcs = ["cc_runtimes.bzl"],
     deps = [
+        "//toolchain/runtimes:fdo",
         "@rules_cc//cc:find_cc_toolchain_bzl",
         "@rules_cc//cc/common",
     ],
