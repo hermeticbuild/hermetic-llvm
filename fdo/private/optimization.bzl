@@ -16,6 +16,18 @@ def _check_profile_use_impl(target, ctx):
 
 _check_profile_use = aspect(implementation = _check_profile_use_impl)
 
+# Inherit the product's target and common attributes. The macro supplies
+# both profile labels, so neither is a caller-facing attribute.
+OPTIMIZATION_ATTRS = {
+    "index": None,
+    "profile": None,
+    "workloads": attr.label_list(
+        mandatory = True,
+        allow_empty = False,
+        doc = "Workloads to run on the instrumented program.",
+    ),
+}
+
 def optimized_attrs(**target_kwargs):
     """Attributes shared by the rules that expose the final product."""
     return {
@@ -25,11 +37,12 @@ def optimized_attrs(**target_kwargs):
             mandatory = True,
             cfg = optimize,
             aspects = [_check_profile_use],
+            doc = "The original target to rebuild using the combined profile.",
             **target_kwargs
         ),
     }
 
-def declare_optimized_target(name, *, product, target, workloads, driver = None, **kwargs):
+def declare_optimized_target(name, *, product, target, workloads, visibility, driver = None, **kwargs):
     """Wire the product and its profile output group to one training run per workload."""
     private = {
         "tags": ["manual"],
@@ -62,5 +75,6 @@ def declare_optimized_target(name, *, product, target, workloads, driver = None,
         target = target,
         profile = name + "_profile",
         index = name + "_index",
+        visibility = visibility,
         **kwargs
     )

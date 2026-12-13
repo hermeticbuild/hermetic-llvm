@@ -1,7 +1,7 @@
 """Build a profiled shared library while preserving its linking identity."""
 
 load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
-load(":optimization.bzl", "declare_optimized_target", "optimized_attrs")
+load(":optimization.bzl", "OPTIMIZATION_ATTRS", "declare_optimized_target", "optimized_attrs")
 
 visibility("//fdo")
 
@@ -19,13 +19,22 @@ _optimized_shared_library = rule(
     provides = [CcSharedLibraryInfo],
 )
 
-def llvm_optimized_shared_library(name, *, target, driver, workloads, **kwargs):
-    """Train a shared library through a driver that lists it in dynamic_deps."""
+def _llvm_optimized_shared_library_impl(name, visibility, **kwargs):
     declare_optimized_target(
         name = name,
         product = _optimized_shared_library,
-        target = target,
-        driver = driver,
-        workloads = workloads,
+        visibility = visibility,
         **kwargs
     )
+
+llvm_optimized_shared_library = macro(
+    implementation = _llvm_optimized_shared_library_impl,
+    doc = "Train a shared library through a driver and rebuild it using LLVM IR profiles.",
+    inherit_attrs = _optimized_shared_library,
+    attrs = OPTIMIZATION_ATTRS | {
+        "driver": attr.label(
+            mandatory = True,
+            doc = "Executable that lists the library in dynamic_deps and exercises it.",
+        ),
+    },
+)

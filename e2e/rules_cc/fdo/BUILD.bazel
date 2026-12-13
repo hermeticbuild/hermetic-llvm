@@ -7,7 +7,7 @@ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load(":disabled_feature_test.bzl", "disabled_feature_test")
+load(":failure_test.bzl", "failure_test")
 
 _COMPATIBLE = select({
     "@platforms//os:linux": [],
@@ -47,8 +47,9 @@ llvm_optimized_binary(
     workloads = [":one"],
 )
 
-disabled_feature_test(
+failure_test(
     name = "disabled_feature_test",
+    message = "requires the fdo_optimize feature",
     target_compatible_with = _COMPATIBLE,
     target_under_test = ":disabled_wrapper",
 )
@@ -82,6 +83,23 @@ llvm_optimized_binary(
         ":one",
         ":two",
     ],
+)
+
+# The public output group below is the supported way to get the profile,
+# even for consumers in the package that declared the wrapper.
+filegroup(
+    name = "direct_index",
+    testonly = True,
+    srcs = [":optimized_index"],
+    tags = ["manual"],
+    target_compatible_with = _COMPATIBLE,
+)
+
+failure_test(
+    name = "private_index_test",
+    message = "is not visible from",
+    target_compatible_with = _COMPATIBLE,
+    target_under_test = ":direct_index",
 )
 
 cc_shared_library(
