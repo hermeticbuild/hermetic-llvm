@@ -4,7 +4,7 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/private/rules_impl/fdo:fdo_profile.bzl", "FdoProfileInfo")  # buildifier: disable=bzl-visibility
-load(":transition_settings.bzl", "LLVM_TOOLS", "SANITIZER_FLAGS", "disable_sanitizers")
+load(":transition_settings.bzl", "LLVM_TOOLS", "PROFILE_INSTRUMENTATION", "SANITIZER_FLAGS", "disable_sanitizers")
 
 LLVMFDOProfileRawInfo = provider(
     doc = "Raw LLVM profiles produced for one target platform.",
@@ -53,6 +53,7 @@ def _profile_generation_transition_impl(_settings, attr):
         "//command_line_option:platforms": str(attr.target_platform),
         "//toolchain:runtime_stage": "complete",
         "//toolchain:bootstrap_stage": "stage2_lto_and_fdo_instrumented",
+        PROFILE_INSTRUMENTATION: "ir" if attr.ir_instrumentation else "default",
         "@llvm-project//llvm:driver-tools": LLVM_TOOLS,
     }
 
@@ -68,6 +69,7 @@ _profile_generation_transition = transition(
         "//command_line_option:platforms",
         "//toolchain:runtime_stage",
         "//toolchain:bootstrap_stage",
+        PROFILE_INSTRUMENTATION,
         "@llvm-project//llvm:driver-tools",
     ] + SANITIZER_FLAGS,
 )
@@ -228,6 +230,7 @@ def _llvm_fdo_profile_workload_impl(ctx):
 llvm_fdo_profile_workload = rule(
     implementation = _llvm_fdo_profile_workload_impl,
     attrs = {
+        "ir_instrumentation": attr.bool(),
         "srcs": attr.label(
             allow_files = [".c", ".h"],
             mandatory = True,

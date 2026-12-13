@@ -3,7 +3,7 @@ load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory_bin_action")
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_skylib//rules/directory:providers.bzl", "create_directory_info")
 load("//tools:defs.bzl", "TOOLCHAIN_BINARIES")
-load(":transition_settings.bzl", "LLVM_TOOLS", "SANITIZER_FLAGS", "disable_sanitizers")
+load(":transition_settings.bzl", "LLVM_TOOLS", "PROFILE_INSTRUMENTATION", "SANITIZER_FLAGS", "disable_sanitizers")
 
 _LLVM_TOOL_FEATURES = [
     "no_exceptions",
@@ -32,6 +32,9 @@ def _bootstrap_transition_impl(settings, attr):
     else:
         bootstrap_stage = "stage0_prebuilt_seed"
 
+    # Native FDO generation uses IR by default. Bootstrap compilers built for
+    # the standard training path use the frontend counters instead.
+    frontend_instrumented = fdo_instrumented and settings[PROFILE_INSTRUMENTATION] != "ir"
     transition_settings = {
         # we are compiling final programs, so we want all runtimes.
         "//toolchain:runtime_stage": "complete",
@@ -40,6 +43,7 @@ def _bootstrap_transition_impl(settings, attr):
         "//command_line_option:features": _append_unique(features, _LLVM_TOOL_FEATURES + ["thin_lto"]) if source_backed else features,
         "//command_line_option:fdo_instrument": "." if fdo_instrumented else None,
         "//command_line_option:fdo_profile": fdo_profile,
+        PROFILE_INSTRUMENTATION: "frontend" if frontend_instrumented else "default",
         "@llvm-project//llvm:driver-tools": LLVM_TOOLS,
     }
 
@@ -57,6 +61,7 @@ bootstrap_transition = transition(
     inputs = [
         "//command_line_option:features",
         "//command_line_option:platforms",
+        PROFILE_INSTRUMENTATION,
     ],
     outputs = [
         "//command_line_option:compilation_mode",
@@ -65,6 +70,7 @@ bootstrap_transition = transition(
         "//command_line_option:features",
         "//command_line_option:platforms",
         "//toolchain:runtime_stage",
+        PROFILE_INSTRUMENTATION,
         "//toolchain:bootstrap_stage",
         "@llvm-project//llvm:driver-tools",
     ] + SANITIZER_FLAGS,
@@ -125,7 +131,7 @@ bootstrap_binary = rule(
         ),
         "fdo_instrumented": attr.bool(
             default = False,
-            doc = "If set, build the actual binary with LLVM IR instrumentation.",
+            doc = "If set, build the actual binary with profile instrumentation.",
         ),
         "_windows_constraint": attr.label(
             default = Label("@platforms//os:windows"),

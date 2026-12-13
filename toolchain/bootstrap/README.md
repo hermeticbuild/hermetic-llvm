@@ -24,15 +24,19 @@ The stage being produced and the compiler selected to produce it are distinct:
 | Output or work | Selected compiler | Purpose |
 | --- | --- | --- |
 | Stage 1 binaries | Downloaded Stage 0 compiler | Establish a compiler built from the current LLVM source. |
-| Stage 2 binaries | Source-built Stage 1 compiler | Produce a ThinLTO compiler with LLVM IR profile counters. |
+| Stage 2 binaries | Source-built Stage 1 compiler | Produce a ThinLTO compiler with frontend or LLVM IR profile counters. |
 | FDO workloads | Instrumented Stage 2 compiler | Run compiler processes and collect the profile used for Stage 3. |
 | Stage 3 binaries | Source-built Stage 1 compiler, plus the merged profile where supported | Produce the final ThinLTO compiler, with FDO on supported targets. |
 | Normal final builds | Stage 3 compiler | Use the compiler that is packaged as the LLVM prebuilt. |
 
 The bootstrap transition in `bootstrap_binary.bzl` selects Stage 0 for Stage 1
 and Stage 1 for both the instrumented Stage 2 and source-backed Stage 3 builds.
-It sets Bazel's `fdo_instrument` to `.` only when building Stage 2. This enables
-`-fprofile-generate=.` and supplies the profiling runtime at link time.
+It sets Bazel's `fdo_instrument` to `.` when building an instrumented Stage 2
+compiler. The native FDO feature supplies the profiling runtime at link time.
+The standard workloads use frontend counters. Linux arm64-musl Stage 3
+selects a separate IR profile trained with the same workloads on a Linux arm64
+Stage 2 compiler. This keeps the profile shared by the other arm64 release
+targets in the frontend format.
 Each workload sets `LLVM_PROFILE_FILE` for the Stage 2 compiler process.
 The workload never runs the program it compiles.
 Direct Stage 2 builds for MSVC use Stage 1 and ThinLTO without instrumentation.

@@ -972,7 +972,7 @@ cc_args(
 # Native --fdo_instrument: rules_cc enables the fdo_instrument feature and
 # supplies its output directory through fdo_instrument_path.
 cc_args(
-    name = "fdo_instrument_args",
+    name = "fdo_ir_instrument_args",
     actions = [
         "@rules_cc//cc/toolchains/actions:compile_actions",
         "@rules_cc//cc/toolchains/actions:link_actions",
@@ -984,6 +984,18 @@ cc_args(
         "fdo_instrument_path": "@rules_cc//cc/toolchains/variables:fdo_instrument_path",
     },
     requires_not_none = "@rules_cc//cc/toolchains/variables:fdo_instrument_path",
+    visibility = ["//visibility:private"],
+)
+
+cc_args_list(
+    name = "fdo_instrument_args",
+    args = select({
+        "//toolchain/bootstrap:frontend_profile_instrumentation": [
+            ":profile_compiler_flags",
+            ":profile_linker_flags",
+        ],
+        "//conditions:default": [":fdo_ir_instrument_args"],
+    }),
 )
 
 # Native --cs_fdo_instrument: late IR instrumentation, including ThinLTO

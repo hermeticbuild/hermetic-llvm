@@ -2,6 +2,8 @@
 
 load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
 
+PROFILE_INSTRUMENTATION = "//toolchain/bootstrap:profile_instrumentation"
+
 # Enable the same set of tools we provide with prebuilts.
 LLVM_TOOLS = ([
     "clang-format",

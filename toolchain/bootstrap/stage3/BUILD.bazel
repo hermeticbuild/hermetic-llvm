@@ -13,8 +13,18 @@ _LLVM_FDO_EXECUTORS = {
     },
 }
 
+_FDO_TRAINING_VARIANTS = [
+    (executor, config, False)
+    for executor, config in _LLVM_FDO_EXECUTORS.items()
+] + [(
+    "linux_aarch64_ir",
+    _LLVM_FDO_EXECUTORS["linux_aarch64"],
+    True,
+)]
+
 bootstrap_binaries(
     fdo_profile = select({
+        "//platforms/config:linux_aarch64_musl": ":llvm_fdo_profdata_linux_aarch64_ir",
         "//platforms/config:windows_aarch64_msvc": None,
         "//platforms/config:windows_x86_64_msvc": None,
         "//conditions:default": ":llvm_fdo_profdata",
@@ -33,26 +43,24 @@ bootstrap_binaries(
         exec_properties = {
             "Arch": executor_config["buildbuddy_arch"],
         },
+        ir_instrumentation = ir_instrumentation,
         target_platform = "//platforms:%s_%s" % (target_os, target_cpu),
         workload_kind = "freestanding" if target_os in ("none", "uefi") else "hosted",
     )
-    for executor, executor_config in _LLVM_FDO_EXECUTORS.items()
+    for executor, executor_config, ir_instrumentation in _FDO_TRAINING_VARIANTS
     for target_os, target_cpu in SUPPORTED_TARGETS
 ]
 
 [
     llvm_fdo_profile_data(
-        name = "llvm_fdo_profdata_linux_" + executor_cpu,
+        name = "llvm_fdo_profdata_" + executor,
         profiles = [
-            "llvm_fdo_profile_workload_linux_%s_to_%s_%s" % (executor_cpu, target_os, target_cpu)
+            "llvm_fdo_profile_workload_%s_to_%s_%s" % (executor, target_os, target_cpu)
             for target_os, target_cpu in SUPPORTED_TARGETS
         ],
-        visibility = ["//visibility:public"],
+        visibility = ["//visibility:private"] if ir_instrumentation else ["//visibility:public"],
     )
-    for executor_cpu in [
-        "aarch64",
-        "x86_64",
-    ]
+    for executor, _, ir_instrumentation in _FDO_TRAINING_VARIANTS
 ]
 
 alias(
