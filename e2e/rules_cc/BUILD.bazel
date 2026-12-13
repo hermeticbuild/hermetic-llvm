@@ -1718,7 +1718,7 @@ sh_test(
     env = {
         "BINARY": "$(rootpath :fdo_instrument_main)",
         "EXPECTED_LEVEL": "IR",
-        "PROFDATA": "$(rootpath @llvm//tools:llvm-profdata)",
+        "PROFDATA": "$(rlocationpath @llvm//tools:llvm-profdata)",
     },
     env_inherit = ["PATH"],
     exec_compatible_with = HOST_CONSTRAINTS,
@@ -1770,7 +1770,7 @@ sh_test(
     env = {
         "BINARY": "$(rootpath :profile_main)",
         "EXPECTED_LEVEL": "Front-end",
-        "PROFDATA": "$(rootpath @llvm//tools:llvm-profdata)",
+        "PROFDATA": "$(rlocationpath @llvm//tools:llvm-profdata)",
     },
     env_inherit = ["PATH"],
     exec_compatible_with = HOST_CONSTRAINTS,
