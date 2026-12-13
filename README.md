@@ -69,10 +69,6 @@ directory. `LLVM_PROFILE_FILE` overrides the output location. Both modes use
 `--@llvm//config:fdo_instrumentation` accepts `ir` and `frontend`. It only
 affects `--fdo_instrument`. Coverage and `--cs_fdo_instrument` are independent.
 
-This replaces `--@llvm//config:profile`. For tools previously instrumented
-with `--@llvm//config:host_profile`, set both options in a transition on the
-tool binary after the exec transition.
-
 ### Suppressing the default C++ standard library
 
 Two independent boolean build settings (Bazel 9+ only) follow Clang/GCC semantics:
