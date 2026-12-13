@@ -1,15 +1,9 @@
 """Inputs for one invocation of a program under training."""
 
 load("@bazel_lib//lib:strings.bzl", "split_args")
+load(":providers.bzl", "WorkloadInfo")
 
-WorkloadInfo = provider(
-    doc = "One execution of the instrumented binary or driver.",
-    fields = {
-        "args": "List of literal strings and File arguments.",
-        "env": "Explicit environment variables.",
-        "inputs": "Depset of declared input files.",
-    },
-)
+visibility("//fdo")
 
 def _argument(ctx, arg, files):
     if "$(" not in arg:

@@ -1,7 +1,9 @@
 """Index each workload independently and combine the resulting profiles."""
 
-load(":collect.bzl", "RawProfilesInfo")
+load(":providers.bzl", "RawProfilesInfo")
 load(":transitions.bzl", "collect")
+
+visibility("private")
 
 def _merge(ctx, inputs, output, mnemonic):
     args = ctx.actions.args()

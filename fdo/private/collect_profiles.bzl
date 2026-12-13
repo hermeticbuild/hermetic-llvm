@@ -1,14 +1,11 @@
 """Execute a target-configured program on a compatible worker."""
 
+load(":providers.bzl", "RawProfilesInfo", "WorkloadInfo")
 load(":transitions.bzl", "instrument")
-load(":workload.bzl", "WorkloadInfo")
 
-_RUNNER = Label("//fdo:runner_type")
+visibility("private")
 
-RawProfilesInfo = provider(
-    doc = "Profile output of each training action.",
-    fields = {"directories": "Raw profile directories in workload label order."},
-)
+_RUNNER = Label("//fdo/private:runner_type")
 
 _DriverInfo = provider(
     doc = "The shared libraries explicitly linked by the training program.",

@@ -66,7 +66,8 @@ are unsupported because the staged profiling library has a different name
 from the one clang-cl requests.
 
 ```starlark
-load("@llvm//:defs.bzl", "llvm_optimized_binary", "llvm_workload")
+load("@llvm//fdo:llvm_optimized_binary.bzl", "llvm_optimized_binary")
+load("@llvm//fdo:llvm_workload.bzl", "llvm_workload")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 
 cc_binary(
@@ -118,8 +119,9 @@ name, which can change `argv[0]`. Supply run arguments explicitly.
   The wrapper may be `testonly`, but the program and workload inputs must be
   usable by the non-test C++ toolchain.
 
-For a `cc_shared_library`, use `llvm_optimized_shared_library` from the same
-load path. Its `driver` must list the original library in `dynamic_deps` and
+For a `cc_shared_library`, load `llvm_optimized_shared_library` from
+`@llvm//fdo:llvm_optimized_shared_library.bzl`.
+Its `driver` must list the original library in `dynamic_deps` and
 exercise it during training. Downstream binaries can then put the optimized
 label in their own `dynamic_deps`. The library keeps its original linking
 identity. This requires dynamic linking support, which excludes musl here.
