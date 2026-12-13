@@ -38,7 +38,6 @@ _UNSUPPORTED_FEATURES = [
     "openmp",
     "parse_headers",
     "per_object_debug_info",
-    "profile",
     "rtsan",
     "safestack",
     "supports_pic",
