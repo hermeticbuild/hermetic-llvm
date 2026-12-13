@@ -7,6 +7,7 @@ load("@llvm//3rd_party/llvm-project/22.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEA
 load("@llvm//3rd_party/llvm-project/23.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_23")
 load("@llvm//runtimes/cxxstdlib:libcxx_headers.bzl", "split_libcxx_headers")
 load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_cxxstdlib_shared_library")
+load("@llvm//toolchain/runtimes:cc_runtime_stage0_deps.bzl", "cc_runtime_stage0_deps")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_cxxstdlib_static_library", "cc_runtime_stage0_static_library")
 load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -656,6 +657,19 @@ copy_file(
     visibility = ["//visibility:public"],
 )
 
+cc_runtime_stage0_deps(
+    # Only :windows_static reads the linkmode, so elsewhere the shared runtime
+    # links the objects of the static one.
+    name = "libcxx.stage0_deps",
+    linkmode = select({
+        "@platforms//os:windows": "dynamic",
+        "//conditions:default": "static",
+    }),
+    deps = [
+        ":libcxx",
+    ],
+)
+
 cc_runtime_stage1_cxxstdlib_shared_library(
     name = "libcxx.shared.default",
     shared_lib_name = "libc++.so.1",
@@ -664,7 +678,7 @@ cc_runtime_stage1_cxxstdlib_shared_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        ":libcxx",
+        ":libcxx.stage0_deps",
     ],
 )
 
