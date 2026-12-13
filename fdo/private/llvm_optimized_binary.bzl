@@ -1,6 +1,6 @@
 """Build the executable variant of a profiled target."""
 
-load(":optimization.bzl", "declare_optimized_target", "optimized_attrs")
+load(":optimization.bzl", "OPTIMIZATION_ATTRS", "declare_optimized_target", "optimized_attrs")
 
 visibility("//fdo")
 
@@ -27,12 +27,17 @@ _optimized_binary = rule(
     executable = True,
 )
 
-def llvm_optimized_binary(name, *, target, workloads, **kwargs):
-    """Train and rebuild an existing executable using LLVM IR profiles."""
+def _llvm_optimized_binary_impl(name, visibility, **kwargs):
     declare_optimized_target(
         name = name,
         product = _optimized_binary,
-        target = target,
-        workloads = workloads,
+        visibility = visibility,
         **kwargs
     )
+
+llvm_optimized_binary = macro(
+    implementation = _llvm_optimized_binary_impl,
+    doc = "Train and rebuild an existing executable using LLVM IR profiles.",
+    inherit_attrs = _optimized_binary,
+    attrs = OPTIMIZATION_ATTRS,
+)
