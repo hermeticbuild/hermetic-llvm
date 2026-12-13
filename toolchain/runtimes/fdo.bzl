@@ -1,5 +1,7 @@
 """Keep toolchain runtime builds independent of the application's profile."""
 
+visibility("//toolchain/cc_runtimes")
+
 # Disabling the features alone still lets the C++ toolchain resolve the
 # profile label, which can depend on the very program using these runtimes.
 FDO_OPTIONS = [

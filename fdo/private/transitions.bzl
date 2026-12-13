@@ -17,28 +17,33 @@ _CONFLICTS = [
     "//command_line_option:collect_code_coverage",
 ]
 
-def _optimize_impl(settings, attr):
+def _prepare_impl(settings, _attr):
     for option in _CONFLICTS:
         if settings[option]:
             fail("Cannot combine workload optimization with %s" % option)
-    return {
-        _MODE: "opt",
-        _PROFILE: attr.profile,
-    }
+    return {_MODE: "opt"}
+
+# Resolve select() on the wrapper's target in the same configuration as
+# the collector. An outgoing transition runs too late to affect that choice.
+prepare = transition(
+    implementation = _prepare_impl,
+    inputs = _CONFLICTS,
+    outputs = [_MODE],
+)
 
 optimize = transition(
-    implementation = _optimize_impl,
-    inputs = _CONFLICTS,
-    outputs = [_MODE, _PROFILE],
+    implementation = lambda settings, attr: {_PROFILE: attr.profile},
+    inputs = [],
+    outputs = [_PROFILE],
 )
 
 # The toolchain's implicit profile dependency and the wrapper's output
 # group must reach the same producer. Clear profile use before resolving
 # any of its dependencies, including the program that will generate it.
 collect = transition(
-    implementation = lambda settings, attr: {_MODE: "opt", _PROFILE: None},
+    implementation = lambda settings, attr: {_PROFILE: None},
     inputs = [],
-    outputs = [_MODE, _PROFILE],
+    outputs = [_PROFILE],
 )
 
 instrument = transition(

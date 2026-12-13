@@ -37,11 +37,13 @@ def _collect_profiles_impl(ctx):
         # '%' introduces substitutions in LLVM_PROFILE_FILE.
         key = _label(target).replace("_", "__").replace("/", "_s").replace(":", "_c").replace("%", "_p")
         directory = ctx.actions.declare_directory("%s.raw/%s" % (ctx.label.name, key))
+        if "%" in directory.path:
+            fail("LLVM_PROFILE_FILE interprets '%' in the output path: " + directory.path)
         directories.append(directory)
         args = ctx.actions.args()
         args.add_all(workload.args, expand_directories = False)
         ctx.actions.run(
-            executable = program[DefaultInfo].files_to_run,
+            executable = ctx.executable.program,
             inputs = workload.inputs,
             outputs = [directory],
             arguments = [args],

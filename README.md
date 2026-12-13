@@ -73,8 +73,9 @@ affects `--fdo_instrument`. Coverage and `--cs_fdo_instrument` are independent.
 
 Wrap an existing C++ binary and describe how to run it.
 Building the wrapper instruments the binary, runs each workload, combines
-the counts and rebuilds the binary in `opt` mode. Training uses IR counters
-by default and honors `--@llvm//config:fdo_instrumentation=frontend`.
+the counts and rebuilds the binary in `opt` mode. The wrapper resolves
+`select()` on `target` in `opt` mode for both builds. Training uses IR
+counters by default and honors `--@llvm//config:fdo_instrumentation=frontend`.
 Building the original target alone still skips training.
 
 The examples were tested with Bazel 8.9 and 9.3. The runner relies on
@@ -126,11 +127,13 @@ name, which can change `argv[0]`. Supply run arguments explicitly.
   `data`. There is no shell expansion. The collector sets `LLVM_PROFILE_FILE`.
   The program must exit successfully and flush its counters. Counts add
   across workloads, so choose representative inputs and check performance
-  on separate data.
+  on separate data. Keep `%` out of the wrapper name and package path
+  because LLVM interprets it in profile filenames.
 * Training runs on an execution platform matching the target. Cross-compiling
   needs a compatible worker. To run workloads locally on a compatible host
-  while compiling remotely, use `--strategy=FdoTrain=sandboxed`. Configure
-  remote execution properties to route other workloads to matching workers.
+  while compiling remotely, use `--strategy=FdoTrain=sandboxed`. The wrapper's
+  `exec_properties`, `exec_compatible_with` and execution tags apply to both
+  training and profile merging.
 * The wrappers set `--fdo_instrument` and `--fdo_profile`. Leave profile
   generation, profile use and coverage flags unset on the command line.
   The program and its C++ dependencies must support native FDO. The wrapper

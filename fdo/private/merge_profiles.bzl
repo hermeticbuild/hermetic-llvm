@@ -35,8 +35,6 @@ def _merge_profiles_impl(ctx):
             parts.append(part)
         _merge(ctx, parts, ctx.outputs.out, "FdoIndex")
 
-    return [DefaultInfo(files = depset([ctx.outputs.out]))]
-
 merge_profiles = rule(
     implementation = _merge_profiles_impl,
     cfg = collect,

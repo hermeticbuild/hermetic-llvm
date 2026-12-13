@@ -5,13 +5,16 @@ package(default_visibility = ["//visibility:private"])
 
 toolchain_type(name = "runner_type")
 
-declare_runner(name = "runner")
+declare_runner(name = "training_runner")
 
 bzl_library(
     name = "llvm_optimized_binary",
     srcs = ["llvm_optimized_binary.bzl"],
     visibility = ["//fdo:__pkg__"],
-    deps = [":optimization"],
+    deps = [
+        ":optimization",
+        ":transitions",
+    ],
 )
 
 bzl_library(
@@ -20,6 +23,7 @@ bzl_library(
     visibility = ["//fdo:__pkg__"],
     deps = [
         ":optimization",
+        ":transitions",
         "@rules_cc//cc/common:cc_shared_library_info",
     ],
 )
@@ -66,14 +70,14 @@ bzl_library(
 )
 
 bzl_library(
-    name = "providers",
-    srcs = ["providers.bzl"],
+    name = "runner",
+    srcs = ["runner.bzl"],
+    deps = ["@bazel_features//:features"],
 )
 
 bzl_library(
-    name = "runner_bzl",
-    srcs = ["runner.bzl"],
-    deps = ["@bazel_features//:features"],
+    name = "providers",
+    srcs = ["providers.bzl"],
 )
 
 bzl_library(

@@ -37,7 +37,7 @@ def optimized_attrs(**target_kwargs):
             mandatory = True,
             cfg = optimize,
             aspects = [_check_profile_use],
-            doc = "The original target to rebuild using the combined profile.",
+            doc = "The target to train and rebuild. Configurable labels are selected in opt mode.",
             **target_kwargs
         ),
     }
@@ -52,18 +52,27 @@ def declare_optimized_target(name, *, product, target, workloads, visibility, dr
         "testonly": False,
         "visibility": ["//visibility:private"],
     }
+
+    # Training and indexing own the actions. Pass tags through so Bazel
+    # applies the same execution requirements as on the public target.
+    tags = kwargs.get("tags") or []
+    action_attrs = private | {
+        "exec_compatible_with": kwargs.get("exec_compatible_with"),
+        "exec_properties": kwargs.get("exec_properties"),
+        "tags": tags if "manual" in tags else tags + ["manual"],
+    }
     collect_profiles(
         name = name + "_collect",
         program = driver if driver != None else target,
         library = target if driver != None else None,
         workloads = workloads,
-        **private
+        **action_attrs
     )
     merge_profiles(
         name = name + "_index",
         collection = name + "_collect",
         out = name + ".profdata",
-        **private
+        **action_attrs
     )
     fdo_profile(
         name = name + "_profile",

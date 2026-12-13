@@ -74,15 +74,48 @@ llvm_workload(
     env = {"EXPECTED": "10"},
 )
 
+config_setting(
+    name = "opt",
+    values = {"compilation_mode": "opt"},
+    visibility = ["//visibility:public"],
+)
+
 llvm_optimized_binary(
     name = "optimized",
     testonly = True,
-    target = ":app",
+    # Training and profile use must select the same app even under fastbuild.
+    target = select({
+        ":opt": ":app",
+        "//conditions:default": ":disabled",
+    }),
     target_compatible_with = _COMPATIBLE,
     workloads = [
         ":one",
         ":two",
     ],
+)
+
+# Keep the expected analysis failure out of C++ toolchain resolution.
+write_file(
+    name = "stub",
+    out = "stub.sh",
+    content = ["#!/bin/sh"],
+    is_executable = True,
+)
+
+llvm_optimized_binary(
+    name = "bad_%p",
+    tags = ["manual"],
+    target = ":stub",
+    target_compatible_with = _COMPATIBLE,
+    workloads = [":one"],
+)
+
+failure_test(
+    name = "profile_path_test",
+    message = "LLVM_PROFILE_FILE interprets '%' in the output path",
+    target_compatible_with = _COMPATIBLE,
+    target_under_test = ":bad_%p",
 )
 
 # The public output group below is the supported way to get the profile,
