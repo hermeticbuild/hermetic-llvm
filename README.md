@@ -72,9 +72,10 @@ affects `--fdo_instrument`. Coverage and `--cs_fdo_instrument` are independent.
 ### Profile-guided optimization with workloads
 
 Wrap an existing C++ binary and describe how to run it.
-Building the wrapper instruments the binary with LLVM IR counters, runs each
-workload, combines the counts and rebuilds the binary in `opt` mode. Building
-the original target alone still skips training.
+Building the wrapper instruments the binary, runs each workload, combines
+the counts and rebuilds the binary in `opt` mode. Training uses IR counters
+by default and honors `--@llvm//config:fdo_instrumentation=frontend`.
+Building the original target alone still skips training.
 
 The examples were tested with Bazel 8.9 and 9.3. The runner relies on
 target-matching toolchains, which require at least Bazel 8.2. MSVC targets
@@ -130,10 +131,11 @@ name, which can change `argv[0]`. Supply run arguments explicitly.
   needs a compatible worker. To run workloads locally on a compatible host
   while compiling remotely, use `--strategy=FdoTrain=sandboxed`. Configure
   remote execution properties to route other workloads to matching workers.
-* Use the wrappers without additional FDO, coverage or frontend profiling
-  flags. The wrapped program and its C++ dependencies must support native FDO.
-  The wrapper may be `testonly`, but the program and workload inputs must be
-  usable by the non-test C++ toolchain.
+* The wrappers set `--fdo_instrument` and `--fdo_profile`. Leave profile
+  generation, profile use and coverage flags unset on the command line.
+  The program and its C++ dependencies must support native FDO. The wrapper
+  may be `testonly`, but the program and workload inputs must be usable by
+  the non-test C++ toolchain.
 
 For a `cc_shared_library`, load `llvm_optimized_shared_library` from
 `@llvm//fdo:llvm_optimized_shared_library.bzl`.

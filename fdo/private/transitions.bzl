@@ -15,8 +15,6 @@ _CONFLICTS = [
     "//command_line_option:cs_fdo_absolute_path",
     "//command_line_option:xbinary_fdo",
     "//command_line_option:collect_code_coverage",
-    "//config:profile",
-    "//config:host_profile",
 ]
 
 def _optimize_impl(settings, attr):

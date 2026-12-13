@@ -7,4 +7,5 @@ set -euo pipefail
 # shared library these counters live in a different image from main.
 counts="$("$2" show --counts --function twice "$3")"
 echo "$counts"
-[[ "$counts" == *"Block counts: [3]"* ]]
+# IR reports the only block of twice. Frontend instrumentation reports its entry count.
+[[ "$counts" == *"Block counts: [3]"* || "$counts" == *"Function count: 3"$'\n'* ]]
