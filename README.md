@@ -53,6 +53,22 @@ This ecosystem simplifies the process by cross-compiling all target-specific com
 
 ## Advanced Usage
 
+### Profile-guided optimization
+
+Use `--fdo_instrument=<directory>` to build an instrumented binary. The
+toolchain defaults to IR instrumentation. To collect frontend counters, run
+
+```sh
+bazel build --fdo_instrument=profiles --@llvm//config:fdo_instrumentation=frontend //:app
+```
+
+Running the binary writes raw profiles under `profiles/` relative to its working
+directory. `LLVM_PROFILE_FILE` overrides the output location. Both modes use
+`--fdo_profile` for the optimized build.
+
+`--@llvm//config:fdo_instrumentation` accepts `ir` and `frontend`. It only
+affects `--fdo_instrument`. Coverage and `--cs_fdo_instrument` are independent.
+
 ### Suppressing the default C++ standard library
 
 Two independent boolean build settings (Bazel 9+ only) follow Clang/GCC semantics:

@@ -241,18 +241,6 @@ cc_args_list(
     }),
 )
 
-cc_args_list(
-    name = "profile_flags",
-    # Runtime construction uses only the compile half of the custom frontend
-    # profiling path, retaining its existing bootstrap link boundaries.
-    args = select({
-        "//config:profile_enabled": [
-            "//toolchain/args:profile_compiler_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
 # TODO(cerisier): this needs to differ per runtime (e.g libc++ still need crtbegin)
 cc_args(
     name = "hermetic_link_flags",
