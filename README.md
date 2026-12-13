@@ -55,10 +55,13 @@ This ecosystem simplifies the process by cross-compiling all target-specific com
 
 ### Profile-guided optimization with workloads
 
-With Bazel 8.2 or newer, wrap an existing C++ binary and describe how to run it.
+Wrap an existing C++ binary and describe how to run it.
 Building the wrapper instruments the binary with LLVM IR counters, runs each
 workload, combines the counts and rebuilds the binary in `opt` mode. Building
 the original target alone still skips training.
+
+The examples were tested with Bazel 8.9 and 9.3. The runner relies on
+target-matching toolchains, which require at least Bazel 8.2.
 
 ```starlark
 load("@llvm//:defs.bzl", "llvm_optimized_binary", "llvm_workload")
@@ -117,7 +120,8 @@ For a `cc_shared_library`, use `llvm_optimized_shared_library` from the same
 load path. Its `driver` must list the original library in `dynamic_deps` and
 exercise it during training. Downstream binaries can then put the optimized
 label in their own `dynamic_deps`. The library keeps its original linking
-identity. See the [executable and shared library example](e2e/rules_cc/fdo/BUILD.bazel).
+identity. This requires dynamic linking support, which excludes musl here.
+See the [executable and shared library example](e2e/rules_cc/fdo/BUILD.bazel).
 
 Separately built toolchain runtimes, startup objects and the implicit libc++
 header module no longer inherit application FDO settings, including profiles

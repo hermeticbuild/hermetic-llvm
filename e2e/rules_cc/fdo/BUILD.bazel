@@ -12,6 +12,12 @@ _COMPATIBLE = select({
     "//conditions:default": ["@platforms//:incompatible"],
 }) if bazel_features.toolchains.has_use_target_platform_constraints else ["@platforms//:incompatible"]
 
+# The musl toolchain supports static executables only.
+_SHARED_COMPATIBLE = _COMPATIBLE + select({
+    "@llvm//constraints/libc:musl": ["@platforms//:incompatible"],
+    "//conditions:default": [],
+})
+
 cc_library(
     name = "math",
     srcs = ["math.cc"],
@@ -78,7 +84,7 @@ llvm_optimized_binary(
 
 cc_shared_library(
     name = "shared",
-    target_compatible_with = _COMPATIBLE,
+    target_compatible_with = _SHARED_COMPATIBLE,
     deps = [":math"],
 )
 
@@ -86,7 +92,7 @@ cc_binary(
     name = "driver",
     srcs = ["main.cc"],
     dynamic_deps = [":shared"],
-    target_compatible_with = _COMPATIBLE,
+    target_compatible_with = _SHARED_COMPATIBLE,
     deps = [":math"],
 )
 
@@ -95,7 +101,7 @@ llvm_optimized_shared_library(
     testonly = True,
     driver = ":driver",
     target = ":shared",
-    target_compatible_with = _COMPATIBLE,
+    target_compatible_with = _SHARED_COMPATIBLE,
     workloads = [
         ":one",
         ":two",
@@ -107,9 +113,14 @@ cc_binary(
     testonly = True,
     srcs = ["main.cc"],
     dynamic_deps = [":optimized_shared"],
-    target_compatible_with = _COMPATIBLE,
+    target_compatible_with = _SHARED_COMPATIBLE,
     deps = [":math"],
 )
+
+_CASES = [
+    ("optimized", "optimized", _COMPATIBLE),
+    ("optimized_shared", "consumer", _SHARED_COMPATIBLE),
+]
 
 [
     filegroup(
@@ -117,31 +128,27 @@ cc_binary(
         testonly = True,
         srcs = [target],
         output_group = "fdo_profile",
-        target_compatible_with = _COMPATIBLE,
+        target_compatible_with = compatible,
     )
-    for target in [
-        "optimized",
-        "optimized_shared",
-    ]
+    for target, _, compatible in _CASES
 ]
 
-sh_test(
-    name = "workloads_test",
-    size = "small",
-    srcs = ["workloads_test.sh"],
-    args = [
-        "$(rootpath :optimized)",
-        "$(rootpath :consumer)",
-        "$(rootpath @llvm//tools:llvm-profdata)",
-        "$(rootpath :optimized_counts)",
-        "$(rootpath :optimized_shared_counts)",
-    ],
-    data = [
-        ":consumer",
-        ":optimized",
-        ":optimized_counts",
-        ":optimized_shared_counts",
-        "@llvm//tools:llvm-profdata",
-    ],
-    target_compatible_with = _COMPATIBLE,
-)
+[
+    sh_test(
+        name = target + "_test",
+        size = "small",
+        srcs = ["workloads_test.sh"],
+        args = [
+            "$(rootpath :%s)" % executable,
+            "$(rootpath @llvm//tools:llvm-profdata)",
+            "$(rootpath :%s_counts)" % target,
+        ],
+        data = [
+            executable,
+            target + "_counts",
+            "@llvm//tools:llvm-profdata",
+        ],
+        target_compatible_with = compatible,
+    )
+    for target, executable, compatible in _CASES
+]
