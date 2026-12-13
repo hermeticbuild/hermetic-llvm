@@ -1,0 +1,26 @@
+load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load(":runner.bzl", "declare_runner")
+
+toolchain_type(
+    name = "runner_type",
+    visibility = ["//visibility:public"],
+)
+
+declare_runner(name = "runner")
+
+bzl_library(
+    name = "defs",
+    srcs = [
+        "collect.bzl",
+        "defs.bzl",
+        "merge.bzl",
+        "transitions.bzl",
+        "workload.bzl",
+    ],
+    visibility = ["//:__pkg__"],
+    deps = [
+        "@bazel_lib//lib:strings",
+        "@rules_cc//cc/common",
+        "@rules_cc//cc/toolchains:fdo_profile",
+    ],
+)
