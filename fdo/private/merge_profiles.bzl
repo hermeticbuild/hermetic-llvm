@@ -5,7 +5,7 @@ load(":transitions.bzl", "collect")
 
 visibility("private")
 
-def _merge(ctx, inputs, output, mnemonic):
+def _merge(ctx, inputs, output, *, raw):
     args = ctx.actions.args()
     args.add("merge")
     args.add("-failure-mode", "any")
@@ -17,24 +17,25 @@ def _merge(ctx, inputs, output, mnemonic):
         inputs = inputs,
         outputs = [output],
         execution_requirements = {"supports-path-mapping": "1"},
-        mnemonic = mnemonic,
-        progress_message = "Indexing LLVM profiles for %{label}",
+        mnemonic = "FdoIndex" if raw else "FdoMerge",
+        progress_message = "Indexing LLVM profiles for %{label}" if raw else "Merging LLVM profiles for %{label}",
         toolchain = None,
     )
 
 def _merge_profiles_impl(ctx):
     directories = ctx.attr.collection[RawProfilesInfo].directories
     if len(directories) == 1:
-        _merge(ctx, directories, ctx.outputs.out, "FdoIndex")
+        _merge(ctx, directories, ctx.outputs.out, raw = True)
     else:
-        # llvm-profdata accepts an empty directory alongside a valid one.
-        # Index separately so a program that never flushed its counters fails.
+        # An empty directory contributes no files, so even -failure-mode any
+        # accepts it alongside a valid profile. Index each workload separately
+        # to catch programs that exit without flushing their counters.
         parts = []
         for directory in directories:
             part = ctx.actions.declare_file("%s.parts/%s.profdata" % (ctx.label.name, directory.basename))
-            _merge(ctx, [directory], part, "FdoPart")
+            _merge(ctx, [directory], part, raw = True)
             parts.append(part)
-        _merge(ctx, parts, ctx.outputs.out, "FdoIndex")
+        _merge(ctx, parts, ctx.outputs.out, raw = False)
 
 merge_profiles = rule(
     implementation = _merge_profiles_impl,
