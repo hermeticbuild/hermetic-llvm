@@ -28,20 +28,26 @@ _fdo_binary = rule(
     executable = True,
 )
 
-def _llvm_fdo_binary_impl(name, target, workloads, visibility, **kwargs):
-    profile = declare_fdo_profile(name, program = target, workloads = workloads, **kwargs)
+def _llvm_fdo_binary_impl(name, target, workloads, profile, visibility, **kwargs):
+    labels = declare_fdo_profile(
+        name,
+        program = target,
+        workloads = workloads,
+        profile = profile,
+        **kwargs
+    )
     _fdo_binary(
         name = name,
         target = target,
-        profile = profile.label,
-        index = profile.index,
+        profile = labels.profile,
+        index = labels.index,
         visibility = visibility,
         **kwargs
     )
 
 llvm_fdo_binary = macro(
     implementation = _llvm_fdo_binary_impl,
-    doc = "Train and rebuild an executable using the configured LLVM instrumentation mode.",
+    doc = "Optimize an executable using training workloads or an indexed LLVM profile.",
     inherit_attrs = _fdo_binary,
     attrs = FDO_MACRO_ATTRS,
 )

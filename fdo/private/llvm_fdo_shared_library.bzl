@@ -21,25 +21,35 @@ _fdo_shared_library = rule(
     provides = [CcSharedLibraryInfo],
 )
 
-def _llvm_fdo_shared_library_impl(name, target, driver, workloads, visibility, **kwargs):
-    profile = declare_fdo_profile(name, program = driver, library = target, workloads = workloads, **kwargs)
+def _llvm_fdo_shared_library_impl(name, target, driver, workloads, profile, visibility, **kwargs):
+    if profile == None and driver == None:
+        fail("Training a shared library requires a driver")
+    if profile != None and driver != None:
+        fail("Omit driver when supplying a profile")
+    labels = declare_fdo_profile(
+        name,
+        program = driver,
+        library = target,
+        workloads = workloads,
+        profile = profile,
+        **kwargs
+    )
     _fdo_shared_library(
         name = name,
         target = target,
-        profile = profile.label,
-        index = profile.index,
+        profile = labels.profile,
+        index = labels.index,
         visibility = visibility,
         **kwargs
     )
 
 llvm_fdo_shared_library = macro(
     implementation = _llvm_fdo_shared_library_impl,
-    doc = "Train a shared library through a driver using the configured LLVM instrumentation mode.",
+    doc = "Optimize a shared library using a training driver and workloads or an indexed LLVM profile.",
     inherit_attrs = _fdo_shared_library,
     attrs = FDO_MACRO_ATTRS | {
         "driver": attr.label(
-            mandatory = True,
-            doc = "Executable that lists the library in dynamic_deps and exercises it.",
+            doc = "Required with workloads only. The executable must list the library in dynamic_deps and exercise it.",
         ),
     },
 )

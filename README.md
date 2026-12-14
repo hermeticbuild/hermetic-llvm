@@ -134,7 +134,7 @@ name, which can change `argv[0]`. Supply run arguments explicitly.
   while compiling remotely, use `--strategy=FdoTrain=sandboxed`. The wrapper's
   `exec_properties`, `exec_compatible_with` and execution tags apply to both
   training and profile merging.
-* The wrappers set `--fdo_instrument` and `--fdo_profile`. Leave profile
+* The wrappers set `--fdo_profile` and, for training, `--fdo_instrument`. Leave profile
   generation, profile use and coverage flags unset on the command line.
   The program and its C++ dependencies must support native FDO. The wrapper
   may be `testonly`, but the program and workload inputs must be usable by
@@ -142,11 +142,32 @@ name, which can change `argv[0]`. Supply run arguments explicitly.
 
 For a `cc_shared_library`, load `llvm_fdo_shared_library` from
 `@llvm//fdo:llvm_fdo_shared_library.bzl`.
-Its `driver` must list the original library in `dynamic_deps` and
+When training, its `driver` must list the original library in `dynamic_deps` and
 exercise it during training. Downstream binaries can then put the optimized
 label in their own `dynamic_deps`. The library keeps its original linking
 identity. This requires dynamic linking support, which excludes musl here.
 See the [executable and shared library example](e2e/rules_cc/fdo/BUILD.bazel).
+
+#### Reuse an existing profile
+
+Both wrappers accept `profile` in place of `workloads`. Supply an indexed LLVM
+`.profdata` file or a non-test target that produces exactly one such file.
+Omit `driver` for shared libraries.
+
+```starlark
+llvm_fdo_binary(
+    name = "word_count_release",
+    target = ":word_count",
+    profile = "word_count.profdata",
+)
+```
+
+The wrapper skips instrumentation, training and merging. A checked-in profile
+lets you cross-compile without a worker that can run the target. Use a
+profile representative of the target build. LLVM may discard counts for
+functions whose control flow has changed. The `fdo_profile` output group
+exposes the supplied file. A `filegroup` with `output_group = "fdo_profile"`
+can also pass a training wrapper's profile to another target.
 
 Separately built toolchain runtimes, startup objects and the implicit libc++
 header module no longer inherit application FDO settings, including profiles

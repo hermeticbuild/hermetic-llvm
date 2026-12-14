@@ -20,7 +20,7 @@ _CONFLICTS = [
 def _prepare_impl(settings, _attr):
     for option in _CONFLICTS:
         if settings[option]:
-            fail("Cannot combine workload optimization with %s" % option)
+            fail("Cannot combine an FDO wrapper with %s" % option)
     return {_MODE: "opt"}
 
 # Resolve select() on the wrapper's target in the same configuration as

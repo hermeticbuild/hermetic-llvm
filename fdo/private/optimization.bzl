@@ -3,6 +3,7 @@
 load("@rules_cc//cc/toolchains:fdo_profile.bzl", "fdo_profile")
 load(":collect_profiles.bzl", "collect_profiles")
 load(":merge_profiles.bzl", "merge_profiles")
+load(":profile_input.bzl", "profile_input")
 load(":transitions.bzl", "optimize")
 
 visibility("private")
@@ -16,15 +17,15 @@ def _check_profile_use_impl(target, ctx):
 
 _check_profile_use = aspect(implementation = _check_profile_use_impl)
 
-# Inherit the rule's target and common attributes. The macro supplies
-# both profile labels, so neither is a caller-facing attribute.
+# The wrapper accepts a file. Only the private rule sees the native profile.
 FDO_MACRO_ATTRS = {
     "index": None,
-    "profile": None,
+    "profile": attr.label(
+        allow_single_file = [".profdata"],
+        doc = "An indexed LLVM .profdata file or a target producing one, in place of workloads.",
+    ),
     "workloads": attr.label_list(
-        mandatory = True,
-        allow_empty = False,
-        doc = "Workloads to run on the instrumented program.",
+        doc = "One or more workloads to run on the instrumented program when profile is omitted.",
     ),
 }
 
@@ -37,26 +38,12 @@ def fdo_rule_attrs(**target_kwargs):
             mandatory = True,
             cfg = optimize,
             aspects = [_check_profile_use],
-            doc = "The target to train and rebuild. Configurable labels are selected in opt mode.",
+            doc = "The target to optimize. Configurable labels are selected in opt mode.",
             **target_kwargs
         ),
     }
 
-def declare_fdo_profile(name, *, program, workloads, library = None, **kwargs):
-    """Declare the training graph for a single wrapper.
-
-    Returns:
-        A struct with the native FDO profile label and the indexed file label.
-    """
-    private = {
-        "tags": ["manual"],
-        "target_compatible_with": kwargs.get("target_compatible_with", []),
-        # A non-test cc_toolchain consumes the profile. Bazel enforces
-        # that its inputs are non-test even for a test-only wrapper.
-        "testonly": False,
-        "visibility": ["//visibility:private"],
-    }
-
+def _train(name, program, library, workloads, private, kwargs):
     # Training and indexing own the actions. Pass tags through so Bazel
     # applies the same execution requirements as on the public target.
     tags = kwargs.get("tags") or []
@@ -78,9 +65,34 @@ def declare_fdo_profile(name, *, program, workloads, library = None, **kwargs):
         out = name + ".profdata",
         **action_attrs
     )
+
+def declare_fdo_profile(name, *, program, workloads, profile, library = None, **kwargs):
+    """Declare a native FDO profile from a supplied file or training workloads.
+
+    Returns:
+        A struct with the native FDO profile label and the indexed file label.
+    """
+    private = {
+        "tags": ["manual"],
+        "target_compatible_with": kwargs.get("target_compatible_with", []),
+        # A non-test cc_toolchain consumes the profile. Bazel enforces
+        # that its inputs are non-test even for a test-only wrapper.
+        "testonly": False,
+        "visibility": ["//visibility:private"],
+    }
+    if profile != None:
+        profile_input(
+            name = name + "_index",
+            src = profile,
+            workloads = workloads,
+            **private
+        )
+    else:
+        _train(name, program, library, workloads, private, kwargs)
+
     fdo_profile(
         name = name + "_profile",
         profile = name + "_index",
         **private
     )
-    return struct(label = name + "_profile", index = name + "_index")
+    return struct(profile = name + "_profile", index = name + "_index")

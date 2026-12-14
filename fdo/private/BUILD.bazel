@@ -62,11 +62,18 @@ bzl_library(
     deps = [
         ":collect_profiles",
         ":merge_profiles",
+        ":profile_input",
         ":transitions",
         # In rules_cc 0.2.29 only the aggregate includes the compatibility
         # proxy loaded by fdo_profile.bzl during documentation extraction.
         "@rules_cc//cc/toolchains:toolchain_rules",
     ],
+)
+
+bzl_library(
+    name = "profile_input",
+    srcs = ["profile_input.bzl"],
+    deps = [":transitions"],
 )
 
 bzl_library(
