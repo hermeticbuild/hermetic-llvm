@@ -48,6 +48,7 @@ def _collect_profiles_impl(ctx):
             outputs = [directory],
             arguments = [args],
             # A driver and its shared libraries can each write a profile.
+            # Keep training unmapped until Bazel can map paths in action env.
             env = dict(workload.env, LLVM_PROFILE_FILE = directory.path + "/%m.profraw"),
             mnemonic = "FdoTrain",
             progress_message = "Training %s with %s" % (program.label, target.label),

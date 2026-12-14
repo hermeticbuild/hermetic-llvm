@@ -16,6 +16,7 @@ def _merge(ctx, inputs, output, mnemonic):
         arguments = [args],
         inputs = inputs,
         outputs = [output],
+        execution_requirements = {"supports-path-mapping": "1"},
         mnemonic = mnemonic,
         progress_message = "Indexing LLVM profiles for %{label}",
         toolchain = None,
