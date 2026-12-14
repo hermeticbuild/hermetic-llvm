@@ -44,40 +44,36 @@ def fdo_rule_attrs(**target_kwargs):
         ),
     }
 
-def _train(name, program, library, workloads, private, kwargs, base_profile):
-    # Training and indexing own the actions. Pass tags through so Bazel
-    # applies the same execution requirements as on the public target.
-    tags = kwargs.get("tags") or []
-    action_attrs = private | {
-        "exec_compatible_with": kwargs.get("exec_compatible_with"),
-        "exec_properties": kwargs.get("exec_properties"),
-        "tags": tags if "manual" in tags else tags + ["manual"],
-    }
+def _train(name, *, training, base_profile):
     collect_profiles(
         name = name + "_collect",
-        program = program,
+        program = training.program,
         base_profile = base_profile,
-        library = library,
-        workloads = workloads,
-        **action_attrs
+        library = training.library,
+        workloads = training.workloads,
+        **training.action_attrs
     )
     merge_profiles(
         name = name + "_index",
         collection = name + "_collect",
         out = name + ".profdata",
-        **action_attrs
+        **training.action_attrs
     )
 
-def _declare_profile(name, profile, workloads, private, training, base_profile = None):
+def _declare_profile(name, *, profile, private, training, base_profile = None):
     if profile != None:
         profile_input(
             name = name + "_index",
             src = profile,
-            workloads = workloads,
+            workloads = training.workloads,
             **private
         )
     else:
-        _train(name, workloads = workloads, private = private, base_profile = base_profile, **training)
+        _train(
+            name,
+            training = training,
+            base_profile = base_profile,
+        )
 
     fdo_profile(
         name = name + "_profile",
@@ -96,9 +92,39 @@ def declare_fdo_profile(name, *, program, workloads, profile, library = None, tr
         "testonly": False,
         "visibility": ["//visibility:private"],
     }
-    training = dict(program = program, library = library, kwargs = kwargs)
-    base = _declare_profile(name, profile, workloads, private, training)
+
+    # Training and indexing own the actions. Pass tags through so Bazel
+    # applies the same execution requirements as on the public target.
+    tags = kwargs.get("tags") or []
+    action_attrs = private | {
+        "exec_compatible_with": kwargs.get("exec_compatible_with"),
+        "exec_properties": kwargs.get("exec_properties"),
+        "tags": tags if "manual" in tags else tags + ["manual"],
+    }
+    training = struct(
+        program = program,
+        library = library,
+        workloads = workloads,
+        action_attrs = action_attrs,
+    )
+    base = _declare_profile(
+        name,
+        profile = profile,
+        private = private,
+        training = training,
+    )
+    cs = None
     if train_cs or late != None:
-        cs = _declare_profile(name + "_cs", late, workloads, private, training, base_profile = base.profile)
-        return dict(profile = base.profile, index = base.index, cs_profile = cs.profile, cs_index = cs.index)
-    return dict(profile = base.profile, index = base.index)
+        cs = _declare_profile(
+            name + "_cs",
+            profile = late,
+            private = private,
+            training = training,
+            base_profile = base.profile,
+        )
+    return struct(
+        profile = base.profile,
+        index = base.index,
+        cs_profile = cs.profile if cs else None,
+        cs_index = cs.index if cs else None,
+    )

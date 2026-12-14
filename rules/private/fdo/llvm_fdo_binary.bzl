@@ -39,8 +39,12 @@ def _llvm_fdo_binary_impl(name, target, workloads, profile, visibility, **kwargs
     _fdo_binary(
         name = name,
         target = target,
+        profile = labels.profile,
+        index = labels.index,
+        cs_profile = labels.cs_profile,
+        cs_index = labels.cs_index,
         visibility = visibility,
-        **(labels | kwargs)
+        **kwargs
     )
 
 llvm_fdo_binary = macro(
