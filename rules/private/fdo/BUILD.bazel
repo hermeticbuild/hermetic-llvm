@@ -90,4 +90,5 @@ bzl_library(
 bzl_library(
     name = "transitions",
     srcs = ["transitions.bzl"],
+    deps = ["@bazel_features//:features"],
 )

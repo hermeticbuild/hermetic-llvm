@@ -18,26 +18,39 @@ _PATH_ESCAPE_REPLACEMENTS = {
     "%": "_P",
 }
 
-_DriverInfo = provider(
-    doc = "The shared libraries explicitly linked by the training program.",
-    fields = {"libraries": "Labels of the driver's direct dynamic dependencies."},
+_TargetInfo = provider(
+    doc = "Target settings used to check training and profile use.",
+    fields = {
+        "disabled_features": "Features disabled on the target or its package.",
+        "libraries": "Labels of the driver's direct dynamic dependencies.",
+    },
 )
 
-def _driver_impl(target, ctx):
-    if "fdo_instrument" in ctx.disabled_features:
-        fail("Training %s requires the fdo_instrument feature" % target.label)
-    return [_DriverInfo(libraries = [dep.label for dep in getattr(ctx.rule.attr, "dynamic_deps", [])])]
+def _target_impl(_target, ctx):
+    return [_TargetInfo(
+        disabled_features = ctx.disabled_features,
+        libraries = [dep.label for dep in getattr(ctx.rule.attr, "dynamic_deps", [])],
+    )]
 
-_driver = aspect(implementation = _driver_impl)
+fdo_target = aspect(implementation = _target_impl)
+
+def require_features(target, features):
+    """Catch features disabled by the package or target, invisible to transitions."""
+    for feature in features:
+        if feature in target[_TargetInfo].disabled_features:
+            fail("FDO on %s requires the %s feature" % (target.label, feature))
 
 def _escape_label(label):
     return "".join([_PATH_ESCAPE_REPLACEMENTS.get(c, c) for c in str(label).elems()])
 
 def _collect_profiles_impl(ctx):
     [program] = ctx.attr.program
+    required = ["cs_fdo_instrument", "fdo_optimize"] if ctx.attr.base_profile else ["fdo_instrument"]
+    require_features(program, required)
     if ctx.attr.library:
         [library] = ctx.attr.library
-        if library.label not in program[_DriverInfo].libraries:
+        require_features(library, required)
+        if library.label not in program[_TargetInfo].libraries:
             fail("%s must list %s in dynamic_deps" % (program.label, library.label))
 
     directories = []
@@ -70,12 +83,13 @@ def _collect_profiles_impl(ctx):
 collect_profiles = rule(
     implementation = _collect_profiles_impl,
     attrs = {
-        "library": attr.label(cfg = instrument),
+        "base_profile": attr.label(),
+        "library": attr.label(cfg = instrument, aspects = [fdo_target]),
         "program": attr.label(
             mandatory = True,
             executable = True,
             cfg = instrument,
-            aspects = [_driver],
+            aspects = [fdo_target],
         ),
         "workloads": attr.label_list(mandatory = True, allow_empty = False, providers = [WorkloadInfo]),
     },
