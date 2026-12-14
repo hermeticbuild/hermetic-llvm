@@ -16,9 +16,9 @@ def _check_profile_use_impl(target, ctx):
 
 _check_profile_use = aspect(implementation = _check_profile_use_impl)
 
-# Inherit the product's target and common attributes. The macro supplies
+# Inherit the rule's target and common attributes. The macro supplies
 # both profile labels, so neither is a caller-facing attribute.
-OPTIMIZATION_ATTRS = {
+FDO_MACRO_ATTRS = {
     "index": None,
     "profile": None,
     "workloads": attr.label_list(
@@ -28,8 +28,8 @@ OPTIMIZATION_ATTRS = {
     ),
 }
 
-def optimized_attrs(**target_kwargs):
-    """Attributes shared by the rules that expose the final product."""
+def fdo_rule_attrs(**target_kwargs):
+    """Attributes shared by the binary and shared library rules."""
     return {
         "index": attr.label(mandatory = True, allow_single_file = [".profdata"]),
         "profile": attr.label(mandatory = True),
@@ -42,8 +42,12 @@ def optimized_attrs(**target_kwargs):
         ),
     }
 
-def declare_optimized_target(name, *, product, target, workloads, visibility, driver = None, **kwargs):
-    """Wire the product and its profile output group to one training run per workload."""
+def declare_fdo_profile(name, *, program, workloads, library = None, **kwargs):
+    """Declare the training graph for a single wrapper.
+
+    Returns:
+        A struct with the native FDO profile label and the indexed file label.
+    """
     private = {
         "tags": ["manual"],
         "target_compatible_with": kwargs.get("target_compatible_with", []),
@@ -63,8 +67,8 @@ def declare_optimized_target(name, *, product, target, workloads, visibility, dr
     }
     collect_profiles(
         name = name + "_collect",
-        program = driver if driver != None else target,
-        library = target if driver != None else None,
+        program = program,
+        library = library,
         workloads = workloads,
         **action_attrs
     )
@@ -79,11 +83,4 @@ def declare_optimized_target(name, *, product, target, workloads, visibility, dr
         profile = name + "_index",
         **private
     )
-    product(
-        name = name,
-        target = target,
-        profile = name + "_profile",
-        index = name + "_index",
-        visibility = visibility,
-        **kwargs
-    )
+    return struct(label = name + "_profile", index = name + "_index")

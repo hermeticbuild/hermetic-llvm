@@ -1,7 +1,7 @@
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@llvm//fdo:llvm_optimized_binary.bzl", "llvm_optimized_binary")
-load("@llvm//fdo:llvm_optimized_shared_library.bzl", "llvm_optimized_shared_library")
+load("@llvm//fdo:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//fdo:llvm_fdo_shared_library.bzl", "llvm_fdo_shared_library")
 load("@llvm//fdo:llvm_workload.bzl", "llvm_workload")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -39,7 +39,7 @@ cc_binary(
     deps = [":math"],
 )
 
-llvm_optimized_binary(
+llvm_fdo_binary(
     name = "disabled_wrapper",
     tags = ["manual"],
     target = ":disabled",
@@ -80,7 +80,7 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
-llvm_optimized_binary(
+llvm_fdo_binary(
     name = "optimized",
     testonly = True,
     # Training and profile use must select the same app even under fastbuild.
@@ -103,7 +103,7 @@ write_file(
     is_executable = True,
 )
 
-llvm_optimized_binary(
+llvm_fdo_binary(
     name = "bad_%p",
     tags = ["manual"],
     target = ":stub",
@@ -149,7 +149,7 @@ cc_binary(
     deps = [":math"],
 )
 
-llvm_optimized_shared_library(
+llvm_fdo_shared_library(
     name = "optimized_shared",
     testonly = True,
     driver = ":driver",

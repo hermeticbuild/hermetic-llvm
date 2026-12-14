@@ -1,11 +1,11 @@
 """Build the executable variant of a profiled target."""
 
-load(":optimization.bzl", "OPTIMIZATION_ATTRS", "declare_optimized_target", "optimized_attrs")
+load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs")
 load(":transitions.bzl", "prepare")
 
 visibility("//fdo")
 
-def _optimized_binary_impl(ctx):
+def _fdo_binary_impl(ctx):
     [target] = ctx.attr.target
     executable = ctx.executable.target
     name = ctx.label.name
@@ -21,24 +21,27 @@ def _optimized_binary_impl(ctx):
         providers.append(target[RunEnvironmentInfo])
     return providers
 
-_optimized_binary = rule(
-    implementation = _optimized_binary_impl,
-    attrs = optimized_attrs(executable = True),
+_fdo_binary = rule(
+    implementation = _fdo_binary_impl,
+    attrs = fdo_rule_attrs(executable = True),
     cfg = prepare,
     executable = True,
 )
 
-def _llvm_optimized_binary_impl(name, visibility, **kwargs):
-    declare_optimized_target(
+def _llvm_fdo_binary_impl(name, target, workloads, visibility, **kwargs):
+    profile = declare_fdo_profile(name, program = target, workloads = workloads, **kwargs)
+    _fdo_binary(
         name = name,
-        product = _optimized_binary,
+        target = target,
+        profile = profile.label,
+        index = profile.index,
         visibility = visibility,
         **kwargs
     )
 
-llvm_optimized_binary = macro(
-    implementation = _llvm_optimized_binary_impl,
+llvm_fdo_binary = macro(
+    implementation = _llvm_fdo_binary_impl,
     doc = "Train and rebuild an executable using the configured LLVM instrumentation mode.",
-    inherit_attrs = _optimized_binary,
-    attrs = OPTIMIZATION_ATTRS,
+    inherit_attrs = _fdo_binary,
+    attrs = FDO_MACRO_ATTRS,
 )
