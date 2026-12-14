@@ -14,11 +14,9 @@ def _runtime_library_search_directories_test_impl(ctx):
     env = analysistest.begin(ctx)
     cc_toolchain = find_cpp_toolchain(ctx)
 
-    # rules_cc gives cc_test links an $EXEC_ORIGIN rpath when
-    # static_link_cpp_runtimes is enabled, which only works at Google, so the
-    # toolchain adds the $ORIGIN one. Every other link, and every link when
-    # static_link_cpp_runtimes is disabled, already gets the $ORIGIN rpath from
-    # rules_cc, so it must not be added twice.
+    # Every link gets the $ORIGIN rpath exactly once. $EXEC_ORIGIN, which
+    # rules_cc uses for cc_test links when static_link_cpp_runtimes is enabled,
+    # is only expanded by Google's dynamic loader.
     for static_link_cpp_runtimes in [True, False]:
         feature_configuration = cc_common.configure_features(
             ctx = ctx,
@@ -55,16 +53,14 @@ def _runtime_library_search_directories_test_impl(ctx):
                     count,
                     command_line,
                 ))
-            if static_link_cpp_runtimes and is_cc_test:
-                exec_rpath = "$EXEC_ORIGIN/" + _SEARCH_DIR
-                count = len([arg for arg in command_line if arg == exec_rpath])
-                if count != 1:
-                    fail("%s: expected one %s rpath for cc_test with static_link_cpp_runtimes, got %d: %s" % (
-                        ctx.label,
-                        exec_rpath,
-                        count,
-                        command_line,
-                    ))
+            exec_rpaths = [arg for arg in command_line if arg.startswith("$EXEC_ORIGIN")]
+            if exec_rpaths:
+                fail("%s: unexpected $EXEC_ORIGIN rpath (static_link_cpp_runtimes=%s, is_cc_test=%s): %s" % (
+                    ctx.label,
+                    static_link_cpp_runtimes,
+                    is_cc_test,
+                    command_line,
+                ))
     return analysistest.end(env)
 
 runtime_library_search_directories_test = rule(

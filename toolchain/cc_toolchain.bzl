@@ -119,7 +119,6 @@ def cc_toolchain(
             "@llvm//toolchain/features:layering_check",
             "@rules_cc//cc/toolchains/args/layering_check:use_module_maps",
             "@llvm//toolchain/features:static_link_cpp_runtimes",
-            "@llvm//toolchain/features/runtime_library_search_directories:feature",
             "@llvm//toolchain/features:parse_headers",
             "@llvm//toolchain/features/header_modules:all_header_module_features",
             "@llvm//toolchain/features:external_include_paths",
@@ -165,7 +164,6 @@ def cc_toolchain(
             "@platforms//os:linux": [
                 "@llvm//toolchain/features/interface_libraries:feature",
                 "@llvm//toolchain/features:static_link_cpp_runtimes",
-                "@llvm//toolchain/features/runtime_library_search_directories:feature",
             ],
             "@platforms//os:macos": [
                 "@llvm//toolchain/features/interface_libraries:feature",
@@ -176,11 +174,9 @@ def cc_toolchain(
                 # required for the toolchain to consult dynamic_runtime_lib; it is
                 # a no-op for the (empty) macOS C++ runtime libs.
                 "@llvm//toolchain/features:static_link_cpp_runtimes",
-                "@llvm//toolchain/features/runtime_library_search_directories:feature",
             ],
             "@platforms//os:windows": [
                 "@llvm//toolchain/features:static_link_cpp_runtimes",
-                "@llvm//toolchain/features/runtime_library_search_directories:feature",
                 "@rules_cc//cc/toolchains/args/def_file:def_file",
                 "@llvm//toolchain/features:targets_windows",
             ],
