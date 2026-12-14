@@ -68,7 +68,8 @@ llvm_workload(
 )
 
 llvm_workload(
-    name = "two",
+    # A workload label must not introduce LLVM_PROFILE_FILE substitutions.
+    name = "two_%m",
     args = ["$(execpath :numbers)"],
     data = [":numbers"],
     env = {"EXPECTED": "10"},
@@ -90,7 +91,7 @@ llvm_fdo_binary(
     target_compatible_with = _COMPATIBLE,
     workloads = [
         ":one",
-        ":two",
+        ":two_%m",
     ],
 )
 
@@ -155,7 +156,7 @@ llvm_fdo_shared_library(
     target_compatible_with = _SHARED_COMPATIBLE,
     workloads = [
         ":one",
-        ":two",
+        ":two_%m",
     ],
 )
 

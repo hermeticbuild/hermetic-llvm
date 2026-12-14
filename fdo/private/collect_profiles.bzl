@@ -7,6 +7,17 @@ visibility("private")
 
 _RUNNER = Label("//fdo/private:runner_type")
 
+# Follow rules_cc's private cc_common.escape_label convention. LLVM also
+# interprets '%' in LLVM_PROFILE_FILE, even in directory names.
+_PATH_ESCAPE_REPLACEMENTS = {
+    "_": "_U",
+    "/": "_S",
+    "\\": "_B",
+    ":": "_C",
+    "@": "_A",
+    "%": "_P",
+}
+
 _DriverInfo = provider(
     doc = "The shared libraries explicitly linked by the training program.",
     fields = {"libraries": "Labels of the driver's direct dynamic dependencies."},
@@ -19,8 +30,8 @@ def _driver_impl(target, ctx):
 
 _driver = aspect(implementation = _driver_impl)
 
-def _label(target):
-    return str(target.label)
+def _escape_label(label):
+    return "".join([_PATH_ESCAPE_REPLACEMENTS.get(c, c) for c in str(label).elems()])
 
 def _collect_profiles_impl(ctx):
     [program] = ctx.attr.program
@@ -30,12 +41,11 @@ def _collect_profiles_impl(ctx):
             fail("%s must list %s in dynamic_deps" % (program.label, library.label))
 
     directories = []
-    for target in sorted(ctx.attr.workloads, key = _label):
+    for target in sorted(ctx.attr.workloads, key = lambda t: str(t.label)):
         workload = target[WorkloadInfo]
 
         # Give each workload a stable path when other workloads change.
-        # '%' introduces substitutions in LLVM_PROFILE_FILE.
-        key = _label(target).replace("_", "__").replace("/", "_s").replace(":", "_c").replace("%", "_p")
+        key = _escape_label(target.label)
         directory = ctx.actions.declare_directory("%s.raw/%s" % (ctx.label.name, key))
         if "%" in directory.path:
             fail("LLVM_PROFILE_FILE interprets '%' in the output path: " + directory.path)
