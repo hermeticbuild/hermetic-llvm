@@ -44,47 +44,49 @@ def fdo_rule_attrs(**target_kwargs):
         ),
     }
 
-def _train(name, *, training, base_profile):
-    collect_profiles(
-        name = name + "_collect",
-        program = training.program,
-        base_profile = base_profile,
-        library = training.library,
-        workloads = training.workloads,
-        **training.action_attrs
-    )
-    merge_profiles(
-        name = name + "_index",
-        collection = name + "_collect",
-        out = name + ".profdata",
-        **training.action_attrs
-    )
-
-def _declare_profile(name, *, profile, private, training, base_profile = None):
+def _declare_profile(
+        name,
+        *,
+        profile,
+        program,
+        library,
+        workloads,
+        private_attrs,
+        action_attrs,
+        base_profile = None):
     if profile != None:
         profile_input(
             name = name + "_index",
             src = profile,
-            workloads = training.workloads,
-            **private
+            workloads = workloads,
+            **private_attrs
         )
     else:
-        _train(
-            name,
-            training = training,
+        collect_profiles(
+            name = name + "_collect",
+            program = program,
             base_profile = base_profile,
+            library = library,
+            workloads = workloads,
+            **action_attrs
+        )
+        merge_profiles(
+            name = name + "_index",
+            collection = name + "_collect",
+            out = name + ".profdata",
+            **action_attrs
         )
 
     fdo_profile(
         name = name + "_profile",
         profile = name + "_index",
-        **private
+        **private_attrs
     )
     return struct(profile = name + "_profile", index = name + "_index")
 
 def declare_fdo_profile(name, *, program, workloads, profile, library = None, train_cs = False, late = None, **kwargs):
     """Declare the native profiles and indexed files for both wrapper rules."""
-    private = {
+    private_attrs = {
         "tags": ["manual"],
         "target_compatible_with": kwargs.get("target_compatible_with", []),
         # A non-test cc_toolchain consumes the profile. Bazel enforces
@@ -96,30 +98,30 @@ def declare_fdo_profile(name, *, program, workloads, profile, library = None, tr
     # Training and indexing own the actions. Pass tags through so Bazel
     # applies the same execution requirements as on the public target.
     tags = kwargs.get("tags") or []
-    action_attrs = private | {
+    action_attrs = private_attrs | {
         "exec_compatible_with": kwargs.get("exec_compatible_with"),
         "exec_properties": kwargs.get("exec_properties"),
         "tags": tags if "manual" in tags else tags + ["manual"],
     }
-    training = struct(
-        program = program,
-        library = library,
-        workloads = workloads,
-        action_attrs = action_attrs,
-    )
     base = _declare_profile(
         name,
         profile = profile,
-        private = private,
-        training = training,
+        program = program,
+        library = library,
+        workloads = workloads,
+        private_attrs = private_attrs,
+        action_attrs = action_attrs,
     )
     cs = None
     if train_cs or late != None:
         cs = _declare_profile(
             name + "_cs",
             profile = late,
-            private = private,
-            training = training,
+            program = program,
+            library = library,
+            workloads = workloads,
+            private_attrs = private_attrs,
+            action_attrs = action_attrs,
             base_profile = base.profile,
         )
     return struct(
