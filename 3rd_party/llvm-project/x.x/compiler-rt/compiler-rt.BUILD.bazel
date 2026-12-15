@@ -297,6 +297,7 @@ filegroup(
     name = "builtins_x86_80_bit_sources",
     srcs = [
         "lib/builtins/divxc3.c",
+        "lib/builtins/extendhfxf2.c",
         "lib/builtins/extendxftf2.c",
         "lib/builtins/fixunsxfdi.c",
         "lib/builtins/fixunsxfsi.c",
@@ -310,6 +311,7 @@ filegroup(
         "lib/builtins/mulxc3.c",
         "lib/builtins/powixf2.c",
         "lib/builtins/trunctfxf2.c",
+        "lib/builtins/truncxfhf2.c",
     ],
 )
 
