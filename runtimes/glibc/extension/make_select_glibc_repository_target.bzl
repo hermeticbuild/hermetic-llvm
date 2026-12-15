@@ -1,4 +1,5 @@
-load("//constraints/libc:libc_versions.bzl", "DEFAULT_LIBC", "GLIBCS", "glibc_supported")
+load("@glibc//:glibc_versions.bzl", "GLIBC_VERSIONS")
+load("//constraints/libc:libc_versions.bzl", "DEFAULT_LIBC", "glibc_supported")
 load("//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS")
 load(":glibc.bzl", "glibc_triple")
 
@@ -8,7 +9,7 @@ def declare_glibc_repository_target(name, bazel_repository, bazel_target, archit
     for (target_os, target_arch) in LIBC_SUPPORTED_TARGETS:
         triple = glibc_triple(target_os, target_arch)
         versions = {}
-        for libc_version in GLIBCS + ["unconstrained"]:
+        for libc_version in ["gnu.{}".format(version) for version in GLIBC_VERSIONS] + ["unconstrained"]:
             apparent_libc_value = libc_version if libc_version != "unconstrained" else DEFAULT_LIBC
 
             # libc constraint values are "gnu.X.Y"; the glibc repos are keyed

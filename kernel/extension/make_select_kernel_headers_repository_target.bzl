@@ -28,6 +28,9 @@ def _linux_kernel_headers_version(kernel_version):
 
     return LINUX_KERNEL_VERSION_MAP[kernel_version]
 
+def _indexed_linux_kernel_versions():
+    return [kernel_version for kernel_version in LINUX_KERNEL_VERSIONS if kernel_version in LINUX_KERNEL_VERSION_MAP]
+
 def _make_select_kernel_headers_repository_target_for_linux_kernel(kernel_version, bazel_target):
     """Select the right kernel headers repository based on the target architecture."""
     selection = {}
@@ -71,7 +74,7 @@ def _make_select_kernel_headers_repository_target_from_linux_kernel(bazel_target
     """Select explicit Linux kernel constraints, falling back to the configured default."""
     selection = {
         "@llvm//constraints/kernel/linux:{}".format(kernel_version): _version_alias_name(kernel_version, bazel_target)
-        for kernel_version in LINUX_KERNEL_VERSIONS
+        for kernel_version in _indexed_linux_kernel_versions()
     }
     selection["@llvm//constraints/kernel/linux:unconstrained"] = _fallback_alias_name(bazel_target)
 
@@ -96,7 +99,7 @@ def declare_kernel_headers_repository_target(name, bazel_target = None, **kwargs
             actual = _make_select_kernel_headers_repository_target_for_linux_kernel(DEFAULT_LINUX_KERNEL_VERSION, bazel_target),
         )
 
-    for kernel_version in LINUX_KERNEL_VERSIONS:
+    for kernel_version in _indexed_linux_kernel_versions():
         native.alias(
             name = _version_alias_name(kernel_version, name),
             actual = _make_select_kernel_headers_repository_target_for_linux_kernel(kernel_version, bazel_target),
