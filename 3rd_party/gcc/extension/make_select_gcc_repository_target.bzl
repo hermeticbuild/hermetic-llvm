@@ -1,4 +1,5 @@
-load("//3rd_party/gcc:version.bzl", "DEFAULT_GCC_VERSION", "GCC_VERSIONS", "gcc_repo_name", "libstdcxx_constraint_label")
+load("@gcc//:gcc_versions.bzl", "GCC_VERSIONS")
+load("//3rd_party/gcc:version.bzl", "DEFAULT_GCC_VERSION", "gcc_repo_name", "libstdcxx_constraint_label")
 
 def make_select_gcc_repository_target(bazel_target):
     choices = {
