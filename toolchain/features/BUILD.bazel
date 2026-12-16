@@ -213,6 +213,11 @@ cc_feature(
     feature_name = "skip_virtual_includes",
 )
 
+cc_feature(
+    name = "libc_before_pthread",
+    feature_name = "libc_before_pthread",
+)
+
 # --icf=safe is LLD/ELF-only: sanitizer runtimes forbid ICF, wasm and Windows
 # don't support it, and macOS links with ld64 (which rejects the flag). Grouped
 # via match_any so overlapping conditions (e.g. macOS + a sanitizer) don't
