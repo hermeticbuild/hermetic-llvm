@@ -1,3 +1,4 @@
+load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo", "bool_flag", "bool_setting", "string_flag")
 
 OPTIMIZATION_MODES = [
@@ -250,6 +251,14 @@ def config_settings():
             build_setting_default = False,
         )
         _declare_sanitizer_config_setting(setting)
+
+    # Bazel 8 does not support scope on label flags.
+    order_file_attrs = {"scope": "target"} if bazel_features.rules.label_build_setting_has_scope else {}
+    native.label_flag(
+        name = "order_file",
+        build_setting_default = ":no_order_file",
+        **order_file_attrs
+    )
 
     # Only --fdo_instrument enables ordinary profile generation.
     string_flag(

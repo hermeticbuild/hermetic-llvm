@@ -95,6 +95,43 @@ compile actions inherit `-ftemporal-profile`. Other compilers must implement
 the same mode when generating profiles. Their rules can read
 `@llvm//config:fdo_instrumentation` through Skylib's `BuildSettingInfo`.
 
+#### Link with an order file
+
+On Linux and macOS, add `llvm_order_file` directly to the binary or
+`cc_shared_library` whose functions you want to order. Putting it on a
+reusable library propagates its linker input to downstream products.
+
+```starlark
+load("@llvm//rules:llvm_order_file.bzl", "llvm_order_file")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+llvm_order_file(
+    name = "layout",
+    src = "@llvm//config:order_file",
+)
+
+cc_binary(
+    name = "app",
+    srcs = ["main.cc"],
+    deps = [":layout"],
+)
+```
+
+```sh
+bazel build -c opt //:app
+bazel build -c opt --@llvm//config:order_file=//profiles:startup.order //:app
+```
+
+The first build uses the default layout. The second uses a text file with
+one linker symbol per line in the desired order. Use the spelling shown by
+`llvm-nm`, including leading underscores on macOS. ELF needs separate
+function sections, which this toolchain enables in `opt`. In other modes,
+compile the functions with `-ffunction-sections`.
+
+For a fixed layout, set `src` directly to a source file or a target producing
+one order file. Supply one layout per link. Ordering alone requires neither
+compiler FDO nor a training worker.
+
 ### Profile-guided optimization with workloads
 
 Wrap an existing C++ binary and describe how to run it.
