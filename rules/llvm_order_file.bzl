@@ -1,5 +1,6 @@
 """Supply an order file to the selected product's link."""
 
+load("@bazel_features//:features.bzl", "bazel_features")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
@@ -8,13 +9,19 @@ visibility("public")
 def _llvm_order_file_impl(ctx):
     if ctx.attr.src.label == Label("//config:no_order_file"):
         return [CcInfo()]
+
+    # Bazel 8 propagates label flags to the exec configuration.
+    if bazel_features.rules.is_tool_configuration_public and ctx.configuration.is_tool_configuration():
+        return [CcInfo()]
     if len(ctx.files.src) != 1:
         fail("src must produce exactly one order file", attr = "src")
     order = ctx.files.src[0]
+
+    # -Wl, splits paths containing commas into multiple linker arguments.
     if ctx.target_platform_has_constraint(ctx.attr._linux[platform_common.ConstraintValueInfo]):
-        flag = "-Wl,--symbol-ordering-file=" + order.path
+        flags = ["-Xlinker", "--symbol-ordering-file=" + order.path]
     elif ctx.target_platform_has_constraint(ctx.attr._macos[platform_common.ConstraintValueInfo]):
-        flag = "-Wl,-order_file," + order.path
+        flags = ["-Xlinker", "-order_file", "-Xlinker", order.path]
     else:
         fail("llvm_order_file supports Linux and macOS targets")
 
@@ -30,7 +37,7 @@ def _llvm_order_file_impl(ctx):
     linker_input = cc_common.create_linker_input(
         owner = ctx.label,
         libraries = depset([library]),
-        user_link_flags = [flag],
+        user_link_flags = flags,
         additional_inputs = depset([order]),
     )
     return [CcInfo(linking_context = cc_common.create_linking_context(

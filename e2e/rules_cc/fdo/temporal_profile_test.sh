@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+"$3"
+
 # Both workloads contribute their first calls and ordinary execution counts.
 profile="$("$1" show --counts --function twice --temporal-profile-traces "$2")"
 echo "$profile"

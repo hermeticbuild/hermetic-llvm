@@ -74,7 +74,7 @@ directory. `LLVM_PROFILE_FILE` overrides the output location. All modes use
 
 Use `ir_temporal` to record the first call to each function alongside IR
 execution counts. Run each startup workload separately and merge the raw
-profiles with the matching LLVM release. For example, on a compatible host:
+profiles with the matching LLVM release. On a compatible host, run
 
 ```sh
 profiles="$(mktemp -d)"
@@ -122,8 +122,9 @@ bazel build -c opt //:app
 bazel build -c opt --@llvm//config:order_file=//profiles:startup.order //:app
 ```
 
-The first build uses the default layout. The second uses a text file with
-one linker symbol per line in the desired order. Use the spelling shown by
+The first build uses the default layout. For the second, declare
+`exports_files(["startup.order"])` in `profiles/BUILD.bazel`. List one linker
+symbol per line in the desired order. Use the spelling shown by
 `llvm-nm`, including leading underscores on macOS. ELF needs separate
 function sections, which this toolchain enables in `opt`. In other modes,
 compile the functions with `-ffunction-sections`.
@@ -132,13 +133,57 @@ For a fixed layout, set `src` directly to a source file or a target producing
 one order file. Supply one layout per link. Ordering alone requires neither
 compiler FDO nor a training worker.
 
+#### Derive a link order from a profile
+
+The same indexed profile can guide compiler optimization, link order, or
+both. Place `startup.profdata` in the `profiles` package and declare both
+consumers in `profiles/BUILD.bazel`.
+
+```starlark
+load("@llvm//rules:llvm_profdata_order.bzl", "llvm_profdata_order")
+load("@rules_cc//cc/toolchains:fdo_profile.bzl", "fdo_profile")
+
+llvm_profdata_order(
+    name = "startup_order",
+    profile = "startup.profdata",
+    visibility = ["//visibility:public"],
+)
+
+fdo_profile(
+    name = "counts",
+    profile = "startup.profdata",
+    visibility = ["//visibility:public"],
+)
+```
+
+```sh
+# Inspect or export the generated .order file.
+bazel build //profiles:startup_order
+
+# Order the app above without using profile counts during compilation.
+bazel build -c opt --@llvm//config:order_file=//profiles:startup_order //:app
+
+# Use both consumers in one build.
+bazel build -c opt --fdo_profile=//profiles:counts \
+    --@llvm//config:order_file=//profiles:startup_order //:app
+```
+
+`llvm_profdata_order` runs `llvm-profdata order` on the execution platform.
+It requires at least one usable temporal trace and adds the usual leading
+underscore for macOS targets. Inlining and dead code elimination can remove
+symbols from the final image. Check the surviving order with `llvm-nm -n`.
+
+When generating an order from the same application's workloads, select it
+through `@llvm//config:order_file` so the training build can clear that
+dependency. A fixed dependency on its own training result would form a cycle.
+
 ### Profile-guided optimization with workloads
 
 Wrap an existing C++ binary and describe how to run it.
 Building the wrapper instruments the binary, runs each workload, combines
 the counts and rebuilds the binary in `opt` mode. The wrapper resolves
 `select()` on `target` in `opt` mode for both builds. Training uses IR
-counters by default and honors `--@llvm//config:fdo_instrumentation=frontend`.
+counters by default and honors `--@llvm//config:fdo_instrumentation`.
 Building the original target alone still skips training.
 
 The examples were tested with Bazel 8.9 and 9.3. The runner relies on

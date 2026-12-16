@@ -1,4 +1,5 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load(":runner.bzl", "declare_runner")
 
 package(default_visibility = ["//visibility:private"])
@@ -6,6 +7,11 @@ package(default_visibility = ["//visibility:private"])
 toolchain_type(name = "runner_type")
 
 declare_runner(name = "training_runner")
+
+sh_binary(
+    name = "profdata_order",
+    srcs = ["profdata_order.sh"],
+)
 
 bzl_library(
     name = "llvm_fdo_binary",
@@ -29,6 +35,13 @@ bzl_library(
 )
 
 bzl_library(
+    name = "llvm_profdata_order",
+    srcs = ["llvm_profdata_order.bzl"],
+    visibility = ["//rules:__pkg__"],
+    deps = [":transitions"],
+)
+
+bzl_library(
     name = "llvm_workload",
     srcs = ["llvm_workload.bzl"],
     visibility = ["//rules:__pkg__"],
@@ -44,6 +57,7 @@ bzl_library(
     deps = [
         ":providers",
         ":transitions",
+        "@bazel_skylib//rules:common_settings",
     ],
 )
 
