@@ -29,8 +29,19 @@ stage0_bin_dir_probe = rule(
     },
 )
 
-def _plain_impl(_settings, _attr):
+_FEATURES = "//command_line_option:features"
+
+# Features a coverage build or a Rust consumer adds, which no runtime reads.
+_CONSUMER_FEATURES = [
+    "coverage",
+    "llvm_coverage_map_format",
+    "-gcc_coverage_map_format",
+    "-static_link_cpp_runtimes",
+]
+
+def _plain_impl(settings, _attr):
     return {
+        _FEATURES: settings[_FEATURES],
         "//command_line_option:collect_code_coverage": False,
         "//command_line_option:instrument_test_targets": False,
         "//command_line_option:instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
@@ -38,8 +49,9 @@ def _plain_impl(_settings, _attr):
         "//runtimes:linkmode": "static",
     }
 
-def _instrumented_impl(_settings, _attr):
+def _instrumented_impl(settings, _attr):
     return {
+        _FEATURES: settings[_FEATURES] + _CONSUMER_FEATURES,
         "//command_line_option:collect_code_coverage": True,
         "//command_line_option:instrument_test_targets": True,
         "//command_line_option:instrumentation_filter": "^//tests[/:]",
@@ -48,6 +60,7 @@ def _instrumented_impl(_settings, _attr):
     }
 
 _OUTPUTS = [
+    _FEATURES,
     "//command_line_option:collect_code_coverage",
     "//command_line_option:instrument_test_targets",
     "//command_line_option:instrumentation_filter",
@@ -57,13 +70,13 @@ _OUTPUTS = [
 
 _plain_transition = transition(
     implementation = _plain_impl,
-    inputs = [],
+    inputs = [_FEATURES],
     outputs = _OUTPUTS,
 )
 
 _instrumented_transition = transition(
     implementation = _instrumented_impl,
-    inputs = [],
+    inputs = [_FEATURES],
     outputs = _OUTPUTS,
 )
 

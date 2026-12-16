@@ -26,11 +26,19 @@ def runtime_reset_transition_settings():
 # Release policy is expressed through compiler-personality features rather
 # than user compile options. Reset it at the same runtime boundary as the
 # user options: each runtime owns its exception, RTTI, and frame-pointer
-# requirements independently from the final LLVM product.
+# requirements independently from the final LLVM product. The coverage
+# features are off because runtimes are never instrumented, and every runtime
+# stage links the empty @llvm//runtimes:none whether or not
+# static_link_cpp_runtimes is on, so consumers that toggle these features
+# still share each runtime. Listed in the order Bazel normalizes features to.
 RUNTIME_RESET_FEATURES = [
+    "-coverage",
+    "-gcc_coverage_map_format",
+    "-llvm_coverage_map_format",
     "-no_exceptions",
     "-no_rtti",
     "-omit_frame_pointer",
+    "-static_link_cpp_runtimes",
 ]
 
 def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", inherit_sanitizers = []):
