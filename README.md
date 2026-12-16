@@ -100,6 +100,9 @@ the same mode when generating profiles. Their rules can read
 On Linux and macOS, add `llvm_order_file` directly to the binary or
 `cc_shared_library` whose functions you want to order. Putting it on a
 reusable library propagates its linker input to downstream products.
+The flag selects one file for every link that opts into it in the same
+configuration. If the executable and a shared library both opt in, both
+receive the file. Use a fixed `src` for independent, precomputed orders.
 
 ```starlark
 load("@llvm//rules:llvm_order_file.bzl", "llvm_order_file")
@@ -173,9 +176,49 @@ It requires at least one usable temporal trace and adds the usual leading
 underscore for macOS targets. Inlining and dead code elimination can remove
 symbols from the final image. Check the surviving order with `llvm-nm -n`.
 
-When generating an order from the same application's workloads, select it
-through `@llvm//config:order_file` so the training build can clear that
-dependency. A fixed dependency on its own training result would form a cycle.
+#### Train once for compiler counts and startup order
+
+For the `:app` above, add these loads at the top of the same BUILD file
+and the targets below. This example assumes the app starts and exits
+successfully without arguments.
+
+```starlark
+load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules:llvm_profdata_order.bzl", "llvm_profdata_order")
+load("@llvm//rules:llvm_workload.bzl", "llvm_workload")
+
+llvm_workload(
+    name = "startup",
+)
+
+llvm_fdo_binary(
+    name = "release",
+    target = ":app",
+    workloads = [":startup"],
+)
+
+filegroup(
+    name = "training",
+    srcs = [":release"],
+    output_group = "fdo_profile",
+)
+
+llvm_profdata_order(
+    name = "release_order",
+    profile = ":training",
+)
+```
+
+```sh
+bazel build --@llvm//config:fdo_instrumentation=ir_temporal \
+    --@llvm//config:order_file=//:release_order //:release
+```
+
+The wrapper supplies the compiler profile. The order rule reads the same
+indexed file. Training clears the selected order before building `:app`,
+so it can run before the order exists. A fixed dependency from `:app` to
+its own `:release_order` would form a cycle. This example uses ordinary
+FDO. The context-sensitive wrapper currently requires `ir`.
 
 ### Profile-guided optimization with workloads
 
