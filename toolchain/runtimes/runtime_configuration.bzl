@@ -25,6 +25,13 @@ _PLATFORMS = "//command_line_option:platforms"
 
 _HOST_PLATFORM_ALIAS = str(Label("@bazel_tools//tools:host_platform"))
 
+_MSVC_CRT_FEATURES = [
+    "dynamic_link_msvcrt",
+    "-dynamic_link_msvcrt",
+    "static_link_msvcrt",
+    "-static_link_msvcrt",
+]
+
 _SANITIZER_SETTINGS = ["//config:" + sanitizer for sanitizer in INSTRUMENTATION_SETTINGS]
 _HOST_SANITIZER_SETTINGS = ["//config:host_" + sanitizer for sanitizer in INSTRUMENTATION_SETTINGS]
 
@@ -35,7 +42,7 @@ def _platform(platform, host_platform):
         return str(host_platform)
     return str(Label("@platforms//host"))
 
-def _record_consumer_impl(settings, _attr):
+def _record_consumer_impl(settings, attr):
     host_platform = settings[_HOST_PLATFORM]
 
     # An exec consumer builds with the host_ sanitizers.
@@ -45,11 +52,17 @@ def _record_consumer_impl(settings, _attr):
     # host_ values, so both are recorded: MSVC picks the debug CRT from the
     # compilation mode and the static CRT from the features, and the runtimes
     # must link with the consumer. The sanitizers are recorded too, so that
-    # only this flag has to survive the exec transition.
+    # only this flag has to survive the exec transition. The macOS minimum and
+    # the MSVC CRT are dropped for consumers of other OSes, which do not read
+    # them, so that those consumers share one runtime.
     result = {_CONSUMER: json.encode({
         "compilation_mode": str(settings[_COMPILATION_MODE]),
-        "features": settings[_FEATURES],
-        "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if settings[_MACOS_MINIMUM_OS] != None else None,
+        "features": [
+            feature
+            for feature in settings[_FEATURES]
+            if attr.consumer_os == "windows" or feature not in _MSVC_CRT_FEATURES
+        ],
+        "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if attr.consumer_os == "macos" and settings[_MACOS_MINIMUM_OS] != None else None,
         "platforms": [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
         "sanitizers": [
             sanitizer
@@ -152,6 +165,7 @@ _runtime_exec = rule(
     cfg = _record_consumer,
     attrs = {
         "actual": attr.label(cfg = "exec", mandatory = True),
+        "consumer_os": attr.string(doc = "The consumer OS when it reads the macOS minimum or the MSVC CRT, else empty."),
     },
 )
 
@@ -193,6 +207,12 @@ def _runtime_target(*, rule, name, visibility, tags, testonly, kwargs):
     _runtime_exec(
         name = name,
         actual = ":" + name + ".restore",
+        # Resolved in the consumer configuration, which _record_consumer reads.
+        consumer_os = select({
+            "@platforms//os:macos": "macos",
+            "@platforms//os:windows": "windows",
+            "//conditions:default": "",
+        }),
         visibility = visibility,
         tags = tags,
         testonly = testonly,

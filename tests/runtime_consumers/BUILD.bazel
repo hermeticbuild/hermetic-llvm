@@ -5,8 +5,11 @@ load(
     "runtime_config_probe",
     "runtime_consumers_test",
     "runtime_features_test",
+    "runtime_macos_minimum_os_test",
     "runtime_msvc_crt_test",
     "runtime_msvc_debug_crt_test",
+    "runtime_other_os_macos_minimum_os_test",
+    "runtime_other_os_msvc_crt_test",
     "runtime_sanitizer_test",
 )
 
@@ -48,5 +51,20 @@ runtime_features_test(
 
 runtime_sanitizer_test(
     name = "runtime_sanitizer_test",
+    target_under_test = ":config_probe",
+)
+
+runtime_other_os_msvc_crt_test(
+    name = "runtime_other_os_msvc_crt_test",
+    target_under_test = ":config_probe",
+)
+
+runtime_macos_minimum_os_test(
+    name = "runtime_macos_minimum_os_test",
+    target_under_test = ":config_probe",
+)
+
+runtime_other_os_macos_minimum_os_test(
+    name = "runtime_other_os_macos_minimum_os_test",
     target_under_test = ":config_probe",
 )

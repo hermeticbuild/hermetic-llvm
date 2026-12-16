@@ -82,6 +82,7 @@ def _config_probe_impl(ctx):
     facts = [
         "compilation_mode=" + ctx.var["COMPILATION_MODE"],
         "crt=" + ctx.attr.crt,
+        "macos_minimum_os=" + str(ctx.fragments.apple.macos_minimum_os_flag),
         "windows_msvc=" + ctx.attr.windows_msvc,
     ] + ["feature=" + feature for feature in ctx.features] + ["sanitizer=" + sanitizer for sanitizer in ctx.attr.sanitizers]
     outs = []
@@ -93,6 +94,7 @@ def _config_probe_impl(ctx):
 
 _config_probe = rule(
     implementation = _config_probe_impl,
+    fragments = ["apple"],
     attrs = {
         "crt": attr.string(mandatory = True),
         "sanitizers": attr.string_list(),
@@ -152,6 +154,48 @@ runtime_msvc_crt_test = analysistest.make(
     config_settings = {
         "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"],
         "//command_line_option:platforms": [str(Label("//platforms:windows_x86_64_msvc"))],
+    },
+)
+
+# Consumers of other OSes do not read the MSVC CRT, so they share a runtime
+# whichever CRT they carry.
+def _runtime_other_os_msvc_crt_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    _assert_facts(env, ["crt=dynamic"], ["feature=static_link_msvcrt"])
+    return analysistest.end(env)
+
+runtime_other_os_msvc_crt_test = analysistest.make(
+    _runtime_other_os_msvc_crt_test_impl,
+    config_settings = {
+        "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"],
+        "//command_line_option:platforms": [str(Label("//platforms:linux_x86_64"))],
+    },
+)
+
+def _runtime_macos_minimum_os_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    _assert_facts(env, ["macos_minimum_os=14.0"])
+    return analysistest.end(env)
+
+runtime_macos_minimum_os_test = analysistest.make(
+    _runtime_macos_minimum_os_test_impl,
+    config_settings = {
+        "//command_line_option:macos_minimum_os": "14.0",
+        "//command_line_option:platforms": [str(Label("//platforms:macos_aarch64"))],
+    },
+)
+
+# Consumers of other OSes do not read the macOS minimum either.
+def _runtime_other_os_macos_minimum_os_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    _assert_facts(env, ["macos_minimum_os=None"])
+    return analysistest.end(env)
+
+runtime_other_os_macos_minimum_os_test = analysistest.make(
+    _runtime_other_os_macos_minimum_os_test_impl,
+    config_settings = {
+        "//command_line_option:macos_minimum_os": "14.0",
+        "//command_line_option:platforms": [str(Label("//platforms:linux_x86_64"))],
     },
 )
 

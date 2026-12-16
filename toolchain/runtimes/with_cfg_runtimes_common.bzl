@@ -12,6 +12,8 @@ RUNTIME_RESET_SETTINGS = {
     "collect_code_coverage": False,
     "instrument_test_targets": False,
     "instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
+    # The runtimes never read Xcode, so they keep the Bazel default.
+    "xcode_version_config": Label("@bazel_tools//tools/cpp:host_xcodes"),
 }
 
 def runtime_reset_transition_settings():

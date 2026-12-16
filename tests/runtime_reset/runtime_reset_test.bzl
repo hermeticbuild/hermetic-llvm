@@ -34,6 +34,7 @@ def _plain_impl(_settings, _attr):
         "//command_line_option:collect_code_coverage": False,
         "//command_line_option:instrument_test_targets": False,
         "//command_line_option:instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
+        "//command_line_option:xcode_version_config": str(Label("@bazel_tools//tools/cpp:host_xcodes")),
         "//runtimes:linkmode": "static",
     }
 
@@ -42,6 +43,7 @@ def _instrumented_impl(_settings, _attr):
         "//command_line_option:collect_code_coverage": True,
         "//command_line_option:instrument_test_targets": True,
         "//command_line_option:instrumentation_filter": "^//tests[/:]",
+        "//command_line_option:xcode_version_config": str(Label("//tests/runtime_reset:xcodes")),
         "//runtimes:linkmode": "dynamic",
     }
 
@@ -49,6 +51,7 @@ _OUTPUTS = [
     "//command_line_option:collect_code_coverage",
     "//command_line_option:instrument_test_targets",
     "//command_line_option:instrumentation_filter",
+    "//command_line_option:xcode_version_config",
     "//runtimes:linkmode",
 ]
 

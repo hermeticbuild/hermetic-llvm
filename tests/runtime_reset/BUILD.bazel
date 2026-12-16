@@ -2,6 +2,9 @@ load(":runtime_reset_test.bzl", "bin_dir_probe", "reset_roots", "runtime_bin_dir
 
 bin_dir_probe(name = "probe")
 
+# The runtimes never read Xcode, so any label stands in for another Xcode config.
+filegroup(name = "xcodes")
+
 runtime_bin_dir_probe(name = "runtime_probe")
 
 stage0_bin_dir_probe(
