@@ -1,12 +1,12 @@
 """Build the executable variant of a profiled target."""
 
-load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs")
+load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs", "optimized_target")
 load(":transitions.bzl", "prepare")
 
 visibility("//rules")
 
 def _fdo_binary_impl(ctx):
-    [target] = ctx.attr.target
+    target = optimized_target(ctx)
     executable = ctx.executable.target
     name = ctx.label.name
     if executable.extension == "exe" and not name.endswith(".exe"):
@@ -41,6 +41,8 @@ def _llvm_fdo_binary_impl(name, target, workloads, profile, visibility, **kwargs
         target = target,
         profile = labels.profile,
         index = labels.index,
+        cs_profile = labels.cs_profile,
+        cs_index = labels.cs_index,
         visibility = visibility,
         **kwargs
     )
