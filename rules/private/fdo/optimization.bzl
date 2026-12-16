@@ -85,7 +85,12 @@ def _declare_profile(
     return struct(profile = name + "_profile", index = name + "_index")
 
 def declare_fdo_profile(name, *, program, workloads, profile, library = None, train_cs = False, late = None, **kwargs):
-    """Declare the native profiles and indexed files for both wrapper rules."""
+    """Declare the native profiles and indexed files for both wrapper rules.
+
+    Returns:
+        A struct with the base profile and index labels. The corresponding
+        cs_profile and cs_index fields are None when CSFDO is disabled.
+    """
     private_attrs = {
         "tags": ["manual"],
         "target_compatible_with": kwargs.get("target_compatible_with", []),

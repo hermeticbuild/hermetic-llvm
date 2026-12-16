@@ -57,7 +57,7 @@ collect = transition(
     outputs = [_PROFILE, _CS_PROFILE, _CS_GENERATE],
 )
 
-def _instrument_impl(settings, attr):
+def _instrument_impl(_settings, attr):
     if attr.base_profile:
         return {_PROFILE: attr.base_profile, _GENERATE: None, _CS_GENERATE: "."}
     return {_PROFILE: None, _GENERATE: ".", _CS_GENERATE: None}
