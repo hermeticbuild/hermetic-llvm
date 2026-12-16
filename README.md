@@ -69,6 +69,111 @@ directory. `LLVM_PROFILE_FILE` overrides the output location. Both modes use
 `--@llvm//config:fdo_instrumentation` accepts `ir` and `frontend`. It only
 affects `--fdo_instrument`. Coverage and `--cs_fdo_instrument` are independent.
 
+### Profile-guided optimization with workloads
+
+Wrap an existing C++ binary and describe how to run it.
+Building the wrapper instruments the binary, runs each workload, combines
+the counts and rebuilds the binary in `opt` mode. The wrapper resolves
+`select()` on `target` in `opt` mode for both builds. Training uses IR
+counters by default and honors `--@llvm//config:fdo_instrumentation=frontend`.
+Building the original target alone still skips training.
+
+The examples were tested with Bazel 8.9 and 9.3. The runner relies on
+target-matching toolchains, which require at least Bazel 8.2. MSVC targets
+are unsupported because the staged profiling library has a different name
+from the one clang-cl requests.
+
+```starlark
+load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules:llvm_workload.bzl", "llvm_workload")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "word_count",
+    srcs = ["word_count.cc"],
+)
+
+llvm_workload(
+    name = "large",
+    data = ["large.txt"],
+    args = ["$(execpath large.txt)"],
+)
+
+llvm_workload(
+    name = "unicode",
+    data = ["unicode.txt"],
+    args = ["--utf8", "$(execpath unicode.txt)"],
+    env = {"WORD_COUNT_THREADS": "1"},
+)
+
+llvm_fdo_binary(
+    name = "word_count_optimized",
+    target = ":word_count",
+    workloads = [":large", ":unicode"],
+)
+```
+
+```sh
+bazel build //:word_count_optimized
+bazel build //:word_count_optimized --output_groups=+fdo_profile
+```
+
+The second command also requests the indexed `.profdata` file. The wrapper
+preserves runfiles and the run environment. Its executable has the wrapper's
+name, which can change `argv[0]`. Supply run arguments explicitly.
+
+* Each workload runs once per profile build. Pass one argument per list item.
+  A whole `$(execpath label)` argument resolves to a single file declared in
+  `data`. There is no shell expansion. The collector sets `LLVM_PROFILE_FILE`.
+  The program must exit successfully and flush its counters. Counts add
+  across workloads, so choose representative inputs and check performance
+  on separate data. Keep `%` out of the wrapper name and package path
+  because LLVM interprets it in profile filenames.
+* Training runs on an execution platform matching the target. Cross-compiling
+  needs a compatible worker. To run workloads locally on a compatible host
+  while compiling remotely, use `--strategy=FdoTrain=sandboxed`. The wrapper's
+  `exec_properties`, `exec_compatible_with` and execution tags apply to both
+  training and profile merging.
+* The wrappers set `--fdo_profile` and, for training, `--fdo_instrument`. Leave profile
+  generation, profile use and coverage flags unset on the command line.
+  The program and its C++ dependencies must support native FDO. The wrapper
+  may be `testonly`, but the program and workload inputs must be usable by
+  the non-test C++ toolchain.
+
+For a `cc_shared_library`, load `llvm_fdo_shared_library` from
+`@llvm//rules:llvm_fdo_shared_library.bzl`.
+When training, its `driver` must list the original library in `dynamic_deps` and
+exercise it during training. Downstream binaries can then put the optimized
+label in their own `dynamic_deps`. The library keeps its original linking
+identity. This requires dynamic linking support, which excludes musl here.
+See the [executable and shared library example](e2e/rules_cc/fdo/BUILD.bazel).
+
+#### Reuse an existing profile
+
+Both wrappers accept `profile` in place of `workloads`. Supply an indexed LLVM
+`.profdata` file or a non-test target that produces exactly one such file.
+Omit `driver` for shared libraries.
+
+```starlark
+llvm_fdo_binary(
+    name = "word_count_release",
+    target = ":word_count",
+    profile = "word_count.profdata",
+)
+```
+
+The wrapper skips instrumentation, training and merging. A checked-in profile
+lets you cross-compile without a worker that can run the target. Use a
+profile representative of the target build. LLVM may discard counts for
+functions whose control flow has changed. The `fdo_profile` output group
+exposes the supplied file. A `filegroup` with `output_group = "fdo_profile"`
+can also pass a training wrapper's profile to another target.
+
+Separately built toolchain runtimes, startup objects and the implicit libc++
+header module no longer inherit application FDO settings, including profiles
+supplied on the command line. Instrumented programs still link the LLVM
+profiling runtime.
+
 ### Suppressing the default C++ standard library
 
 Two independent boolean build settings (Bazel 9+ only) follow Clang/GCC semantics:

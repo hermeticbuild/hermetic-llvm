@@ -1,0 +1,246 @@
+load("@bazel_features//:features.bzl", "bazel_features")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules:llvm_fdo_shared_library.bzl", "llvm_fdo_shared_library")
+load("@llvm//rules:llvm_workload.bzl", "llvm_workload")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(":failure_test.bzl", "failure_test")
+
+_COMPATIBLE = select({
+    "@platforms//os:linux": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+}) if bazel_features.toolchains.has_use_target_platform_constraints else ["@platforms//:incompatible"]
+
+# The musl toolchain supports static executables only.
+_SHARED_COMPATIBLE = _COMPATIBLE + select({
+    "@llvm//constraints/libc:musl": ["@platforms//:incompatible"],
+    "//conditions:default": [],
+})
+
+cc_library(
+    name = "math",
+    srcs = ["math.cc"],
+)
+
+cc_binary(
+    name = "app",
+    srcs = ["main.cc"],
+    deps = [":math"],
+)
+
+cc_binary(
+    name = "disabled",
+    srcs = ["main.cc"],
+    features = ["-fdo_optimize"],
+    tags = ["manual"],
+    deps = [":math"],
+)
+
+llvm_fdo_binary(
+    name = "disabled_wrapper",
+    tags = ["manual"],
+    target = ":disabled",
+    target_compatible_with = _COMPATIBLE,
+    workloads = [":one"],
+)
+
+failure_test(
+    name = "disabled_feature_test",
+    message = "requires the fdo_optimize feature",
+    target_compatible_with = _COMPATIBLE,
+    target_under_test = ":disabled_wrapper",
+)
+
+write_file(
+    name = "numbers",
+    out = "two numbers.txt",
+    content = ["2 3"],
+)
+
+llvm_workload(
+    name = "one",
+    args = ["$(execpath one.txt)"],
+    data = ["one.txt"],
+    env = {"EXPECTED": "8"},
+)
+
+llvm_workload(
+    # A workload label must not introduce LLVM_PROFILE_FILE substitutions.
+    name = "two_%m",
+    args = ["$(execpath :numbers)"],
+    data = [":numbers"],
+    env = {"EXPECTED": "10"},
+)
+
+config_setting(
+    name = "opt",
+    values = {"compilation_mode": "opt"},
+    visibility = ["//visibility:public"],
+)
+
+llvm_fdo_binary(
+    name = "optimized",
+    # Training and profile use must select the same app even under fastbuild.
+    target = select({
+        ":opt": ":app",
+        "//conditions:default": ":disabled",
+    }),
+    target_compatible_with = _COMPATIBLE,
+    workloads = [
+        ":one",
+        ":two_%m",
+    ],
+)
+
+# Keep the expected analysis failure out of C++ toolchain resolution.
+write_file(
+    name = "stub",
+    out = "stub.sh",
+    content = ["#!/bin/sh"],
+    is_executable = True,
+)
+
+llvm_fdo_binary(
+    name = "bad_%p",
+    tags = ["manual"],
+    target = ":stub",
+    target_compatible_with = _COMPATIBLE,
+    workloads = [":one"],
+)
+
+failure_test(
+    name = "profile_path_test",
+    message = "LLVM_PROFILE_FILE interprets '%' in the output path",
+    target_compatible_with = _COMPATIBLE,
+    target_under_test = ":bad_%p",
+)
+
+# The public output group below is the supported way to get the profile,
+# even for consumers in the package that declared the wrapper.
+filegroup(
+    name = "direct_index",
+    testonly = True,
+    srcs = [":optimized_index"],
+    tags = ["manual"],
+    target_compatible_with = _COMPATIBLE,
+)
+
+failure_test(
+    name = "private_index_test",
+    message = "is not visible from",
+    target_compatible_with = _COMPATIBLE,
+    target_under_test = ":direct_index",
+)
+
+cc_shared_library(
+    name = "shared",
+    target_compatible_with = _SHARED_COMPATIBLE,
+    deps = [":math"],
+)
+
+cc_binary(
+    name = "driver",
+    srcs = ["main.cc"],
+    dynamic_deps = [":shared"],
+    target_compatible_with = _SHARED_COMPATIBLE,
+    deps = [":math"],
+)
+
+llvm_fdo_shared_library(
+    name = "optimized_shared",
+    driver = ":driver",
+    target = ":shared",
+    target_compatible_with = _SHARED_COMPATIBLE,
+    workloads = [
+        ":one",
+        ":two_%m",
+    ],
+)
+
+llvm_fdo_binary(
+    name = "reused",
+    testonly = True,
+    profile = ":optimized_counts",
+    target = ":app",
+    target_compatible_with = _COMPATIBLE,
+)
+
+llvm_fdo_shared_library(
+    name = "reused_shared",
+    testonly = True,
+    profile = ":optimized_shared_counts",
+    target = ":shared",
+    target_compatible_with = _SHARED_COMPATIBLE,
+)
+
+llvm_fdo_binary(
+    name = "mixed",
+    profile = ":optimized_counts",
+    tags = ["manual"],
+    target = ":stub",
+    target_compatible_with = _COMPATIBLE,
+    workloads = [":one"],
+)
+
+failure_test(
+    name = "mixed_test",
+    message = "profile and workloads are mutually exclusive",
+    target_compatible_with = _COMPATIBLE,
+    target_under_test = ":mixed",
+)
+
+[
+    cc_binary(
+        name = name,
+        testonly = True,
+        srcs = ["main.cc"],
+        dynamic_deps = [library],
+        target_compatible_with = _SHARED_COMPATIBLE,
+        deps = [":math"],
+    )
+    for name, library in [
+        ("consumer", ":optimized_shared"),
+        ("reused_consumer", ":reused_shared"),
+    ]
+]
+
+_CASES = [
+    ("optimized", "optimized", _COMPATIBLE),
+    ("optimized_shared", "consumer", _SHARED_COMPATIBLE),
+    ("reused", "reused", _COMPATIBLE),
+    ("reused_shared", "reused_consumer", _SHARED_COMPATIBLE),
+]
+
+[
+    filegroup(
+        name = target + "_counts",
+        testonly = target.startswith("reused"),
+        srcs = [target],
+        output_group = "fdo_profile",
+        target_compatible_with = compatible,
+    )
+    for target, _, compatible in _CASES
+]
+
+[
+    sh_test(
+        name = target + "_test",
+        size = "small",
+        srcs = ["workloads_test.sh"],
+        args = [
+            "$(rootpath :%s)" % executable,
+            "$(rootpath @llvm//tools:llvm-profdata)",
+            "$(rootpath :%s_counts)" % target,
+        ],
+        data = [
+            executable,
+            target + "_counts",
+            "@llvm//tools:llvm-profdata",
+        ],
+        target_compatible_with = compatible,
+    )
+    for target, executable, compatible in _CASES
+]

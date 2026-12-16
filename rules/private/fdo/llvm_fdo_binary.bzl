@@ -1,0 +1,53 @@
+"""Build the executable variant of a profiled target."""
+
+load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs")
+load(":transitions.bzl", "prepare")
+
+visibility("//rules")
+
+def _fdo_binary_impl(ctx):
+    [target] = ctx.attr.target
+    executable = ctx.executable.target
+    name = ctx.label.name
+    if executable.extension == "exe" and not name.endswith(".exe"):
+        name += ".exe"
+    output = ctx.actions.declare_file(name)
+    ctx.actions.symlink(output = output, target_file = executable, is_executable = True)
+    providers = [
+        DefaultInfo(executable = output, runfiles = target[DefaultInfo].default_runfiles),
+        OutputGroupInfo(fdo_profile = [ctx.file.index]),
+    ]
+    if RunEnvironmentInfo in target:
+        providers.append(target[RunEnvironmentInfo])
+    return providers
+
+_fdo_binary = rule(
+    implementation = _fdo_binary_impl,
+    attrs = fdo_rule_attrs(executable = True),
+    cfg = prepare,
+    executable = True,
+)
+
+def _llvm_fdo_binary_impl(name, target, workloads, profile, visibility, **kwargs):
+    labels = declare_fdo_profile(
+        name,
+        program = target,
+        workloads = workloads,
+        profile = profile,
+        **kwargs
+    )
+    _fdo_binary(
+        name = name,
+        target = target,
+        profile = labels.profile,
+        index = labels.index,
+        visibility = visibility,
+        **kwargs
+    )
+
+llvm_fdo_binary = macro(
+    implementation = _llvm_fdo_binary_impl,
+    doc = "Optimize an executable using training workloads or an indexed LLVM profile.",
+    inherit_attrs = _fdo_binary,
+    attrs = FDO_MACRO_ATTRS,
+)

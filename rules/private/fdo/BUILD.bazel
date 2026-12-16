@@ -1,0 +1,93 @@
+load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load(":runner.bzl", "declare_runner")
+
+package(default_visibility = ["//visibility:private"])
+
+toolchain_type(name = "runner_type")
+
+declare_runner(name = "training_runner")
+
+bzl_library(
+    name = "llvm_fdo_binary",
+    srcs = ["llvm_fdo_binary.bzl"],
+    visibility = ["//rules:__pkg__"],
+    deps = [
+        ":optimization",
+        ":transitions",
+    ],
+)
+
+bzl_library(
+    name = "llvm_fdo_shared_library",
+    srcs = ["llvm_fdo_shared_library.bzl"],
+    visibility = ["//rules:__pkg__"],
+    deps = [
+        ":optimization",
+        ":transitions",
+        "@rules_cc//cc/common:cc_shared_library_info",
+    ],
+)
+
+bzl_library(
+    name = "llvm_workload",
+    srcs = ["llvm_workload.bzl"],
+    visibility = ["//rules:__pkg__"],
+    deps = [
+        ":providers",
+        "@bazel_lib//lib:strings",
+    ],
+)
+
+bzl_library(
+    name = "collect_profiles",
+    srcs = ["collect_profiles.bzl"],
+    deps = [
+        ":providers",
+        ":transitions",
+    ],
+)
+
+bzl_library(
+    name = "merge_profiles",
+    srcs = ["merge_profiles.bzl"],
+    deps = [
+        ":providers",
+        ":transitions",
+    ],
+)
+
+bzl_library(
+    name = "optimization",
+    srcs = ["optimization.bzl"],
+    deps = [
+        ":collect_profiles",
+        ":merge_profiles",
+        ":profile_input",
+        ":transitions",
+        # In rules_cc 0.2.29 only the aggregate includes the compatibility
+        # proxy loaded by fdo_profile.bzl during documentation extraction.
+        "@rules_cc//cc/toolchains:toolchain_rules",
+    ],
+)
+
+bzl_library(
+    name = "profile_input",
+    srcs = ["profile_input.bzl"],
+    deps = [":transitions"],
+)
+
+bzl_library(
+    name = "runner",
+    srcs = ["runner.bzl"],
+    deps = ["@bazel_features//:features"],
+)
+
+bzl_library(
+    name = "providers",
+    srcs = ["providers.bzl"],
+)
+
+bzl_library(
+    name = "transitions",
+    srcs = ["transitions.bzl"],
+)

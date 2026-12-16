@@ -11,7 +11,7 @@ bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_cc", version = "0.2.29")
 bazel_dep(name = "rules_shell", version = "0.8.0")
 bazel_dep(name = "rules_python", version = "1.8.0")
-bazel_dep(name = "with_cfg.bzl", version = "0.12.0")
+bazel_dep(name = "rules_java", version = "8.6.0")
 bazel_dep(name = "tar.bzl", version = "0.10.4")
 bazel_dep(name = "rules_go", version = "0.65.0", repo_name = None)
 bazel_dep(name = "windows_support", version = "0.4.1")
@@ -22,11 +22,22 @@ bazel_dep(name = "mimalloc", version = "3.5.3")
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
+# Switch back to bazel_dep once 1.2.0 reaches the BCR. Runtime transitions
+# need its support for clearing nullable options such as --fdo_profile.
+http_archive(
+    name = "with_cfg.bzl",
+    sha256 = "f4d688c1aaa2a4f41896f21e99562d9cae2910efe1e887fdd9b654a39a88b86e",
+    strip_prefix = "with_cfg.bzl-1.2.0",
+    urls = ["https://github.com/fmeum/with_cfg.bzl/releases/download/v1.2.0/with_cfg.bzl-v1.2.0.tar.gz"],
+)
+
 rbe_platform_repository = use_repo_rule("//:rbe.bzl", "rbe_platform_repository")
 
 rbe_platform_repository(
     name = "rbe_platform",
 )
+
+register_toolchains("//rules/private/fdo:all")
 
 http_archive(
     name = "llvm_fdo_zstd",
