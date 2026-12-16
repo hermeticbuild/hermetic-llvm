@@ -63,11 +63,37 @@ bazel build --fdo_instrument=profiles --@llvm//config:fdo_instrumentation=fronte
 ```
 
 Running the binary writes raw profiles under `profiles/` relative to its working
-directory. `LLVM_PROFILE_FILE` overrides the output location. Both modes use
+directory. `LLVM_PROFILE_FILE` overrides the output location. All modes use
 `--fdo_profile` for the optimized build.
 
-`--@llvm//config:fdo_instrumentation` accepts `ir` and `frontend`. It only
-affects `--fdo_instrument`. Coverage and `--cs_fdo_instrument` are independent.
+`--@llvm//config:fdo_instrumentation` accepts `ir` (default), `frontend` and
+`ir_temporal`. It only affects `--fdo_instrument`. Coverage and
+`--cs_fdo_instrument` are independent.
+
+#### Temporal profiling
+
+Use `ir_temporal` to record the first call to each function alongside IR
+execution counts. Run each startup workload separately and merge the raw
+profiles with the matching LLVM release. For example, on a compatible host:
+
+```sh
+profiles="$(mktemp -d)"
+LLVM_PROFILE_FILE="$profiles/%m-%p.profraw" bazel run -c opt \
+    --fdo_instrument=profiles --@llvm//config:fdo_instrumentation=ir_temporal //:app
+llvm-profdata merge "$profiles" -o startup.profdata
+llvm-profdata show --temporal-profile-traces startup.profdata
+```
+
+Keep each run's raw files separate. LLVM cannot merge temporal profiles at
+runtime. The workload wrappers below also accept this setting for ordinary
+FDO training and expose the traces in the `fdo_profile` output group.
+
+All instrumented code in the same image must agree on temporal profiling.
+Mixing ordinary and temporal IR instrumentation can turn timestamps into
+spurious counts. Rules that generate LLVM IR through this toolchain's Clang
+compile actions inherit `-ftemporal-profile`. Other compilers must implement
+the same mode when generating profiles. Their rules can read
+`@llvm//config:fdo_instrumentation` through Skylib's `BuildSettingInfo`.
 
 ### Profile-guided optimization with workloads
 

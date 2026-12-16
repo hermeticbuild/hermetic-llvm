@@ -960,6 +960,21 @@ cc_args(
     requires_not_none = "@rules_cc//cc/toolchains/variables:fdo_instrument_path",
 )
 
+# IR instrumentation runs before ThinLTO indexing. Link actions still
+# need -fprofile-generate to pick up the ordinary profile runtime.
+cc_args(
+    name = "temporal_profile",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:c_compile",
+        "@rules_cc//cc/toolchains/actions:cpp_compile",
+        "@rules_cc//cc/toolchains/actions:linkstamp_compile",
+        "@rules_cc//cc/toolchains/actions:objc_compile",
+        "@rules_cc//cc/toolchains/actions:objcpp_compile",
+    ],
+    args = ["-ftemporal-profile"],
+    requires_not_none = "@rules_cc//cc/toolchains/variables:fdo_instrument_path",
+)
+
 # Native --cs_fdo_instrument: late IR instrumentation, including ThinLTO
 # backends. Its output directory is supplied by rules_cc as a separate variable.
 cc_args(

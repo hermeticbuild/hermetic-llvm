@@ -9,6 +9,7 @@ load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":cs_fdo_tests.bzl", "cs_fdo_tests")
 load(":failure_test.bzl", "failure_test")
+load(":temporal.bzl", "temporal_profile")
 
 _COMPATIBLE = select({
     "@platforms//os:linux": [],
@@ -250,6 +251,27 @@ _CASES = [
     )
     for target, executable, compatible in _CASES
 ]
+
+temporal_profile(
+    name = "startup_profile",
+    srcs = [":optimized_counts"],
+    target_compatible_with = _COMPATIBLE,
+)
+
+sh_test(
+    name = "temporal_profile_test",
+    size = "small",
+    srcs = ["temporal_profile_test.sh"],
+    args = [
+        "$(rootpath @llvm//tools:llvm-profdata)",
+        "$(rootpath :startup_profile)",
+    ],
+    data = [
+        ":startup_profile",
+        "@llvm//tools:llvm-profdata",
+    ],
+    target_compatible_with = _COMPATIBLE,
+)
 
 cs_fdo_tests(
     compatible = _COMPATIBLE,
