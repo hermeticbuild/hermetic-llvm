@@ -56,7 +56,7 @@ def _collect_profiles_impl(ctx):
 
     # Keep images separate (%m). Temporal profiles cannot merge at runtime,
     # so separate processes of the same image must also write distinct files.
-    temporal = ctx.attr._instrumentation[BuildSettingInfo].value == "ir_temporal"
+    temporal = not ctx.attr.base_profile and ctx.attr._instrumentation[BuildSettingInfo].value == "ir_temporal"
     filename = "%m-%p.profraw" if temporal else "%m.profraw"
     directories = []
     for target in sorted(ctx.attr.workloads, key = lambda t: str(t.label)):

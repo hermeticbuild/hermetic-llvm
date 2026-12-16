@@ -1,9 +1,8 @@
 """Shared profile dependencies for optimized targets."""
 
-load("@rules_cc//cc/toolchains:fdo_profile.bzl", "fdo_profile")
-load(":collect_profiles.bzl", "collect_profiles", "fdo_target", "require_features")
-load(":merge_profiles.bzl", "merge_profiles")
-load(":profile_input.bzl", "profile_input")
+load(":collect_profiles.bzl", "fdo_target", "require_features")
+load(":llvm_fdo_profile.bzl", "declare_training")
+load(":profile_input.bzl", "declare_native_profile")
 load(":transitions.bzl", "optimize")
 
 visibility("private")
@@ -68,38 +67,26 @@ def _declare_profile(
         program,
         library,
         workloads,
-        private_attrs,
         action_attrs,
         base_profile = None):
-    if profile != None:
-        profile_input(
-            name = name + "_index",
-            src = profile,
-            workloads = workloads,
-            **private_attrs
-        )
-    else:
-        collect_profiles(
-            name = name + "_collect",
+    if profile == None:
+        declare_training(
+            name,
+            index_name = name + "_index",
             program = program,
             base_profile = base_profile,
             library = library,
             workloads = workloads,
             **action_attrs
         )
-        merge_profiles(
-            name = name + "_index",
-            collection = name + "_collect",
-            out = name + ".profdata",
-            **action_attrs
-        )
 
-    fdo_profile(
+    return declare_native_profile(
         name = name + "_profile",
-        profile = name + "_index",
-        **private_attrs
+        index = name + "_index",
+        src = profile,
+        workloads = workloads,
+        target_compatible_with = action_attrs["target_compatible_with"],
     )
-    return struct(profile = name + "_profile", index = name + "_index")
 
 def declare_fdo_profile(
         name,
@@ -122,22 +109,16 @@ def declare_fdo_profile(
     if context_sensitive and profile != None:
         fail("context_sensitive is for workload training. To reuse profiles, supply profile and cs_profile without context_sensitive")
 
-    private_attrs = {
-        "tags": ["manual"],
-        "target_compatible_with": kwargs.get("target_compatible_with", []),
-        # A non-test cc_toolchain consumes the profile. Bazel enforces
-        # that its inputs are non-test even for a test-only wrapper.
-        "testonly": False,
-        "visibility": ["//visibility:private"],
-    }
-
     # Training and indexing own the actions. Pass tags through so Bazel
     # applies the same execution requirements as on the public target.
     tags = kwargs.get("tags") or []
-    action_attrs = private_attrs | {
+    action_attrs = {
         "exec_compatible_with": kwargs.get("exec_compatible_with"),
         "exec_properties": kwargs.get("exec_properties"),
         "tags": tags if "manual" in tags else tags + ["manual"],
+        "target_compatible_with": kwargs.get("target_compatible_with"),
+        "testonly": False,
+        "visibility": ["//visibility:private"],
     }
     base = _declare_profile(
         name,
@@ -145,7 +126,6 @@ def declare_fdo_profile(
         program = program,
         library = library,
         workloads = workloads,
-        private_attrs = private_attrs,
         action_attrs = action_attrs,
     )
     cs = None
@@ -156,7 +136,6 @@ def declare_fdo_profile(
             program = program,
             library = library,
             workloads = workloads,
-            private_attrs = private_attrs,
             action_attrs = action_attrs,
             base_profile = base.profile,
         )

@@ -13,7 +13,7 @@ _CS_GENERATE = "//command_line_option:cs_fdo_instrument"
 _INSTRUMENTATION = "//config:fdo_instrumentation"
 _ORDER_FILE = "//config:order_file"
 
-_CONFLICTS = [
+_FDO_OPTIONS = [
     _PROFILE,
     _GENERATE,
     "//command_line_option:fdo_optimize",
@@ -21,8 +21,9 @@ _CONFLICTS = [
     _CS_GENERATE,
     "//command_line_option:cs_fdo_absolute_path",
     "//command_line_option:xbinary_fdo",
-    "//command_line_option:collect_code_coverage",
 ]
+_COVERAGE = "//command_line_option:collect_code_coverage"
+_CONFLICTS = _FDO_OPTIONS + [_COVERAGE]
 
 def _prepare_impl(settings, attr):
     for option in _CONFLICTS:
@@ -49,17 +50,31 @@ optimize = transition(
     outputs = [_PROFILE, _CS_PROFILE],
 )
 
-# Training must not depend on the profile or link order it produces.
-# Clear both before resolving the producer's toolchain.
+# A generated input must not depend on the profile or link order it produces.
+_COLLECT = {option: None for option in _FDO_OPTIONS} | {
+    _ORDER_FILE: Label("//config:no_order_file"),
+}
+
 collect = transition(
-    implementation = lambda settings, attr: {
-        _PROFILE: None,
-        _CS_PROFILE: None,
-        _CS_GENERATE: None,
-        _ORDER_FILE: Label("//config:no_order_file"),
-    },
+    implementation = lambda settings, attr: _COLLECT,
     inputs = [],
-    outputs = [_PROFILE, _CS_PROFILE, _CS_GENERATE, _ORDER_FILE],
+    outputs = _COLLECT.keys(),
+)
+
+# A standalone profile can be requested directly or through an instrumented
+# or optimized program. Resolve the collector's select()s in opt in every case.
+def _train_impl(settings, attr):
+    if settings[_COVERAGE]:
+        fail("Cannot combine FDO training with coverage")
+    return _COLLECT | {
+        _MODE: "opt",
+        _INSTRUMENTATION: attr.instrumentation or settings[_INSTRUMENTATION],
+    }
+
+train = transition(
+    implementation = _train_impl,
+    inputs = [_COVERAGE, _INSTRUMENTATION],
+    outputs = _COLLECT.keys() + [_MODE, _INSTRUMENTATION],
 )
 
 def _instrument_impl(_settings, attr):
