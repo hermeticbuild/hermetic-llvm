@@ -3,7 +3,7 @@
 load("@bazel_lib//lib:strings.bzl", "split_args")
 load(":providers.bzl", "WorkloadInfo")
 
-visibility("//fdo")
+visibility("//rules")
 
 def _argument(ctx, arg, files):
     if "$(" not in arg:

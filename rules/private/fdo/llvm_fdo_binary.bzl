@@ -3,7 +3,7 @@
 load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs")
 load(":transitions.bzl", "prepare")
 
-visibility("//fdo")
+visibility("//rules")
 
 def _fdo_binary_impl(ctx):
     [target] = ctx.attr.target

@@ -10,7 +10,7 @@ declare_runner(name = "training_runner")
 bzl_library(
     name = "llvm_fdo_binary",
     srcs = ["llvm_fdo_binary.bzl"],
-    visibility = ["//fdo:__pkg__"],
+    visibility = ["//rules:__pkg__"],
     deps = [
         ":optimization",
         ":transitions",
@@ -20,7 +20,7 @@ bzl_library(
 bzl_library(
     name = "llvm_fdo_shared_library",
     srcs = ["llvm_fdo_shared_library.bzl"],
-    visibility = ["//fdo:__pkg__"],
+    visibility = ["//rules:__pkg__"],
     deps = [
         ":optimization",
         ":transitions",
@@ -31,7 +31,7 @@ bzl_library(
 bzl_library(
     name = "llvm_workload",
     srcs = ["llvm_workload.bzl"],
-    visibility = ["//fdo:__pkg__"],
+    visibility = ["//rules:__pkg__"],
     deps = [
         ":providers",
         "@bazel_lib//lib:strings",

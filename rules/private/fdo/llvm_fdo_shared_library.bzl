@@ -4,7 +4,7 @@ load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
 load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs")
 load(":transitions.bzl", "prepare")
 
-visibility("//fdo")
+visibility("//rules")
 
 def _fdo_shared_library_impl(ctx):
     [target] = ctx.attr.target

@@ -4,19 +4,19 @@ bzl_library(
     name = "llvm_fdo_binary",
     srcs = ["llvm_fdo_binary.bzl"],
     visibility = ["//visibility:public"],
-    deps = ["//fdo/private:llvm_fdo_binary"],
+    deps = ["//rules/private/fdo:llvm_fdo_binary"],
 )
 
 bzl_library(
     name = "llvm_fdo_shared_library",
     srcs = ["llvm_fdo_shared_library.bzl"],
     visibility = ["//visibility:public"],
-    deps = ["//fdo/private:llvm_fdo_shared_library"],
+    deps = ["//rules/private/fdo:llvm_fdo_shared_library"],
 )
 
 bzl_library(
     name = "llvm_workload",
     srcs = ["llvm_workload.bzl"],
     visibility = ["//visibility:public"],
-    deps = ["//fdo/private:llvm_workload"],
+    deps = ["//rules/private/fdo:llvm_workload"],
 )

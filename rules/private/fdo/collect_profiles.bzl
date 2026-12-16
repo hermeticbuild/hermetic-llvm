@@ -5,7 +5,7 @@ load(":transitions.bzl", "instrument")
 
 visibility("private")
 
-_RUNNER = Label("//fdo/private:runner_type")
+_RUNNER = Label("//rules/private/fdo:runner_type")
 
 # Follow rules_cc's private cc_common.escape_label convention. LLVM also
 # interprets '%' in LLVM_PROFILE_FILE, even in directory names.

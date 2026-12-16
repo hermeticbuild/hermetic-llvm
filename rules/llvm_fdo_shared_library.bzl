@@ -1,6 +1,6 @@
 """Public entry point for llvm_fdo_shared_library."""
 
-load("//fdo/private:llvm_fdo_shared_library.bzl", _llvm_fdo_shared_library = "llvm_fdo_shared_library")
+load("//rules/private/fdo:llvm_fdo_shared_library.bzl", _llvm_fdo_shared_library = "llvm_fdo_shared_library")
 
 visibility("public")
 
