@@ -129,6 +129,12 @@ name, which can change `argv[0]`. Supply run arguments explicitly.
   across workloads, so choose representative inputs and check performance
   on separate data. Keep `%` out of the wrapper name and package path
   because LLVM interprets it in profile filenames.
+* `weight` multiplies a workload's counts before they are added, using
+  `llvm-profdata merge --weighted-input`. It must be a positive integer and
+  defaults to 1. A count of 2 with weight 3 plus a count of 3 with weight 1
+  gives 9. Weights are not normalized into percentages. They apply at the
+  final merge, so changing them reuses training and, with several workloads,
+  each workload's index.
 * Training runs on an execution platform matching the target. Cross-compiling
   needs a compatible worker. To run workloads locally on a compatible host
   while compiling remotely, use `--strategy=FdoTrain=sandboxed`. The wrapper's
