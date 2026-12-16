@@ -1,5 +1,6 @@
 """Execute a target-configured program on a compatible worker."""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load(":providers.bzl", "RawProfilesInfo", "WorkloadInfo")
 load(":transitions.bzl", "instrument")
 
@@ -53,6 +54,10 @@ def _collect_profiles_impl(ctx):
         if library.label not in program[_TargetInfo].libraries:
             fail("%s must list %s in dynamic_deps" % (program.label, library.label))
 
+    # Keep images separate (%m). Temporal profiles cannot merge at runtime,
+    # so separate processes of the same image must also write distinct files.
+    temporal = ctx.attr._instrumentation[BuildSettingInfo].value == "ir_temporal"
+    filename = "%m-%p.profraw" if temporal else "%m.profraw"
     directories = []
     for target in sorted(ctx.attr.workloads, key = lambda t: str(t.label)):
         workload = target[WorkloadInfo]
@@ -70,9 +75,8 @@ def _collect_profiles_impl(ctx):
             inputs = workload.inputs,
             outputs = [directory],
             arguments = [args],
-            # A driver and its shared libraries can each write a profile.
             # Keep training unmapped until Bazel can map paths in action env.
-            env = dict(workload.env, LLVM_PROFILE_FILE = directory.path + "/%m.profraw"),
+            env = dict(workload.env, LLVM_PROFILE_FILE = directory.path + "/" + filename),
             mnemonic = "FdoTrain",
             progress_message = "Training %s with %s" % (program.label, target.label),
             toolchain = _RUNNER,
@@ -92,6 +96,7 @@ collect_profiles = rule(
             aspects = [fdo_target],
         ),
         "workloads": attr.label_list(mandatory = True, allow_empty = False, providers = [WorkloadInfo]),
+        "_instrumentation": attr.label(default = "//config:fdo_instrumentation"),
     },
     provides = [RawProfilesInfo],
     toolchains = [_RUNNER],

@@ -19,9 +19,17 @@ bzl_library(
     srcs = ["llvm_order_file.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        "@bazel_features//:features",
         "@rules_cc//cc/common:cc_common",
         "@rules_cc//cc/common:cc_info",
     ],
+)
+
+bzl_library(
+    name = "llvm_profdata_order",
+    srcs = ["llvm_profdata_order.bzl"],
+    visibility = ["//visibility:public"],
+    deps = ["//rules/private/fdo:llvm_profdata_order"],
 )
 
 bzl_library(
