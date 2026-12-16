@@ -1,0 +1,86 @@
+"""Tests of @llvm//config:libcxx_abi_defines."""
+
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@with_cfg.bzl", "with_cfg")
+
+_ABI_DEFINES = str(Label("//config:libcxx_abi_defines"))
+
+# The ABI options that give libc++'s hardening modes iterator and array
+# bounds to check (https://libcxx.llvm.org/Hardening.html#abi).
+BOUNDED_ABI_DEFINES = [
+    "_LIBCPP_ABI_BOUNDED_ITERATORS",
+    "_LIBCPP_ABI_BOUNDED_ITERATORS_IN_STRING",
+    "_LIBCPP_ABI_BOUNDED_ITERATORS_IN_VECTOR",
+    "_LIBCPP_ABI_BOUNDED_ITERATORS_IN_STD_ARRAY",
+    "_LIBCPP_ABI_BOUNDED_ITERATORS_IN_OPTIONAL",
+    "_LIBCPP_ABI_BOUNDED_UNIQUE_PTR",
+]
+
+bounded_cc_binary, _bounded_cc_binary_internal = with_cfg(cc_binary).set(
+    Label("//config:libcxx_abi_defines"),
+    BOUNDED_ABI_DEFINES,
+).build()
+
+def _written_content(env):
+    writes = [
+        action
+        for action in analysistest.target_actions(env)
+        if action.mnemonic == "FileWrite"
+    ]
+    asserts.equals(env, 1, len(writes))
+    return writes[0].content if writes else None
+
+def _no_abi_defines_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.equals(env, "// content\n// footer", _written_content(env))
+    return analysistest.end(env)
+
+no_abi_defines_test = analysistest.make(
+    _no_abi_defines_test_impl,
+    config_settings = {_ABI_DEFINES: []},
+)
+
+def _abi_defines_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.equals(
+        env,
+        "\n".join([
+            "// content",
+            "#define _LIBCPP_ABI_BOUNDED_ITERATORS",
+            "#define _LIBCPP_ABI_BOUNDED_UNIQUE_PTR",
+            "// footer",
+        ]),
+        _written_content(env),
+    )
+    return analysistest.end(env)
+
+abi_defines_test = analysistest.make(
+    _abi_defines_test_impl,
+    config_settings = {_ABI_DEFINES: [
+        "_LIBCPP_ABI_BOUNDED_ITERATORS",
+        "_LIBCPP_ABI_BOUNDED_UNIQUE_PTR",
+    ]},
+)
+
+def _not_an_abi_define_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.expect_failure(env, "expected a name of the form _LIBCPP_ABI_<option>")
+    return analysistest.end(env)
+
+not_an_abi_define_test = analysistest.make(
+    _not_an_abi_define_test_impl,
+    expect_failure = True,
+    config_settings = {_ABI_DEFINES: ["_LIBCPP_HARDENING_MODE_FAST"]},
+)
+
+def _not_a_macro_name_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.expect_failure(env, "expected a macro name")
+    return analysistest.end(env)
+
+not_a_macro_name_test = analysistest.make(
+    _not_a_macro_name_test_impl,
+    expect_failure = True,
+    config_settings = {_ABI_DEFINES: ["_LIBCPP_ABI_BOUNDED_ITERATORS=1"]},
+)
