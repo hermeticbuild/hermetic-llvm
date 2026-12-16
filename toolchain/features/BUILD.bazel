@@ -695,7 +695,10 @@ cc_feature(
     args = [
         "//toolchain/args:fdo_instrument_args",
         "//toolchain/args:profile_runtime_windows_linker_flags",
-    ],
+    ] + select({
+        "//config:fdo_instrumentation_ir_temporal": ["//toolchain/args:temporal_profile"],
+        "//conditions:default": [],
+    }),
     overrides = "@rules_cc//cc/toolchains/features/legacy:fdo_instrument",
 )
 
