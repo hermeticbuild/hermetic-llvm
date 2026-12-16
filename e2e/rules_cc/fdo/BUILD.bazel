@@ -1,7 +1,9 @@
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@llvm//:defs.bzl", "exec_test")
 load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
 load("@llvm//rules:llvm_fdo_shared_library.bzl", "llvm_fdo_shared_library")
+load("@llvm//rules:llvm_order_file.bzl", "llvm_order_file")
 load("@llvm//rules:llvm_workload.bzl", "llvm_workload")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -9,7 +11,7 @@ load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":cs_fdo_tests.bzl", "cs_fdo_tests")
 load(":failure_test.bzl", "failure_test")
-load(":temporal.bzl", "temporal_profile")
+load(":temporal.bzl", "ordered_binary", "temporal_profile")
 
 _COMPATIBLE = select({
     "@platforms//os:linux": [],
@@ -25,8 +27,10 @@ _SHARED_COMPATIBLE = _COMPATIBLE + select({
 cc_library(
     name = "math",
     srcs = ["math.cc"],
-    # Keep the shared callee intact until after base IR instrumentation.
     copts = [
+        # Allow the linker to reorder functions even in fastbuild.
+        "-ffunction-sections",
+        # Keep the shared callee intact until after base IR instrumentation.
         "-mllvm",
         "-disable-preinline",
     ],
@@ -35,7 +39,10 @@ cc_library(
 cc_binary(
     name = "app",
     srcs = ["main.cc"],
-    deps = [":math"],
+    deps = [
+        ":math",
+        ":selected_layout",
+    ],
 )
 
 cc_binary(
@@ -250,6 +257,78 @@ _CASES = [
         target_compatible_with = compatible,
     )
     for target, executable, compatible in _CASES
+]
+
+llvm_order_file(
+    name = "selected_layout",
+    src = "@llvm//config:order_file",
+)
+
+_ORDER_COMPATIBLE = select({
+    "@platforms//os:linux": [],
+    "@platforms//os:macos": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+ordered_binary(
+    name = "ordered",
+    srcs = [":app"],
+    target_compatible_with = _ORDER_COMPATIBLE,
+)
+
+filegroup(
+    name = "supplied_order",
+    srcs = select({
+        "@platforms//os:macos": ["startup.macos.order"],
+        "//conditions:default": ["startup.order"],
+    }),
+)
+
+llvm_order_file(
+    name = "fixed_layout",
+    src = ":supplied_order",
+    target_compatible_with = _ORDER_COMPATIBLE,
+)
+
+cc_shared_library(
+    name = "ordered_shared",
+    target_compatible_with = _SHARED_COMPATIBLE,
+    deps = [
+        ":fixed_layout",
+        ":math",
+    ],
+)
+
+cc_binary(
+    name = "ordered_driver",
+    srcs = ["main.cc"],
+    dynamic_deps = [":ordered_shared"],
+    target_compatible_with = _SHARED_COMPATIBLE,
+    deps = [":math"],
+)
+
+[
+    exec_test(
+        sh_test,
+        name = name + "_test",
+        size = "small",
+        srcs = ["order_test.sh"],
+        args = [
+            "$(rootpath @llvm//tools:llvm-nm)",
+            "$(rootpath %s)" % name,
+            "second,first,twice",
+        ] + select({
+            "@platforms//os:linux": ["$(rootpath %s)" % executable],
+            "//conditions:default": [],
+        }),
+        data = [name] + ([executable] if executable != name else []),
+        target_compatible_with = compatible,
+        tools = ["@llvm//tools:llvm-nm"],
+    )
+    for name, executable, compatible in [
+        ("ordered", "ordered", _ORDER_COMPATIBLE),
+        ("ordered_shared", "ordered_driver", _SHARED_COMPATIBLE),
+    ]
 ]
 
 temporal_profile(
