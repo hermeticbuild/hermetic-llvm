@@ -1,6 +1,6 @@
 """Build the executable variant of a profiled target."""
 
-load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs", "optimized_target")
+load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs", "optimized_target", "profile_output_groups")
 load(":transitions.bzl", "prepare")
 
 visibility("//rules")
@@ -15,7 +15,7 @@ def _fdo_binary_impl(ctx):
     ctx.actions.symlink(output = output, target_file = executable, is_executable = True)
     providers = [
         DefaultInfo(executable = output, runfiles = target[DefaultInfo].default_runfiles),
-        OutputGroupInfo(fdo_profile = [ctx.file.index]),
+        profile_output_groups(ctx),
     ]
     if RunEnvironmentInfo in target:
         providers.append(target[RunEnvironmentInfo])
@@ -28,12 +28,14 @@ _fdo_binary = rule(
     executable = True,
 )
 
-def _llvm_fdo_binary_impl(name, target, workloads, profile, visibility, **kwargs):
+def _llvm_fdo_binary_impl(name, target, workloads, profile, context_sensitive, cs_profile, visibility, **kwargs):
     labels = declare_fdo_profile(
         name,
         program = target,
         workloads = workloads,
         profile = profile,
+        context_sensitive = context_sensitive,
+        cs_profile = cs_profile,
         **kwargs
     )
     _fdo_binary(

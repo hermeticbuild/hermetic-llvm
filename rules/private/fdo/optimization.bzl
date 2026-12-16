@@ -14,10 +14,27 @@ def optimized_target(ctx):
     require_features(target, ["fdo_optimize", "cs_fdo_optimize"] if ctx.attr.cs_profile else ["fdo_optimize"])
     return target
 
-# The wrapper accepts a file. Only the private rule sees the native profile.
+def profile_output_groups(ctx):
+    """Expose the indexed inputs separately so reuse preserves native CSFDO."""
+    if ctx.file.cs_index:
+        return OutputGroupInfo(
+            fdo_profile = [ctx.file.index],
+            cs_fdo_profile = [ctx.file.cs_index],
+        )
+    return OutputGroupInfo(fdo_profile = [ctx.file.index])
+
+# The wrappers accept files. Only the private rules see native profile labels.
 FDO_MACRO_ATTRS = {
     "cs_index": None,
-    "cs_profile": None,
+    "context_sensitive": attr.bool(
+        default = False,
+        configurable = False,
+        doc = "Run the same workloads again after inlining. Requires Bazel 9+ and IR instrumentation.",
+    ),
+    "cs_profile": attr.label(
+        allow_single_file = [".profdata"],
+        doc = "Indexed post-inlining counts to reuse alongside the base profile. Omit context_sensitive and workloads.",
+    ),
     "index": None,
     "profile": attr.label(
         allow_single_file = [".profdata"],
@@ -84,13 +101,27 @@ def _declare_profile(
     )
     return struct(profile = name + "_profile", index = name + "_index")
 
-def declare_fdo_profile(name, *, program, workloads, profile, library = None, train_cs = False, late = None, **kwargs):
+def declare_fdo_profile(
+        name,
+        *,
+        program,
+        workloads,
+        profile,
+        context_sensitive,
+        cs_profile,
+        library = None,
+        **kwargs):
     """Declare the native profiles and indexed files for both wrapper rules.
 
     Returns:
         A struct with the base profile and index labels. The corresponding
         cs_profile and cs_index fields are None when CSFDO is disabled.
     """
+    if cs_profile != None and profile == None:
+        fail("cs_profile requires a base profile supplied with profile")
+    if context_sensitive and profile != None:
+        fail("context_sensitive is for workload training. To reuse profiles, supply profile and cs_profile without context_sensitive")
+
     private_attrs = {
         "tags": ["manual"],
         "target_compatible_with": kwargs.get("target_compatible_with", []),
@@ -118,10 +149,10 @@ def declare_fdo_profile(name, *, program, workloads, profile, library = None, tr
         action_attrs = action_attrs,
     )
     cs = None
-    if train_cs or late != None:
+    if context_sensitive or cs_profile != None:
         cs = _declare_profile(
             name + "_cs",
-            profile = late,
+            profile = cs_profile,
             program = program,
             library = library,
             workloads = workloads,

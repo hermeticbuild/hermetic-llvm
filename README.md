@@ -122,7 +122,7 @@ The second command also requests the indexed `.profdata` file. The wrapper
 preserves runfiles and the run environment. Its executable has the wrapper's
 name, which can change `argv[0]`. Supply run arguments explicitly.
 
-* Each workload runs once per profile build. Pass one argument per list item.
+* Each workload runs once per training round. Pass one argument per list item.
   A whole `$(execpath label)` argument resolves to a single file declared in
   `data`. There is no shell expansion. The collector sets `LLVM_PROFILE_FILE`.
   The program must exit successfully and flush its counters. Counts add
@@ -173,6 +173,55 @@ Separately built toolchain runtimes, startup objects and the implicit libc++
 header module no longer inherit application FDO settings, including profiles
 supplied on the command line. Instrumented programs still link the LLVM
 profiling runtime.
+
+#### Context-sensitive FDO (Bazel 9+)
+
+Two callers can take opposite branches through the same function. After
+inlining, Clang can optimize each copy using its own counts. Set
+`context_sensitive = True` on either wrapper to run the same workloads
+twice in one build. The first IR profile guides inlining. The second round
+measures the inlined code. Leave the instrumentation mode at its default
+(`ir`). For a shared library, the same driver runs in both rounds.
+
+```starlark
+llvm_fdo_binary(
+    name = "word_count_trained",
+    target = ":word_count",
+    context_sensitive = True,
+    workloads = [":large", ":unicode"],
+)
+```
+
+```sh
+bazel build //:word_count_trained --output_groups=+fdo_profile,+cs_fdo_profile
+```
+
+Each output group contains one indexed file. To reuse the pair, pass
+`fdo_profile` as `profile` and `cs_fdo_profile` as `cs_profile`. Omit
+`workloads`, `driver` and `context_sensitive`. Bazel merges the two inputs
+for optimization. Supplying a single combined file through `profile` alone
+leaves ThinLTO backends without the context-sensitive profile.
+
+```starlark
+filegroup(
+    name = "base_counts",
+    srcs = [":word_count_trained"],
+    output_group = "fdo_profile",
+)
+
+filegroup(
+    name = "inlined_counts",
+    srcs = [":word_count_trained"],
+    output_group = "cs_fdo_profile",
+)
+
+llvm_fdo_binary(
+    name = "word_count_release_cs",
+    target = ":word_count",
+    profile = ":base_counts",
+    cs_profile = ":inlined_counts",
+)
+```
 
 ### Suppressing the default C++ standard library
 

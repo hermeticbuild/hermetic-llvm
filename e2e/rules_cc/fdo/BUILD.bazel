@@ -7,6 +7,7 @@ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(":cs_fdo_tests.bzl", "cs_fdo_tests")
 load(":failure_test.bzl", "failure_test")
 
 _COMPATIBLE = select({
@@ -23,6 +24,11 @@ _SHARED_COMPATIBLE = _COMPATIBLE + select({
 cc_library(
     name = "math",
     srcs = ["math.cc"],
+    # Keep the shared callee intact until after base IR instrumentation.
+    copts = [
+        "-mllvm",
+        "-disable-preinline",
+    ],
 )
 
 cc_binary(
@@ -244,3 +250,8 @@ _CASES = [
     )
     for target, executable, compatible in _CASES
 ]
+
+cs_fdo_tests(
+    compatible = _COMPATIBLE,
+    shared_compatible = _SHARED_COMPATIBLE,
+)
