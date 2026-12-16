@@ -278,12 +278,18 @@ ordered_binary(
     target_compatible_with = _ORDER_COMPATIBLE,
 )
 
-filegroup(
+# The same app is a build tool here. If it inherits the selected order,
+# building that order requires itself.
+genrule(
     name = "supplied_order",
     srcs = select({
         "@platforms//os:macos": ["startup.macos.order"],
         "//conditions:default": ["startup.order"],
     }),
+    outs = ["supplied.order"],
+    cmd = "$(execpath :app) && cp $< $@",
+    target_compatible_with = _ORDER_COMPATIBLE,
+    tools = [":app"],
 )
 
 llvm_order_file(
