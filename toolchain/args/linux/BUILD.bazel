@@ -61,12 +61,12 @@ cc_args(
             "-Xclang",
         ],
     }) + ["{kernel_headers_include_search_path}"],
-    data = [
-        "@kernel_headers//:kernel_headers_directory",
-    ],
     format = {
         "kernel_headers_include_search_path": "@kernel_headers//:kernel_headers_directory",
     },
+    scanned_hdrs = [
+        "@kernel_headers//:kernel_headers_directory",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -93,12 +93,12 @@ cc_args(
         ],
         "//conditions:default": [],
     }),
-    data = [
-        "//runtimes/glibc:glibc_headers_include_search_directory",
-    ],
     format = {
         "libc_headers_include_search_path": "//runtimes/glibc:glibc_headers_include_search_directory",
     },
+    scanned_hdrs = [
+        "//runtimes/glibc:glibc_headers_include_search_directory",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -118,12 +118,12 @@ cc_args(
         "-Xclang",
         "{sanitizer_headers_include_search_paths}",
     ],
-    data = [
-        "//sanitizers:sanitizers_headers_include_search_directory",
-    ],
     format = {
         "sanitizer_headers_include_search_paths": "//sanitizers:sanitizers_headers_include_search_directory",
     },
+    scanned_hdrs = [
+        "//sanitizers:sanitizers_headers_include_search_directory",
+    ],
 )
 
 cc_args(
