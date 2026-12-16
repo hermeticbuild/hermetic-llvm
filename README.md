@@ -178,12 +178,19 @@ symbols from the final image. Check the surviving order with `llvm-nm -n`.
 
 #### Train once for compiler counts and startup order
 
+Use `llvm_fdo_profile` to build one indexed `.profdata` file independently
+of the final binary. It selects and instruments `program` in `opt` mode,
+runs each workload on a compatible worker and merges the results.
+Set `instrumentation` to `ir`, `frontend` or `ir_temporal` for this program,
+or omit it to inherit `--@llvm//config:fdo_instrumentation`.
+
 For the `:app` above, add these loads at the top of the same BUILD file
 and the targets below. This example assumes the app starts and exits
 successfully without arguments.
 
 ```starlark
 load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules:llvm_fdo_profile.bzl", "llvm_fdo_profile")
 load("@llvm//rules:llvm_profdata_order.bzl", "llvm_profdata_order")
 load("@llvm//rules:llvm_workload.bzl", "llvm_workload")
 
@@ -191,16 +198,17 @@ llvm_workload(
     name = "startup",
 )
 
-llvm_fdo_binary(
-    name = "release",
-    target = ":app",
+llvm_fdo_profile(
+    name = "training",
+    program = ":app",
+    instrumentation = "ir_temporal",
     workloads = [":startup"],
 )
 
-filegroup(
-    name = "training",
-    srcs = [":release"],
-    output_group = "fdo_profile",
+llvm_fdo_binary(
+    name = "release",
+    target = ":app",
+    profile = ":training",
 )
 
 llvm_profdata_order(
@@ -210,15 +218,38 @@ llvm_profdata_order(
 ```
 
 ```sh
-bazel build --@llvm//config:fdo_instrumentation=ir_temporal \
-    --@llvm//config:order_file=//:release_order //:release
+# Collect counts and traces without building the optimized app.
+bazel build //:training
+
+# Use both in one build. Bazel will train the app if needed.
+bazel build --@llvm//config:order_file=//:release_order //:release
 ```
 
-The wrapper supplies the compiler profile. The order rule reads the same
-indexed file. Training clears the selected order before building `:app`,
-so it can run before the order exists. A fixed dependency from `:app` to
-its own `:release_order` would form a cycle. This example uses ordinary
-FDO. The context-sensitive wrapper currently requires `ir`.
+The compiler and the order rule read the same indexed file. Training
+clears the selected order before building `:app`, so it can run before
+the order exists. A fixed dependency from `:app` to its own `:release_order`
+would form a cycle.
+
+On Bazel 9+, use `base_profile` to run a second round after inlining.
+Supply an indexed IR profile, including one with temporal traces. The
+second round always uses IR instrumentation. Pass both files to the
+[context-sensitive build](#context-sensitive-fdo-bazel-9).
+
+```starlark
+llvm_fdo_profile(
+    name = "contexts",
+    program = ":app",
+    base_profile = ":training",
+    workloads = [":startup"],
+)
+
+llvm_fdo_binary(
+    name = "release_cs",
+    target = ":app",
+    profile = ":training",
+    cs_profile = ":contexts",
+)
+```
 
 ### Profile-guided optimization with workloads
 
@@ -297,6 +328,9 @@ When training, its `driver` must list the original library in `dynamic_deps` and
 exercise it during training. Downstream binaries can then put the optimized
 label in their own `dynamic_deps`. The library keeps its original linking
 identity. This requires dynamic linking support, which excludes musl here.
+To train separately, set `program` to the driver and `library` to the
+original shared library on `llvm_fdo_profile`. Pass the resulting profile
+to `llvm_fdo_shared_library` without a driver.
 See the [executable and shared library example](e2e/rules_cc/fdo/BUILD.bazel).
 
 #### Reuse an existing profile

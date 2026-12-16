@@ -8,6 +8,13 @@ bzl_library(
 )
 
 bzl_library(
+    name = "llvm_fdo_profile",
+    srcs = ["llvm_fdo_profile.bzl"],
+    visibility = ["//visibility:public"],
+    deps = ["//rules/private/fdo:llvm_fdo_profile"],
+)
+
+bzl_library(
     name = "llvm_fdo_shared_library",
     srcs = ["llvm_fdo_shared_library.bzl"],
     visibility = ["//visibility:public"],
