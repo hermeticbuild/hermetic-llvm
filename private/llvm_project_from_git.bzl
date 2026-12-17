@@ -3,6 +3,7 @@ load("@bazel_tools//tools/build_defs/repo:git_worker.bzl", "git_repo")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "patch")
 load(
     ":llvm_project_common.bzl",
+    "add_bolt_runtime",
     "copy_overlay",
     "write_llvm_project_files",
 )
@@ -25,6 +26,7 @@ def _llvm_project_from_git_impl(rctx):
 
     patch(rctx)
     copy_overlay(rctx, source_root)
+    add_bolt_runtime(rctx)
     rctx.delete(git_root.get_child(".git"))
     write_llvm_project_files(rctx)
 
