@@ -61,10 +61,15 @@ def _llvm_order_file_impl(ctx):
 llvm_order_file = rule(
     implementation = _llvm_order_file_impl,
     cfg = None if bazel_features.rules.label_build_setting_has_scope else _scope_order_file,
-    doc = """Apply a symbol order to a binary or shared library.
+    doc = """Ask the linker to lay out functions in the order listed in a file.
 
-Add this target directly to the product's deps. A reusable library would
-propagate the order to every link that consumes it.
+Add this target directly to the deps of a binary or shared library on
+Linux or macOS. A reusable library would propagate the order to every
+link that consumes it.
+
+Supply a file or the output of llvm_profdata_order as src. To select the
+order at build time, set src to @llvm//config:order_file. In that case
+the linker uses its usual layout until you set --@llvm//config:order_file.
 """,
     attrs = {
         "src": attr.label(

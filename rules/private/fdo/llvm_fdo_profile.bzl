@@ -1,45 +1,10 @@
 """Train one indexed LLVM profile independently of the optimized product."""
 
-load(":collect_profiles.bzl", "collect_profiles")
 load(":merge_profiles.bzl", "merge_profiles")
 load(":profile_input.bzl", "declare_native_profile")
+load(":training.bzl", "declare_training")
 
 visibility("//rules")
-
-def declare_training(
-        name,
-        *,
-        index_name,
-        program,
-        library,
-        workloads,
-        base_profile,
-        instrumentation = None,
-        **kwargs):
-    """Share the collector and indexer with wrappers that keep their index private."""
-    tags = kwargs.get("tags") or []
-    collect_profiles(
-        name = name + "_collect",
-        program = program,
-        library = library,
-        workloads = workloads,
-        base_profile = base_profile,
-        exec_compatible_with = kwargs.get("exec_compatible_with"),
-        exec_properties = kwargs.get("exec_properties"),
-        tags = tags if "manual" in tags else tags + ["manual"],
-        target_compatible_with = kwargs.get("target_compatible_with"),
-        testonly = kwargs.get("testonly"),
-        visibility = ["//visibility:private"],
-    )
-    merge_profiles(
-        name = index_name,
-        collection = name + "_collect",
-        # CS instrumentation is independent of the base mode. Overriding it
-        # here would reconfigure the base through the program's toolchain.
-        instrumentation = None if base_profile else instrumentation,
-        out = name + ".profdata",
-        **kwargs
-    )
 
 def _llvm_fdo_profile_impl(name, program, library, workloads, instrumentation, base_profile, visibility, **kwargs):
     base = None
@@ -47,28 +12,42 @@ def _llvm_fdo_profile_impl(name, program, library, workloads, instrumentation, b
         if instrumentation and instrumentation != "ir":
             fail("Post-inlining training with base_profile requires IR instrumentation")
 
-        # The instrument transition needs a native profile label before analysis.
+        # The program's toolchain needs a native profile label before analysis.
         base = declare_native_profile(
             name = name + "_base_profile",
-            index = name + "_base_index",
+            profdata_name = name + "_base_index",
             src = base_profile,
             target_compatible_with = kwargs.get("target_compatible_with"),
         )
     declare_training(
         name,
-        index_name = name,
+        profdata_name = name,
         program = program,
         library = library,
         workloads = workloads,
         instrumentation = instrumentation,
-        base_profile = base.profile if base else None,
+        native_base_profile = base.native_profile if base else None,
         visibility = visibility,
         **kwargs
     )
 
 llvm_fdo_profile = macro(
     implementation = _llvm_fdo_profile_impl,
-    doc = "Run workloads on an instrumented program in opt mode and produce one indexed .profdata file.",
+    doc = """Build an indexed LLVM .profdata file by running a program on workloads.
+
+Bazel builds program in opt mode with instrumentation enabled, runs it once
+per workload on a worker compatible with the target platform, and merges
+the recorded counts. Building this target stops after producing the profile.
+
+Pass the result to llvm_fdo_binary or llvm_fdo_shared_library as profile.
+With instrumentation = "ir_temporal", the same file also contains the
+first-call traces that llvm_profdata_order uses to order functions.
+
+For context-sensitive training, supply an indexed IR profile as base_profile.
+The compiler uses its counts to guide inlining, then instruments the inlined
+code. This round produces the second file to pass as cs_profile alongside
+the original base profile.
+""",
     inherit_attrs = merge_profiles,
     attrs = {
         "base_profile": attr.label(
@@ -79,13 +58,16 @@ llvm_fdo_profile = macro(
         "instrumentation": attr.string(
             configurable = False,
             values = ["ir", "frontend", "ir_temporal"],
-            doc = "Base instrumentation mode. Defaults to --@llvm//config:fdo_instrumentation. Post-inlining training always uses IR.",
+            doc = "Choose ir, ir_temporal or frontend for this round, or inherit --@llvm//config:fdo_instrumentation. With base_profile, omit this attribute or use ir.",
         ),
         "library": attr.label(
             doc = "Shared library exercised by the program. It must appear in the program's direct dynamic_deps.",
         ),
         "out": None,
-        "program": attr.label(mandatory = True, doc = "Executable to instrument and run for each workload."),
+        "program": attr.label(
+            mandatory = True,
+            doc = "Executable to build and run. For a shared library, supply the driver that exercises it.",
+        ),
         "workloads": attr.label_list(mandatory = True, allow_empty = False, doc = "One or more llvm_workload targets."),
     },
 )

@@ -1,13 +1,13 @@
 """Build a profiled shared library while preserving its linking identity."""
 
 load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
-load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs", "optimized_target", "profile_output_groups")
-load(":transitions.bzl", "prepare")
+load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs", "get_optimized_target", "profile_output_groups")
+load(":transitions.bzl", "optimization_wrapper")
 
 visibility("//rules")
 
 def _fdo_shared_library_impl(ctx):
-    target = optimized_target(ctx)
+    target = get_optimized_target(ctx)
     return [
         target[DefaultInfo],
         target[CcSharedLibraryInfo],
@@ -17,7 +17,7 @@ def _fdo_shared_library_impl(ctx):
 _fdo_shared_library = rule(
     implementation = _fdo_shared_library_impl,
     attrs = fdo_rule_attrs(providers = [CcSharedLibraryInfo]),
-    cfg = prepare,
+    cfg = optimization_wrapper,
     provides = [CcSharedLibraryInfo],
 )
 
@@ -39,17 +39,28 @@ def _llvm_fdo_shared_library_impl(name, target, driver, workloads, profile, cont
     _fdo_shared_library(
         name = name,
         target = target,
-        profile = labels.profile,
-        index = labels.index,
-        cs_profile = labels.cs_profile,
-        cs_index = labels.cs_index,
+        native_profile = labels.native_profile,
+        profdata = labels.profdata,
+        native_cs_profile = labels.native_cs_profile,
+        cs_profdata = labels.cs_profdata,
         visibility = visibility,
         **kwargs
     )
 
 llvm_fdo_shared_library = macro(
     implementation = _llvm_fdo_shared_library_impl,
-    doc = "Optimize a shared library using a training driver and workloads or an indexed LLVM profile.",
+    doc = """Build an optimized variant of a shared library using LLVM profile data.
+
+With workloads, Bazel instruments both target and its executable driver in
+opt mode, runs the driver once per workload, and rebuilds the library with
+the collected counts. Set context_sensitive = True to repeat training after
+inlining.
+
+To reuse existing counts, supply profile and optionally cs_profile, omitting
+driver and workloads. Use the resulting library in a consumer's dynamic_deps.
+The fdo_profile and, when present, cs_fdo_profile output groups expose the
+indexed files separately.
+""",
     inherit_attrs = _fdo_shared_library,
     attrs = FDO_MACRO_ATTRS | {
         "driver": attr.label(

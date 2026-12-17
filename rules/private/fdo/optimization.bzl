@@ -1,40 +1,42 @@
 """Shared profile dependencies for optimized targets."""
 
 load(":collect_profiles.bzl", "fdo_target", "require_features")
-load(":llvm_fdo_profile.bzl", "declare_training")
 load(":profile_input.bzl", "declare_native_profile")
-load(":transitions.bzl", "optimize")
+load(":training.bzl", "declare_training")
+load(":transitions.bzl", "optimized_target")
 
 visibility("private")
 
-def optimized_target(ctx):
+def get_optimized_target(ctx):
     """Check that the wrapped target can consume the selected profiles."""
     [target] = ctx.attr.target
-    require_features(target, ["fdo_optimize", "cs_fdo_optimize"] if ctx.attr.cs_profile else ["fdo_optimize"])
+    require_features(target, ["fdo_optimize", "cs_fdo_optimize"] if ctx.attr.native_cs_profile else ["fdo_optimize"])
     return target
 
 def profile_output_groups(ctx):
     """Expose the indexed inputs separately so reuse preserves native CSFDO."""
-    if ctx.file.cs_index:
+    if ctx.file.cs_profdata:
         return OutputGroupInfo(
-            fdo_profile = [ctx.file.index],
-            cs_fdo_profile = [ctx.file.cs_index],
+            fdo_profile = [ctx.file.profdata],
+            cs_fdo_profile = [ctx.file.cs_profdata],
         )
-    return OutputGroupInfo(fdo_profile = [ctx.file.index])
+    return OutputGroupInfo(fdo_profile = [ctx.file.profdata])
 
 # The wrappers accept files. Only the private rules see native profile labels.
 FDO_MACRO_ATTRS = {
-    "cs_index": None,
     "context_sensitive": attr.bool(
         default = False,
         configurable = False,
-        doc = "Run the same workloads again after inlining. Requires Bazel 9+ and IR instrumentation.",
+        doc = "Run the same workloads again after inlining. Requires Bazel 9+ and --@llvm//config:fdo_instrumentation=ir (the default).",
     ),
+    "cs_profdata": None,
     "cs_profile": attr.label(
         allow_single_file = [".profdata"],
-        doc = "Indexed post-inlining counts to reuse alongside the base profile. Omit context_sensitive and workloads.",
+        doc = "Indexed post-inlining counts to reuse alongside profile. Omit context_sensitive and workloads. Requires Bazel 9+ and --@llvm//config:fdo_instrumentation=ir (the default).",
     ),
-    "index": None,
+    "native_cs_profile": None,
+    "native_profile": None,
+    "profdata": None,
     "profile": attr.label(
         allow_single_file = [".profdata"],
         doc = "An indexed LLVM .profdata file or a target producing one, in place of workloads.",
@@ -47,13 +49,13 @@ FDO_MACRO_ATTRS = {
 def fdo_rule_attrs(**target_kwargs):
     """Attributes shared by the binary and shared library rules."""
     return {
-        "cs_index": attr.label(allow_single_file = [".profdata"]),
-        "cs_profile": attr.label(),
-        "index": attr.label(mandatory = True, allow_single_file = [".profdata"]),
-        "profile": attr.label(mandatory = True),
+        "cs_profdata": attr.label(allow_single_file = [".profdata"]),
+        "native_cs_profile": attr.label(),
+        "native_profile": attr.label(mandatory = True),
+        "profdata": attr.label(mandatory = True, allow_single_file = [".profdata"]),
         "target": attr.label(
             mandatory = True,
-            cfg = optimize,
+            cfg = optimized_target,
             aspects = [fdo_target],
             doc = "The target to optimize. Configurable labels are selected in opt mode.",
             **target_kwargs
@@ -68,13 +70,16 @@ def _declare_profile(
         library,
         workloads,
         action_attrs,
-        base_profile = None):
+        native_base_profile = None):
+    # Keep the existing private label. Callers may already use <name>_profdata
+    # for a filegroup exporting the wrapper's fdo_profile output group.
+    profdata_name = name + "_index"
     if profile == None:
         declare_training(
             name,
-            index_name = name + "_index",
+            profdata_name = profdata_name,
             program = program,
-            base_profile = base_profile,
+            native_base_profile = native_base_profile,
             library = library,
             workloads = workloads,
             **action_attrs
@@ -82,7 +87,7 @@ def _declare_profile(
 
     return declare_native_profile(
         name = name + "_profile",
-        index = name + "_index",
+        profdata_name = profdata_name,
         src = profile,
         workloads = workloads,
         target_compatible_with = action_attrs["target_compatible_with"],
@@ -101,8 +106,8 @@ def declare_fdo_profile(
     """Declare the native profiles and indexed files for both wrapper rules.
 
     Returns:
-        A struct with the base profile and index labels. The corresponding
-        cs_profile and cs_index fields are None when CSFDO is disabled.
+        The native profile and .profdata labels for each round.
+        The second pair is None when CSFDO is disabled.
     """
     if cs_profile != None and profile == None:
         fail("cs_profile requires a base profile supplied with profile")
@@ -137,11 +142,11 @@ def declare_fdo_profile(
             library = library,
             workloads = workloads,
             action_attrs = action_attrs,
-            base_profile = base.profile,
+            native_base_profile = base.native_profile,
         )
     return struct(
-        profile = base.profile,
-        index = base.index,
-        cs_profile = cs.profile if cs else None,
-        cs_index = cs.index if cs else None,
+        native_profile = base.native_profile,
+        profdata = base.profdata,
+        native_cs_profile = cs.native_profile if cs else None,
+        cs_profdata = cs.profdata if cs else None,
     )

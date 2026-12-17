@@ -1,4 +1,4 @@
-"""Configure training rounds and final profile use."""
+"""Bazel configurations for profile training and optimization."""
 
 load("@bazel_features//:features.bzl", "bazel_features")
 
@@ -25,11 +25,11 @@ _FDO_OPTIONS = [
 _COVERAGE = "//command_line_option:collect_code_coverage"
 _CONFLICTS = _FDO_OPTIONS + [_COVERAGE]
 
-def _prepare_impl(settings, attr):
+def _optimization_wrapper_impl(settings, attr):
     for option in _CONFLICTS:
         if settings[option]:
             fail("Cannot combine an FDO wrapper with %s" % option)
-    if attr.cs_profile:
+    if attr.native_cs_profile:
         if not bazel_features.cc.supports_starlarkified_toolchains:
             fail("Context-sensitive FDO requires Bazel 9 or later for native profile merging")
         if settings[_INSTRUMENTATION] != "ir":
@@ -38,52 +38,58 @@ def _prepare_impl(settings, attr):
 
 # Resolve select() on the wrapper's target in the same configuration as
 # the collector. An outgoing transition runs too late to affect that choice.
-prepare = transition(
-    implementation = _prepare_impl,
+optimization_wrapper = transition(
+    implementation = _optimization_wrapper_impl,
     inputs = _CONFLICTS + [_INSTRUMENTATION],
     outputs = [_MODE],
 )
 
-optimize = transition(
-    implementation = lambda settings, attr: {_PROFILE: attr.profile, _CS_PROFILE: attr.cs_profile},
+# The final build consumes both profiles through the C++ toolchain when
+# context-sensitive optimization is enabled.
+optimized_target = transition(
+    implementation = lambda settings, attr: {
+        _PROFILE: attr.native_profile,
+        _CS_PROFILE: attr.native_cs_profile,
+    },
     inputs = [],
     outputs = [_PROFILE, _CS_PROFILE],
 )
 
 # A generated input must not depend on the profile or link order it produces.
-_COLLECT = {option: None for option in _FDO_OPTIONS} | {
+_OPTIMIZATION_INPUT_SETTINGS = {option: None for option in _FDO_OPTIONS} | {
     _ORDER_FILE: Label("//config:no_order_file"),
 }
 
-collect = transition(
-    implementation = lambda settings, attr: _COLLECT,
+optimization_input = transition(
+    implementation = lambda settings, attr: _OPTIMIZATION_INPUT_SETTINGS,
     inputs = [],
-    outputs = _COLLECT.keys(),
+    outputs = _OPTIMIZATION_INPUT_SETTINGS.keys(),
 )
 
 # A standalone profile can be requested directly or through an instrumented
 # or optimized program. Resolve the collector's select()s in opt in every case.
-def _train_impl(settings, attr):
+def _training_round_impl(settings, attr):
     if settings[_COVERAGE]:
         fail("Cannot combine FDO training with coverage")
-    return _COLLECT | {
+    return _OPTIMIZATION_INPUT_SETTINGS | {
         _MODE: "opt",
         _INSTRUMENTATION: attr.instrumentation or settings[_INSTRUMENTATION],
     }
 
-train = transition(
-    implementation = _train_impl,
+training_round = transition(
+    implementation = _training_round_impl,
     inputs = [_COVERAGE, _INSTRUMENTATION],
-    outputs = _COLLECT.keys() + [_MODE, _INSTRUMENTATION],
+    outputs = _OPTIMIZATION_INPUT_SETTINGS.keys() + [_MODE, _INSTRUMENTATION],
 )
 
-def _instrument_impl(_settings, attr):
-    if attr.base_profile:
-        return {_PROFILE: attr.base_profile, _GENERATE: None, _CS_GENERATE: "."}
+# The program and its shared library must use the same instrumentation.
+def _instrumented_target_impl(_settings, attr):
+    if attr.native_base_profile:
+        return {_PROFILE: attr.native_base_profile, _GENERATE: None, _CS_GENERATE: "."}
     return {_PROFILE: None, _GENERATE: ".", _CS_GENERATE: None}
 
-instrument = transition(
-    implementation = _instrument_impl,
+instrumented_target = transition(
+    implementation = _instrumented_target_impl,
     inputs = [],
     outputs = [_PROFILE, _GENERATE, _CS_GENERATE],
 )

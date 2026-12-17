@@ -1,6 +1,6 @@
 """Derive a linker order from indexed LLVM temporal traces."""
 
-load(":transitions.bzl", "collect")
+load(":transitions.bzl", "optimization_input")
 
 visibility("//rules")
 
@@ -26,13 +26,18 @@ def _llvm_profdata_order_impl(ctx):
 
 llvm_profdata_order = rule(
     implementation = _llvm_profdata_order_impl,
-    doc = """Generate a .order file from temporal traces with llvm-profdata order.
+    doc = """Derive a linker order file from the first calls recorded during training.
 
-The output can be used as the src of llvm_order_file. Symbols receive the
-standard leading underscore for macOS targets.
+Supply a .profdata file with temporal traces, for example from
+llvm_fdo_profile with instrumentation = "ir_temporal". Bazel runs
+llvm-profdata order to produce one .order file and adds the standard
+leading underscore to symbols for macOS targets.
+
+Use the result as the src of llvm_order_file or select it with
+--@llvm//config:order_file on a link that uses that setting.
 """,
     # A generated profile may train the same binary that consumes this order.
-    cfg = collect,
+    cfg = optimization_input,
     attrs = {
         "profile": attr.label(
             mandatory = True,
