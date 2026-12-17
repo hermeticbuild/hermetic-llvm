@@ -60,7 +60,7 @@ def cs_fdo_tests(*, compatible, shared_compatible):
     )
     llvm_fdo_binary(
         name = "cs_from_profiles",
-        target = "app",
+        target = "startup",
         profile = "startup_profile",
         cs_profile = "inlined_profile",
         target_compatible_with = compatible,

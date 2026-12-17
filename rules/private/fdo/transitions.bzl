@@ -11,7 +11,6 @@ _GENERATE = "//command_line_option:fdo_instrument"
 _CS_PROFILE = "//command_line_option:cs_fdo_profile"
 _CS_GENERATE = "//command_line_option:cs_fdo_instrument"
 _INSTRUMENTATION = "//config:fdo_instrumentation"
-_ORDER_FILE = "//config:order_file"
 
 _FDO_OPTIONS = [
     _PROFILE,
@@ -57,15 +56,13 @@ optimize = transition(
     outputs = [_PROFILE, _CS_PROFILE],
 )
 
-# A generated input must not depend on the profile or link order it produces.
-_COLLECT = {option: None for option in _FDO_OPTIONS} | {
-    _ORDER_FILE: Label("//config:no_order_file"),
-}
+# Clear profile use and instrumentation before resolving the producer's toolchain.
+_COLLECT = {option: None for option in _FDO_OPTIONS}
 
 collect = transition(
     implementation = lambda settings, attr: _COLLECT,
     inputs = [],
-    outputs = _COLLECT.keys(),
+    outputs = _FDO_OPTIONS,
 )
 
 # A standalone profile can be requested directly or through an instrumented
@@ -81,7 +78,7 @@ def _train_impl(settings, attr):
 train = transition(
     implementation = _train_impl,
     inputs = [_COVERAGE, _INSTRUMENTATION],
-    outputs = _COLLECT.keys() + [_MODE, _INSTRUMENTATION],
+    outputs = _FDO_OPTIONS + [_MODE, _INSTRUMENTATION],
 )
 
 # The program and its shared library must use the same instrumentation.
