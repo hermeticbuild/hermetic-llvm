@@ -13,7 +13,7 @@ load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":cs_fdo_tests.bzl", "cs_fdo_tests")
 load(":failure_test.bzl", "failure_test")
-load(":temporal.bzl", "ordered_binary", "temporal_profile")
+load(":temporal.bzl", "temporal_profile")
 
 _COMPATIBLE = select({
     "@platforms//os:linux": [],
@@ -41,10 +41,7 @@ cc_library(
 cc_binary(
     name = "app",
     srcs = ["main.cc"],
-    deps = [
-        ":math",
-        ":selected_layout",
-    ],
+    deps = [":math"],
 )
 
 cc_binary(
@@ -261,41 +258,29 @@ _CASES = [
     for target, executable, compatible in _CASES
 ]
 
-llvm_order_file(
-    name = "selected_layout",
-    src = "@llvm//config:order_file",
-)
-
 _ORDER_COMPATIBLE = select({
     "@platforms//os:linux": [],
     "@platforms//os:macos": [],
     "//conditions:default": ["@platforms//:incompatible"],
 })
 
-ordered_binary(
-    name = "ordered",
-    srcs = [":app"],
-    target_compatible_with = _ORDER_COMPATIBLE,
-)
-
-# The same app is a build tool here. If it inherits the selected order,
-# building that order requires itself.
-genrule(
-    name = "supplied_order",
-    srcs = select({
-        "@platforms//os:macos": ["startup.macos.order"],
-        "//conditions:default": ["startup.order"],
-    }),
-    outs = ["supplied.order"],
-    cmd = "$(execpath :app) && cp $< $@",
-    target_compatible_with = _ORDER_COMPATIBLE,
-    tools = [":app"],
-)
-
 llvm_order_file(
     name = "fixed_layout",
-    src = ":supplied_order",
+    src = select({
+        "@platforms//os:macos": "startup.macos.order",
+        "//conditions:default": "startup.order",
+    }),
     target_compatible_with = _ORDER_COMPATIBLE,
+)
+
+cc_binary(
+    name = "ordered",
+    srcs = ["main.cc"],
+    target_compatible_with = _ORDER_COMPATIBLE,
+    deps = [
+        ":fixed_layout",
+        ":math",
+    ],
 )
 
 cc_shared_library(
@@ -345,6 +330,13 @@ cc_binary(
     ],
 )
 
+llvm_fdo_binary(
+    name = "startup_release",
+    profile = ":startup_profile",
+    target = ":startup",
+    target_compatible_with = _COMPATIBLE,
+)
+
 sh_test(
     name = "temporal_profile_test",
     size = "small",
@@ -352,11 +344,11 @@ sh_test(
     args = [
         "$(rootpath @llvm//tools:llvm-profdata)",
         "$(rootpath :startup_profile)",
-        "$(rootpath :startup)",
+        "$(rootpath :startup_release)",
     ],
     data = [
-        ":startup",
         ":startup_profile",
+        ":startup_release",
         "@llvm//tools:llvm-profdata",
     ],
     target_compatible_with = _COMPATIBLE,
