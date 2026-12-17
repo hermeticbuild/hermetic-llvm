@@ -1,0 +1,127 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("//rules:llvm_workload.bzl", "llvm_workload")
+load("//rules/private/fdo:bolt_poc.bzl", "experiment_profile", "experiment_rewrite")
+
+package(
+    default_visibility = ["//visibility:private"],
+)
+
+cc_binary(
+    name = "app",
+    srcs = ["main.cc"],
+    copts = ["-ffunction-sections"],
+    data = ["seed.txt"],
+    linkopts = ["-Wl,--emit-relocs"],
+    tags = ["manual"],
+    deps = ["@rules_cc//cc/runfiles"],
+)
+
+llvm_workload(
+    name = "short",
+    args = ["$(execpath small.txt)"],
+    data = ["small.txt"],
+    env = {"EXPECTED_COUNT": "32"},
+)
+
+llvm_workload(
+    name = "long",
+    args = ["$(execpath large.txt)"],
+    data = ["large.txt"],
+    env = {"EXPECTED_COUNT": "80"},
+)
+
+_ROUNDS = [
+    ":short",
+    ":long",
+]
+
+llvm_fdo_binary(
+    name = "app_fdo",
+    tags = ["manual"],
+    target = ":app",
+    workloads = _ROUNDS,
+)
+
+experiment_profile(
+    name = "one",
+    original = ":app",
+    tags = ["manual"],
+    workloads = [":short"],
+)
+
+experiment_rewrite(
+    name = "first",
+    original = ":app",
+    profile = ":one",
+    tags = ["manual"],
+)
+
+experiment_profile(
+    name = "training",
+    original = ":app",
+    tags = ["manual"],
+    workloads = _ROUNDS,
+)
+
+experiment_rewrite(
+    name = "release",
+    original = ":app",
+    profile = ":training",
+    tags = ["manual"],
+)
+
+experiment_profile(
+    name = "training_fdo",
+    original = ":app_fdo",
+    tags = ["manual"],
+    workloads = _ROUNDS,
+)
+
+experiment_rewrite(
+    name = "release_fdo",
+    original = ":app_fdo",
+    profile = ":training_fdo",
+    tags = ["manual"],
+)
+
+[
+    sh_test(
+        name = result + "_" + cpu + "_test",
+        srcs = ["check.sh"],
+        args = [
+            "$(rootpath :" + original + ")",
+            "$(rootpath :" + result + ")",
+            "$(rootpath :" + profile + ")",
+            "$(rootpath small.txt)",
+            "$(rootpath large.txt)",
+            count,
+        ],
+        data = [
+            ":" + original,
+            ":" + result,
+            ":" + profile,
+            "large.txt",
+            "small.txt",
+        ],
+        exec_compatible_with = [
+            "@platforms//cpu:" + cpu,
+            "@platforms//os:linux",
+        ],
+        tags = ["manual"],
+        target_compatible_with = [
+            "@platforms//cpu:" + cpu,
+            "@platforms//os:linux",
+        ],
+    )
+    for cpu in [
+        "aarch64",
+        "x86_64",
+    ]
+    for original, result, profile, count in [
+        ("app", "first", "one", "32"),
+        ("app", "release", "training", "112"),
+        ("app_fdo", "release_fdo", "training_fdo", "112"),
+    ]
+]
