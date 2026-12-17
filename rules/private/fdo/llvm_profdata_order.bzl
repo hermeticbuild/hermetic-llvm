@@ -31,7 +31,7 @@ llvm_profdata_order = rule(
 The output can be used as the src of llvm_order_file. Symbols receive the
 standard leading underscore for macOS targets.
 """,
-    # A generated profile may train the same binary that consumes this order.
+    # The profile producer may itself need the C++ toolchain without FDO.
     cfg = collect,
     attrs = {
         "profile": attr.label(

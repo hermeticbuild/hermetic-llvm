@@ -11,7 +11,6 @@ _GENERATE = "//command_line_option:fdo_instrument"
 _CS_PROFILE = "//command_line_option:cs_fdo_profile"
 _CS_GENERATE = "//command_line_option:cs_fdo_instrument"
 _INSTRUMENTATION = "//config:fdo_instrumentation"
-_ORDER_FILE = "//config:order_file"
 
 _CONFLICTS = [
     _PROFILE,
@@ -49,17 +48,13 @@ optimize = transition(
     outputs = [_PROFILE, _CS_PROFILE],
 )
 
-# Training must not depend on the profile or link order it produces.
-# Clear both before resolving the producer's toolchain.
+# The base profile is reached from both post-inlining training and final use.
+# Clear both configurations before resolving the producer's toolchain,
+# or it can depend on the profile it is about to generate.
 collect = transition(
-    implementation = lambda settings, attr: {
-        _PROFILE: None,
-        _CS_PROFILE: None,
-        _CS_GENERATE: None,
-        _ORDER_FILE: Label("//config:no_order_file"),
-    },
+    implementation = lambda settings, attr: {_PROFILE: None, _CS_PROFILE: None, _CS_GENERATE: None},
     inputs = [],
-    outputs = [_PROFILE, _CS_PROFILE, _CS_GENERATE, _ORDER_FILE],
+    outputs = [_PROFILE, _CS_PROFILE, _CS_GENERATE],
 )
 
 def _instrument_impl(_settings, attr):
