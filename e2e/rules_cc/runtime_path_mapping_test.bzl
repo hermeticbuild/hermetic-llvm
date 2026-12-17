@@ -11,6 +11,9 @@ _MAPPED_ACTIONS = [
     "c++-compile",
     "assemble",
     "preprocess-assemble",
+    "objc-compile",
+    "objc++-compile",
+    "clif-match",
 ]
 
 _UNMAPPED_ACTIONS = [
@@ -22,7 +25,6 @@ _UNMAPPED_ACTIONS = [
     "c++-module-compile",
     "c++-module-codegen",
     "linkstamp-compile",
-    "objc++-compile",
 ]
 
 _ToolchainRequirementsInfo = provider(

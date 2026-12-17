@@ -650,9 +650,13 @@ cc_action_type_set(
 )
 
 cc_action_type_set(
-    name = "cpp_compile_actions_without_header_parsing_or_cpp_compile",
+    name = "unmapped_staged_cpp_compile_actions",
     actions = [":cpp_compile_actions_without_header_parsing"],
-    excludes = ["@rules_cc//cc/toolchains/actions:cpp_compile"],
+    excludes = [
+        "@rules_cc//cc/toolchains/actions:clif_match",
+        "@rules_cc//cc/toolchains/actions:cpp_compile",
+        "@rules_cc//cc/toolchains/actions:objcpp_compile",
+    ],
     visibility = ["//visibility:public"],
 )
 

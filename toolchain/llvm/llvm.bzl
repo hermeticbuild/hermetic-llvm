@@ -163,8 +163,11 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
     } | {
         "@rules_cc//cc/toolchains/actions:assembly_actions": ":path_mapped_clang",
         "@rules_cc//cc/toolchains/actions:c_compile": ":path_mapped_clang",
+        "@rules_cc//cc/toolchains/actions:objc_compile": ":path_mapped_clang",
+        "@rules_cc//cc/toolchains/actions:clif_match": ":path_mapped_clang++",
         "@rules_cc//cc/toolchains/actions:cpp_compile": ":path_mapped_clang++",
-        "@llvm//toolchain:cpp_compile_actions_without_header_parsing_or_cpp_compile": ":clang++",
+        "@rules_cc//cc/toolchains/actions:objcpp_compile": ":path_mapped_clang++",
+        "@llvm//toolchain:unmapped_staged_cpp_compile_actions": ":clang++",
     }
     UEFI_TOOLS_WITHOUT_LINKER = TOOLS_WITHOUT_LINKER | {
         "@rules_cc//cc/toolchains/actions:assembly_actions": ":uefi-clang",
