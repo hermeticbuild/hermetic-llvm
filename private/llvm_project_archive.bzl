@@ -12,10 +12,10 @@ load(
     "update_attrs",
 )
 load("//:http_bsdtar_archive.bzl", "download_remote_files")
-load(":llvm_project_common.bzl", "LLVM_PROJECT_OVERLAY", "default_source_excludes", "write_llvm_project_files")
+load(":llvm_project_common.bzl", "BOLT_RUNTIME_BUILD", "LLVM_PROJECT_OVERLAY", "default_source_excludes", "write_llvm_project_files")
 
 _DEFAULT_OVERLAY_FILES = {
-    "bolt/runtime/BUILD.bazel": Label("//3rd_party/llvm-project/x.x/bolt:runtime.BUILD.bazel"),
+    "bolt/runtime/BUILD.bazel": BOLT_RUNTIME_BUILD,
     "compiler-rt/BUILD.bazel": Label("//3rd_party/llvm-project/x.x/compiler-rt:compiler-rt.BUILD.bazel"),
     "libc/BUILD.bazel": Label("//3rd_party/llvm-project/x.x/libc:libc.BUILD.bazel"),
     "libcxx/BUILD.bazel": Label("//3rd_party/llvm-project/x.x/libcxx:libcxx.BUILD.bazel"),
