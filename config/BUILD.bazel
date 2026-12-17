@@ -5,16 +5,10 @@ package(default_visibility = ["//visibility:public"])
 
 config_settings()
 
-filegroup(
-    name = "no_order_file",
-    visibility = ["//visibility:private"],
-)
-
 bzl_library(
     name = "defs",
     srcs = ["defs.bzl"],
     deps = [
-        "@bazel_features//:features",
         "@bazel_skylib//rules:common_settings",
     ],
 )

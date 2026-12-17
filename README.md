@@ -97,12 +97,10 @@ the same mode when generating profiles. Their rules can read
 
 #### Link with an order file
 
-On Linux and macOS, add `llvm_order_file` directly to the binary or
-`cc_shared_library` whose functions you want to order. Putting it on a
-reusable library propagates its linker input to downstream products.
-The flag selects one file for every link that opts into it in the same
-configuration. If the executable and a shared library both opt in, both
-receive the file. Use a fixed `src` for independent, precomputed orders.
+On Linux and macOS, add `llvm_order_file` directly to the `deps` of the
+binary or `cc_shared_library` whose functions you want to order. Each
+link can choose its own file. Putting it on a reusable `cc_library`
+propagates the order to downstream links.
 
 ```starlark
 load("@llvm//rules:llvm_order_file.bzl", "llvm_order_file")
@@ -110,31 +108,25 @@ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 
 llvm_order_file(
     name = "layout",
-    src = "@llvm//config:order_file",
+    src = "startup.order",
 )
 
 cc_binary(
-    name = "app",
+    name = "ordered",
     srcs = ["main.cc"],
     deps = [":layout"],
 )
 ```
 
-```sh
-bazel build -c opt //:app
-bazel build -c opt --@llvm//config:order_file=//profiles:startup.order //:app
-```
+Build with `bazel build -c opt //:ordered`. List one linker symbol per
+line in `startup.order`, using the spelling shown by `llvm-nm`, including
+leading underscores on macOS. ELF needs separate function sections, which
+this toolchain enables in `opt`. In other modes, compile the functions
+with `-ffunction-sections`.
 
-The first build uses the default layout. For the second, declare
-`exports_files(["startup.order"])` in `profiles/BUILD.bazel`. List one linker
-symbol per line in the desired order. Use the spelling shown by
-`llvm-nm`, including leading underscores on macOS. ELF needs separate
-function sections, which this toolchain enables in `opt`. In other modes,
-compile the functions with `-ffunction-sections`.
-
-For a fixed layout, set `src` directly to a source file or a target producing
-one order file. Supply one layout per link. Ordering alone requires neither
-compiler FDO nor a training worker.
+Supply one layout per link. The `src` can be a file or a target producing
+one order file. Ordering alone requires neither compiler FDO nor a training
+worker.
 
 #### Derive a link order from a profile
 
@@ -159,16 +151,17 @@ fdo_profile(
 )
 ```
 
+Set `src = "//profiles:startup_order"` on `:layout` above.
+
 ```sh
 # Inspect or export the generated .order file.
 bazel build //profiles:startup_order
 
-# Order the app above without using profile counts during compilation.
-bazel build -c opt --@llvm//config:order_file=//profiles:startup_order //:app
+# Apply only the order.
+bazel build -c opt //:ordered
 
-# Use both consumers in one build.
-bazel build -c opt --fdo_profile=//profiles:counts \
-    --@llvm//config:order_file=//profiles:startup_order //:app
+# Use the same profile for compilation too.
+bazel build -c opt --fdo_profile=//profiles:counts //:ordered
 ```
 
 `llvm_profdata_order` runs `llvm-profdata order` on the execution platform.
@@ -184,15 +177,23 @@ runs each workload on a compatible worker and merges the results.
 Set `instrumentation` to `ir`, `frontend` or `ir_temporal` for this program,
 or omit it to inherit `--@llvm//config:fdo_instrumentation`.
 
-For the `:app` above, add these loads at the top of the same BUILD file
-and the targets below. This example assumes the app starts and exits
+Train an ordinary `:app` and attach the generated order to a separate
+binary built from the same sources. This keeps training independent of
+the order it produces. The example assumes the app starts and exits
 successfully without arguments.
 
 ```starlark
 load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
 load("@llvm//rules:llvm_fdo_profile.bzl", "llvm_fdo_profile")
+load("@llvm//rules:llvm_order_file.bzl", "llvm_order_file")
 load("@llvm//rules:llvm_profdata_order.bzl", "llvm_profdata_order")
 load("@llvm//rules:llvm_workload.bzl", "llvm_workload")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "app",
+    srcs = ["main.cc"],
+)
 
 llvm_workload(
     name = "startup",
@@ -205,14 +206,25 @@ llvm_fdo_profile(
     workloads = [":startup"],
 )
 
-llvm_fdo_binary(
-    name = "release",
-    target = ":app",
+llvm_profdata_order(
+    name = "release_order",
     profile = ":training",
 )
 
-llvm_profdata_order(
-    name = "release_order",
+llvm_order_file(
+    name = "release_layout",
+    src = ":release_order",
+)
+
+cc_binary(
+    name = "ordered_app",
+    srcs = ["main.cc"],
+    deps = [":release_layout"],
+)
+
+llvm_fdo_binary(
+    name = "release",
+    target = ":ordered_app",
     profile = ":training",
 )
 ```
@@ -222,18 +234,14 @@ llvm_profdata_order(
 bazel build //:training
 
 # Use both in one build. Bazel will train the app if needed.
-bazel build --@llvm//config:order_file=//:release_order //:release
+bazel build //:release
 ```
-
-The compiler and the order rule read the same indexed file. Training
-clears the selected order before building `:app`, so it can run before
-the order exists. A fixed dependency from `:app` to its own `:release_order`
-would form a cycle.
 
 On Bazel 9+, use `base_profile` to run a second round after inlining.
 Supply an indexed IR profile, including one with temporal traces. The
 second round always uses IR instrumentation. Pass both files to the
-[context-sensitive build](#context-sensitive-fdo-bazel-9).
+[context-sensitive build](#context-sensitive-fdo-bazel-9). The link
+still uses the order derived from the first round.
 
 ```starlark
 llvm_fdo_profile(
@@ -245,7 +253,7 @@ llvm_fdo_profile(
 
 llvm_fdo_binary(
     name = "release_cs",
-    target = ":app",
+    target = ":ordered_app",
     profile = ":training",
     cs_profile = ":contexts",
 )

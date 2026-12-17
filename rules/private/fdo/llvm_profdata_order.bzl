@@ -33,10 +33,9 @@ llvm_fdo_profile with instrumentation = "ir_temporal". Bazel runs
 llvm-profdata order to produce one .order file and adds the standard
 leading underscore to symbols for macOS targets.
 
-Use the result as the src of llvm_order_file or select it with
---@llvm//config:order_file on a link that uses that setting.
+Pass the result to llvm_order_file on the binary or shared library to order.
 """,
-    # A generated profile may train the same binary that consumes this order.
+    # The profile producer may itself need the C++ toolchain without FDO.
     cfg = collect,
     attrs = {
         "profile": attr.label(
