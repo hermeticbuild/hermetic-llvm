@@ -355,3 +355,29 @@ sh_test(
     env = {"TWICE": "5"},
     target_compatible_with = _COMPATIBLE,
 )
+
+filegroup(
+    name = "weighted_single_counts",
+    srcs = [":weighted_single"],
+    output_group = "fdo_profile",
+    target_compatible_with = _COMPATIBLE,
+)
+
+# One call from heavy counts three times. Unweighted it would be one.
+sh_test(
+    name = "weighted_single_train_test",
+    size = "small",
+    srcs = ["workloads_test.sh"],
+    args = [
+        "$(rootpath :weighted_single)",
+        "$(rootpath @llvm//tools:llvm-profdata)",
+        "$(rootpath :weighted_single_counts)",
+    ],
+    data = [
+        ":weighted_single",
+        ":weighted_single_counts",
+        "@llvm//tools:llvm-profdata",
+    ],
+    env = {"TWICE": "3"},
+    target_compatible_with = _COMPATIBLE,
+)
