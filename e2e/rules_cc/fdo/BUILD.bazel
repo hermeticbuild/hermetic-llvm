@@ -9,6 +9,7 @@ load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":cs_fdo_tests.bzl", "cs_fdo_tests")
 load(":failure_test.bzl", "failure_test")
+load(":weights_test.bzl", "weights_test")
 
 _COMPATIBLE = select({
     "@platforms//os:linux": [],
@@ -254,4 +255,129 @@ _CASES = [
 cs_fdo_tests(
     compatible = _COMPATIBLE,
     shared_compatible = _SHARED_COMPATIBLE,
+)
+
+llvm_workload(
+    name = "heavy",
+    args = ["$(execpath one.txt)"],
+    data = ["one.txt"],
+    env = {"EXPECTED": "8"},
+    weight = 3,
+)
+
+llvm_workload(
+    name = "light",
+    args = ["$(execpath :numbers)"],
+    data = [":numbers"],
+    env = {"EXPECTED": "10"},
+)
+
+llvm_fdo_binary(
+    name = "weighted",
+    target = ":app",
+    target_compatible_with = _COMPATIBLE,
+    workloads = [
+        ":heavy",
+        ":light",
+    ],
+)
+
+llvm_fdo_binary(
+    name = "weighted_single",
+    tags = ["manual"],
+    target = ":app",
+    target_compatible_with = _COMPATIBLE,
+    workloads = [":heavy"],
+)
+
+weights_test(
+    name = "weighted_merge_test",
+    inputs = [
+        "--weighted-input 3,heavy",
+        "--weighted-input 1,light",
+    ],
+    target_compatible_with = _COMPATIBLE,
+    target_under_test = ":weighted",
+)
+
+weights_test(
+    name = "weighted_single_test",
+    inputs = ["--weighted-input 3,heavy"],
+    target_compatible_with = _COMPATIBLE,
+    target_under_test = ":weighted_single",
+)
+
+# Without weights the inputs stay plain. two_%m is escaped in paths.
+weights_test(
+    name = "unweighted_merge_test",
+    inputs = [
+        "one",
+        "two_U_Pm",
+    ],
+    target_compatible_with = _COMPATIBLE,
+    target_under_test = ":optimized",
+)
+
+llvm_workload(
+    name = "zero",
+    tags = ["manual"],
+    weight = 0,
+)
+
+failure_test(
+    name = "zero_weight_test",
+    message = "weight must be a positive integer, got 0",
+    target_under_test = ":zero",
+)
+
+filegroup(
+    name = "weighted_counts",
+    srcs = [":weighted"],
+    output_group = "fdo_profile",
+    target_compatible_with = _COMPATIBLE,
+)
+
+# One call from heavy counts three times, plus two calls from light.
+sh_test(
+    name = "weighted_test",
+    size = "small",
+    srcs = ["workloads_test.sh"],
+    args = [
+        "$(rootpath :weighted)",
+        "$(rootpath @llvm//tools:llvm-profdata)",
+        "$(rootpath :weighted_counts)",
+    ],
+    data = [
+        ":weighted",
+        ":weighted_counts",
+        "@llvm//tools:llvm-profdata",
+    ],
+    env = {"TWICE": "5"},
+    target_compatible_with = _COMPATIBLE,
+)
+
+filegroup(
+    name = "weighted_single_counts",
+    srcs = [":weighted_single"],
+    output_group = "fdo_profile",
+    target_compatible_with = _COMPATIBLE,
+)
+
+# One call from heavy counts three times. Unweighted it would be one.
+sh_test(
+    name = "weighted_single_train_test",
+    size = "small",
+    srcs = ["workloads_test.sh"],
+    args = [
+        "$(rootpath :weighted_single)",
+        "$(rootpath @llvm//tools:llvm-profdata)",
+        "$(rootpath :weighted_single_counts)",
+    ],
+    data = [
+        ":weighted_single",
+        ":weighted_single_counts",
+        "@llvm//tools:llvm-profdata",
+    ],
+    env = {"TWICE": "3"},
+    target_compatible_with = _COMPATIBLE,
 )

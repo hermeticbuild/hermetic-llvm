@@ -5,12 +5,24 @@ load(":transitions.bzl", "collect")
 
 visibility("private")
 
-def _merge(ctx, inputs, output, *, raw):
+def _merge(ctx, inputs, weights, output, *, raw):
     args = ctx.actions.args()
     args.add("merge")
     args.add("-failure-mode", "any")
     args.add("-o", output)
-    args.add_all(inputs, expand_directories = False)
+
+    # Without weights, keep the command line and its cache key unchanged.
+    if all([weight == 1 for weight in weights]):
+        args.add_all(inputs, expand_directories = False)
+    else:
+        for input, weight in zip(inputs, weights):
+            # The bundled llvm-profdata rejects --weighted-input=<weight>,<file>.
+            args.add_all(
+                [input],
+                before_each = "--weighted-input",
+                expand_directories = False,
+                format_each = "%d,%%s" % weight,
+            )
     ctx.actions.run(
         executable = ctx.executable._profdata,
         arguments = [args],
@@ -23,9 +35,10 @@ def _merge(ctx, inputs, output, *, raw):
     )
 
 def _merge_profiles_impl(ctx):
-    directories = ctx.attr.collection[RawProfilesInfo].directories
+    collection = ctx.attr.collection[RawProfilesInfo]
+    directories = collection.directories
     if len(directories) == 1:
-        _merge(ctx, directories, ctx.outputs.out, raw = True)
+        _merge(ctx, directories, collection.weights, ctx.outputs.out, raw = True)
     else:
         # An empty directory contributes no files, so even -failure-mode any
         # accepts it alongside a valid profile. Index each workload separately
@@ -33,9 +46,11 @@ def _merge_profiles_impl(ctx):
         parts = []
         for directory in directories:
             part = ctx.actions.declare_file("%s.parts/%s.profdata" % (ctx.label.name, directory.basename))
-            _merge(ctx, [directory], part, raw = True)
+            _merge(ctx, [directory], [1], part, raw = True)
             parts.append(part)
-        _merge(ctx, parts, ctx.outputs.out, raw = False)
+
+        # Weigh only the final merge so a new mix reuses each workload's index.
+        _merge(ctx, parts, collection.weights, ctx.outputs.out, raw = False)
 
 merge_profiles = rule(
     implementation = _merge_profiles_impl,

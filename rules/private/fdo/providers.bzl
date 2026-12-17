@@ -8,10 +8,14 @@ WorkloadInfo = provider(
         "args": "List of literal strings and File arguments.",
         "env": "Explicit environment variables.",
         "inputs": "Depset of declared input files.",
+        "weight": "Positive integer multiplying the counts of this run.",
     },
 )
 
 RawProfilesInfo = provider(
     doc = "Profile output of each training action.",
-    fields = {"directories": "Raw profile directories in workload label order."},
+    fields = {
+        "directories": "Raw profile directories in workload label order.",
+        "weights": "Weight of each directory, in the same order.",
+    },
 )

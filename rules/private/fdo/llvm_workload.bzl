@@ -22,12 +22,15 @@ def _argument(ctx, arg, files):
 def _llvm_workload_impl(ctx):
     if "LLVM_PROFILE_FILE" in ctx.attr.env:
         fail("LLVM_PROFILE_FILE is reserved for profile collection")
+    if ctx.attr.weight < 1:
+        fail("weight must be a positive integer, got %d" % ctx.attr.weight)
 
     files = {f.path: f for f in ctx.files.data}
     return [WorkloadInfo(
         args = [_argument(ctx, arg, files) for arg in ctx.attr.args],
         env = ctx.attr.env,
         inputs = depset(ctx.files.data),
+        weight = ctx.attr.weight,
     )]
 
 llvm_workload = rule(
@@ -37,6 +40,10 @@ llvm_workload = rule(
         "args": attr.string_list(doc = "One argument per item. Use $(execpath label) for a file in data."),
         "data": attr.label_list(allow_files = True, doc = "Inputs available to the program."),
         "env": attr.string_dict(doc = "Environment variables for this run."),
+        "weight": attr.int(
+            default = 1,
+            doc = "Positive integer multiplying this run's counts when workloads are merged.",
+        ),
     },
     provides = [WorkloadInfo],
 )
