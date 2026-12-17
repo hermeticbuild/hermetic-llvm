@@ -649,6 +649,13 @@ cc_action_type_set(
     visibility = ["//visibility:public"],
 )
 
+cc_action_type_set(
+    name = "cpp_compile_actions_without_header_parsing_or_cpp_compile",
+    actions = [":cpp_compile_actions_without_header_parsing"],
+    excludes = ["@rules_cc//cc/toolchains/actions:cpp_compile"],
+    visibility = ["//visibility:public"],
+)
+
 declare_cc_toolchains()
 
 declare_toolchains()

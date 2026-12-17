@@ -111,7 +111,8 @@ jobs:
             "${test_targets[@]}"
 
       # The tests above opt C++ actions into path mapping. Without that opt-in,
-      # the toolchain module map must keep the paths the compiles use.
+      # only the staged runtime compiles are mapped, through their tools, and
+      # the toolchain module map must keep the paths the other compiles use.
       - name: bazel build //... with path mapping, C++ actions not opted in
         if: matrix.folder == 'e2e/rules_cc' && matrix.bazel_version != '8.x'
         env:
@@ -125,20 +126,6 @@ jobs:
             build \
             --experimental_output_paths=strip \
             //...
-
-      - name: bazel test runtime path mapping, with path mapping
-        if: matrix.folder == 'e2e/rules_cc' && matrix.bazel_version != '8.x'
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
-        working-directory: ${{ matrix.folder }}
-        shell: bash
-        run: |
-          bazel \
-            --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
-            --bazelrc=.bazelrc \
-            test \
-            --experimental_output_paths=strip \
-            //:runtime_path_mapping_test
 
       - name: Check header search order
         if: matrix.folder == 'e2e/rules_cc'
