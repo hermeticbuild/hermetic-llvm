@@ -1,13 +1,13 @@
 """Build a profiled shared library while preserving its linking identity."""
 
 load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
-load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs", "get_optimized_target", "profile_output_groups")
-load(":transitions.bzl", "optimization_wrapper")
+load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs", "optimized_target", "profile_output_groups")
+load(":transitions.bzl", "prepare")
 
 visibility("//rules")
 
 def _fdo_shared_library_impl(ctx):
-    target = get_optimized_target(ctx)
+    target = optimized_target(ctx)
     return [
         target[DefaultInfo],
         target[CcSharedLibraryInfo],
@@ -17,7 +17,7 @@ def _fdo_shared_library_impl(ctx):
 _fdo_shared_library = rule(
     implementation = _fdo_shared_library_impl,
     attrs = fdo_rule_attrs(providers = [CcSharedLibraryInfo]),
-    cfg = optimization_wrapper,
+    cfg = prepare,
     provides = [CcSharedLibraryInfo],
 )
 
@@ -39,6 +39,7 @@ def _llvm_fdo_shared_library_impl(name, target, driver, workloads, profile, cont
     _fdo_shared_library(
         name = name,
         target = target,
+        context_sensitive = context_sensitive,
         native_profile = labels.native_profile,
         profdata = labels.profdata,
         native_cs_profile = labels.native_cs_profile,

@@ -1,6 +1,6 @@
 """Derive a linker order from indexed LLVM temporal traces."""
 
-load(":transitions.bzl", "optimization_input")
+load(":transitions.bzl", "collect")
 
 visibility("//rules")
 
@@ -37,7 +37,7 @@ Use the result as the src of llvm_order_file or select it with
 --@llvm//config:order_file on a link that uses that setting.
 """,
     # A generated profile may train the same binary that consumes this order.
-    cfg = optimization_input,
+    cfg = collect,
     attrs = {
         "profile": attr.label(
             mandatory = True,

@@ -368,12 +368,6 @@ twice in one build. The first IR profile guides inlining. The second round
 measures the inlined code. Leave the instrumentation mode at its default
 (`ir`). For a shared library, the same driver runs in both rounds.
 
-Both wrappers also require `--@llvm//config:fdo_instrumentation=ir` when
-you supply `profile` and `cs_profile` directly. To collect temporal traces
-for the base profile, set `instrumentation = "ir_temporal"` on
-[`llvm_fdo_profile`](#train-once-for-compiler-counts-and-startup-order)
-and leave the command-line setting at its default.
-
 ```starlark
 llvm_fdo_binary(
     name = "word_count_trained",
@@ -392,6 +386,12 @@ Each output group contains one indexed file. To reuse the pair, pass
 `workloads`, `driver` and `context_sensitive`. Bazel merges the two inputs
 for optimization. Supplying a single combined file through `profile` alone
 leaves ThinLTO backends without the context-sensitive profile.
+
+Both wrappers can reuse a profile pair under any instrumentation mode.
+The base file must contain IR counts and may also contain temporal traces.
+If you [generate the files](#train-once-for-compiler-counts-and-startup-order)
+in the same build, `--@llvm//config:fdo_instrumentation` still applies to
+any producer that inherits it.
 
 ```starlark
 filegroup(

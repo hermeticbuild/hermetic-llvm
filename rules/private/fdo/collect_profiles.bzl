@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load(":providers.bzl", "RawProfilesInfo", "WorkloadInfo")
-load(":transitions.bzl", "instrumented_target")
+load(":transitions.bzl", "instrument")
 
 visibility("private")
 
@@ -87,12 +87,12 @@ def _collect_profiles_impl(ctx):
 collect_profiles = rule(
     implementation = _collect_profiles_impl,
     attrs = {
-        "library": attr.label(cfg = instrumented_target, aspects = [fdo_target]),
+        "library": attr.label(cfg = instrument, aspects = [fdo_target]),
         "native_base_profile": attr.label(),
         "program": attr.label(
             mandatory = True,
             executable = True,
-            cfg = instrumented_target,
+            cfg = instrument,
             aspects = [fdo_target],
         ),
         "workloads": attr.label_list(mandatory = True, allow_empty = False, providers = [WorkloadInfo]),

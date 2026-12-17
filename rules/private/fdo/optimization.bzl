@@ -3,11 +3,11 @@
 load(":collect_profiles.bzl", "fdo_target", "require_features")
 load(":profile_input.bzl", "declare_native_profile")
 load(":training.bzl", "declare_training")
-load(":transitions.bzl", "optimized_target")
+load(":transitions.bzl", "optimize")
 
 visibility("private")
 
-def get_optimized_target(ctx):
+def optimized_target(ctx):
     """Check that the wrapped target can consume the selected profiles."""
     [target] = ctx.attr.target
     require_features(target, ["fdo_optimize", "cs_fdo_optimize"] if ctx.attr.native_cs_profile else ["fdo_optimize"])
@@ -32,7 +32,7 @@ FDO_MACRO_ATTRS = {
     "cs_profdata": None,
     "cs_profile": attr.label(
         allow_single_file = [".profdata"],
-        doc = "Indexed post-inlining counts to reuse alongside profile. Omit context_sensitive and workloads. Requires Bazel 9+ and --@llvm//config:fdo_instrumentation=ir (the default).",
+        doc = "Indexed post-inlining counts to reuse alongside profile. Omit context_sensitive and workloads. Requires Bazel 9+.",
     ),
     "native_cs_profile": None,
     "native_profile": None,
@@ -49,13 +49,14 @@ FDO_MACRO_ATTRS = {
 def fdo_rule_attrs(**target_kwargs):
     """Attributes shared by the binary and shared library rules."""
     return {
+        "context_sensitive": attr.bool(),
         "cs_profdata": attr.label(allow_single_file = [".profdata"]),
         "native_cs_profile": attr.label(),
         "native_profile": attr.label(mandatory = True),
         "profdata": attr.label(mandatory = True, allow_single_file = [".profdata"]),
         "target": attr.label(
             mandatory = True,
-            cfg = optimized_target,
+            cfg = optimize,
             aspects = [fdo_target],
             doc = "The target to optimize. Configurable labels are selected in opt mode.",
             **target_kwargs
