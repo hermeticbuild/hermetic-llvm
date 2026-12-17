@@ -368,6 +368,12 @@ twice in one build. The first IR profile guides inlining. The second round
 measures the inlined code. Leave the instrumentation mode at its default
 (`ir`). For a shared library, the same driver runs in both rounds.
 
+Both wrappers also require `--@llvm//config:fdo_instrumentation=ir` when
+you supply `profile` and `cs_profile` directly. To collect temporal traces
+for the base profile, set `instrumentation = "ir_temporal"` on
+[`llvm_fdo_profile`](#train-once-for-compiler-counts-and-startup-order)
+and leave the command-line setting at its default.
+
 ```starlark
 llvm_fdo_binary(
     name = "word_count_trained",

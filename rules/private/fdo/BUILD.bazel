@@ -28,9 +28,9 @@ bzl_library(
     srcs = ["llvm_fdo_profile.bzl"],
     visibility = ["//rules:__pkg__"],
     deps = [
-        ":collect_profiles",
         ":merge_profiles",
         ":profile_input",
+        ":training",
     ],
 )
 
@@ -86,8 +86,8 @@ bzl_library(
     srcs = ["optimization.bzl"],
     deps = [
         ":collect_profiles",
-        ":llvm_fdo_profile",
         ":profile_input",
+        ":training",
         ":transitions",
     ],
 )
@@ -107,6 +107,15 @@ bzl_library(
     name = "runner",
     srcs = ["runner.bzl"],
     deps = ["@bazel_features//:features"],
+)
+
+bzl_library(
+    name = "training",
+    srcs = ["training.bzl"],
+    deps = [
+        ":collect_profiles",
+        ":merge_profiles",
+    ],
 )
 
 bzl_library(

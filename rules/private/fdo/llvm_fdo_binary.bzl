@@ -1,12 +1,12 @@
 """Build the executable variant of a profiled target."""
 
-load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs", "optimized_target", "profile_output_groups")
-load(":transitions.bzl", "prepare")
+load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs", "get_optimized_target", "profile_output_groups")
+load(":transitions.bzl", "optimization_wrapper")
 
 visibility("//rules")
 
 def _fdo_binary_impl(ctx):
-    target = optimized_target(ctx)
+    target = get_optimized_target(ctx)
     executable = ctx.executable.target
     name = ctx.label.name
     if executable.extension == "exe" and not name.endswith(".exe"):
@@ -24,7 +24,7 @@ def _fdo_binary_impl(ctx):
 _fdo_binary = rule(
     implementation = _fdo_binary_impl,
     attrs = fdo_rule_attrs(executable = True),
-    cfg = prepare,
+    cfg = optimization_wrapper,
     executable = True,
 )
 
@@ -41,17 +41,27 @@ def _llvm_fdo_binary_impl(name, target, workloads, profile, context_sensitive, c
     _fdo_binary(
         name = name,
         target = target,
-        profile = labels.profile,
-        index = labels.index,
-        cs_profile = labels.cs_profile,
-        cs_index = labels.cs_index,
+        native_profile = labels.native_profile,
+        profdata = labels.profdata,
+        native_cs_profile = labels.native_cs_profile,
+        cs_profdata = labels.cs_profdata,
         visibility = visibility,
         **kwargs
     )
 
 llvm_fdo_binary = macro(
     implementation = _llvm_fdo_binary_impl,
-    doc = "Optimize an executable using training workloads or an indexed LLVM profile.",
+    doc = """Build an optimized variant of an executable using LLVM profile data.
+
+With workloads, Bazel builds an instrumented copy of target in opt mode,
+runs it once per workload, and rebuilds it with the collected counts.
+Set context_sensitive = True to repeat training after inlining.
+
+To reuse existing counts, supply profile instead of workloads and optionally
+cs_profile for the post-inlining counts. The resulting executable preserves
+the original runfiles and run environment. The fdo_profile and, when present,
+cs_fdo_profile output groups expose the indexed files separately.
+""",
     inherit_attrs = _fdo_binary,
     attrs = FDO_MACRO_ATTRS,
 )

@@ -32,11 +32,17 @@ def _llvm_workload_impl(ctx):
 
 llvm_workload = rule(
     implementation = _llvm_workload_impl,
-    doc = "Describe one training run. The optimization rule supplies the program.",
+    doc = """Describe one invocation of a program during profile training.
+
+Pass this target in the workloads of llvm_fdo_profile, llvm_fdo_binary
+or llvm_fdo_shared_library. Each training round runs the selected program
+with these arguments, input files and environment variables. The same
+workload can be reused across programs and training rounds.
+""",
     attrs = {
         "args": attr.string_list(doc = "One argument per item. Use $(execpath label) for a file in data."),
         "data": attr.label_list(allow_files = True, doc = "Inputs available to the program."),
-        "env": attr.string_dict(doc = "Environment variables for this run."),
+        "env": attr.string_dict(doc = "Environment variables for this run. Training reserves LLVM_PROFILE_FILE for the raw profiles."),
     },
     provides = [WorkloadInfo],
 )
