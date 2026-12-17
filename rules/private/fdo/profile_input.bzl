@@ -1,7 +1,7 @@
 """Adapt an indexed LLVM profile to the native C++ toolchain."""
 
 load("@rules_cc//cc/toolchains:fdo_profile.bzl", "fdo_profile")
-load(":transitions.bzl", "optimization_input")
+load(":transitions.bzl", "collect")
 
 visibility("private")
 
@@ -14,7 +14,7 @@ def _profile_input_impl(ctx):
 _profile_input = rule(
     implementation = _profile_input_impl,
     # A generated profile may itself need the C++ toolchain.
-    cfg = optimization_input,
+    cfg = collect,
     attrs = {
         "src": attr.label(mandatory = True, allow_single_file = [".profdata"]),
         "workloads": attr.label_list(),

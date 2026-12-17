@@ -1,7 +1,7 @@
 """Index each workload independently and combine the resulting profiles."""
 
 load(":providers.bzl", "RawProfilesInfo")
-load(":transitions.bzl", "training_round")
+load(":transitions.bzl", "train")
 
 visibility("private")
 
@@ -39,7 +39,7 @@ def _merge_profiles_impl(ctx):
 
 merge_profiles = rule(
     implementation = _merge_profiles_impl,
-    cfg = training_round,
+    cfg = train,
     attrs = {
         "collection": attr.label(mandatory = True, providers = [RawProfilesInfo]),
         "instrumentation": attr.string(),
