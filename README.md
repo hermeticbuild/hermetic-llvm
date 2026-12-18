@@ -103,7 +103,7 @@ link can choose its own file. Putting it on a reusable `cc_library`
 propagates the order to downstream links.
 
 ```starlark
-load("@llvm//rules:llvm_order_file.bzl", "llvm_order_file")
+load("@llvm//rules/experimental:llvm_order_file.bzl", "llvm_order_file")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 
 llvm_order_file(
@@ -135,7 +135,7 @@ both. Place `startup.profdata` in the `profiles` package and declare both
 consumers in `profiles/BUILD.bazel`.
 
 ```starlark
-load("@llvm//rules:llvm_profdata_order.bzl", "llvm_profdata_order")
+load("@llvm//rules/experimental:llvm_profdata_order.bzl", "llvm_profdata_order")
 load("@rules_cc//cc/toolchains:fdo_profile.bzl", "fdo_profile")
 
 llvm_profdata_order(
@@ -183,11 +183,11 @@ the order it produces. The example assumes the app starts and exits
 successfully without arguments.
 
 ```starlark
-load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
-load("@llvm//rules:llvm_fdo_profile.bzl", "llvm_fdo_profile")
-load("@llvm//rules:llvm_order_file.bzl", "llvm_order_file")
-load("@llvm//rules:llvm_profdata_order.bzl", "llvm_profdata_order")
-load("@llvm//rules:llvm_workload.bzl", "llvm_workload")
+load("@llvm//rules/experimental:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules/experimental:llvm_fdo_profile.bzl", "llvm_fdo_profile")
+load("@llvm//rules/experimental:llvm_order_file.bzl", "llvm_order_file")
+load("@llvm//rules/experimental:llvm_profdata_order.bzl", "llvm_profdata_order")
+load("@llvm//rules/experimental:llvm_workload.bzl", "llvm_workload")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 
 cc_binary(
@@ -274,8 +274,8 @@ are unsupported because the staged profiling library has a different name
 from the one clang-cl requests.
 
 ```starlark
-load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
-load("@llvm//rules:llvm_workload.bzl", "llvm_workload")
+load("@llvm//rules/experimental:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules/experimental:llvm_workload.bzl", "llvm_workload")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 
 cc_binary(
@@ -332,7 +332,7 @@ explicitly. For shared library lookup, see
   the non-test C++ toolchain.
 
 For a `cc_shared_library`, load `llvm_fdo_shared_library` from
-`@llvm//rules:llvm_fdo_shared_library.bzl`.
+`@llvm//rules/experimental:llvm_fdo_shared_library.bzl`.
 When training, its `driver` must list the original library in `dynamic_deps` and
 exercise it during training. Downstream binaries can then put the optimized
 label in their own `dynamic_deps`. The library keeps its original linking
@@ -432,10 +432,10 @@ Keep the symbol table and enable `emit_relocs` on the target that owns the
 link. Strip and package the result after BOLT runs.
 
 ```starlark
-load("@llvm//rules:llvm_bolt_binary.bzl", "llvm_bolt_binary")
-load("@llvm//rules:llvm_bolt_profile.bzl", "llvm_bolt_profile")
-load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
-load("@llvm//rules:llvm_workload.bzl", "llvm_workload")
+load("@llvm//rules/experimental:llvm_bolt_binary.bzl", "llvm_bolt_binary")
+load("@llvm//rules/experimental:llvm_bolt_profile.bzl", "llvm_bolt_profile")
+load("@llvm//rules/experimental:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules/experimental:llvm_workload.bzl", "llvm_workload")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 
 cc_binary(

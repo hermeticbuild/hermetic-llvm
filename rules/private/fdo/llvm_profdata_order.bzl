@@ -2,7 +2,7 @@
 
 load(":transitions.bzl", "collect")
 
-visibility("//rules")
+visibility("//rules/experimental")
 
 def _llvm_profdata_order_impl(ctx):
     order = ctx.actions.declare_file(ctx.label.name + ".order")

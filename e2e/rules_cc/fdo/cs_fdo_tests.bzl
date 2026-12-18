@@ -1,9 +1,9 @@
 """Exercise both wrappers through the public profile output groups."""
 
 load("@bazel_features//:features.bzl", "bazel_features")
-load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
-load("@llvm//rules:llvm_fdo_profile.bzl", "llvm_fdo_profile")
-load("@llvm//rules:llvm_fdo_shared_library.bzl", "llvm_fdo_shared_library")
+load("@llvm//rules/experimental:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules/experimental:llvm_fdo_profile.bzl", "llvm_fdo_profile")
+load("@llvm//rules/experimental:llvm_fdo_shared_library.bzl", "llvm_fdo_shared_library")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@with_cfg.bzl", "with_cfg")

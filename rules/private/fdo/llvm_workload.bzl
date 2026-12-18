@@ -3,7 +3,7 @@
 load("@bazel_lib//lib:strings.bzl", "split_args")
 load(":providers.bzl", "WorkloadInfo")
 
-visibility("//rules")
+visibility("//rules/experimental")
 
 # Follow rules_cc's private cc_common.escape_label convention. LLVM also
 # interprets '%' in LLVM_PROFILE_FILE, even in directory names.

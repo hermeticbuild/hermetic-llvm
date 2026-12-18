@@ -2,7 +2,7 @@
 
 load(":llvm_bolt_profile.bzl", "BoltProfileInfo", "bolt_target_compatible_with", "llvm_bolt_profile")
 
-visibility("//rules")
+visibility("//rules/experimental")
 
 def _bolt_binary_impl(ctx):
     if ctx.attr.workloads:
