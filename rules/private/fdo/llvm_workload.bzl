@@ -51,9 +51,8 @@ llvm_workload = rule(
 
 Pass this target in the workloads of llvm_fdo_profile, llvm_fdo_binary,
 llvm_fdo_shared_library, llvm_bolt_profile or llvm_bolt_binary.
-Each training round runs the selected program
-with these arguments, input files and environment variables. The same
-workload can be reused across programs and training rounds.
+Each round runs the program with these arguments, input files and
+environment variables. Reuse a workload across programs and rounds.
 """,
     attrs = {
         "args": attr.string_list(doc = "One argument per item. Use $(execpath label) for a file in data."),

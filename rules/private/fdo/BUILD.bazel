@@ -14,6 +14,20 @@ sh_binary(
 )
 
 bzl_library(
+    name = "llvm_bolt_binary",
+    srcs = ["llvm_bolt_binary.bzl"],
+    visibility = ["//rules:__pkg__"],
+    deps = [":llvm_bolt_profile"],
+)
+
+bzl_library(
+    name = "llvm_bolt_profile",
+    srcs = ["llvm_bolt_profile.bzl"],
+    visibility = ["//rules:__pkg__"],
+    deps = [":providers"],
+)
+
+bzl_library(
     name = "llvm_fdo_binary",
     srcs = ["llvm_fdo_binary.bzl"],
     visibility = ["//rules:__pkg__"],
