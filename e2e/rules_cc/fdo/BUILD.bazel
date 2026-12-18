@@ -12,6 +12,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(":bolt_tests.bzl", "bolt_tests")
 load(":cs_fdo_tests.bzl", "cs_fdo_tests")
 load(":failure_test.bzl", "failure_test")
 load(":temporal.bzl", "temporal_profile")
@@ -422,3 +423,5 @@ cs_fdo_tests(
     compatible = _COMPATIBLE,
     shared_compatible = _SHARED_COMPATIBLE,
 )
+
+bolt_tests(compatible = _SHARED_COMPATIBLE)

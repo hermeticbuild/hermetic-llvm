@@ -137,6 +137,7 @@ def cc_toolchain(
             "//conditions:default": ["@rules_cc//cc/toolchains/args/thin_lto:feature"],
         }) + select({
             "@platforms//os:linux": [
+                "@llvm//toolchain/features:emit_relocs",
                 "@llvm//toolchain/features/interface_libraries:feature",
             ],
             "@platforms//os:macos": [

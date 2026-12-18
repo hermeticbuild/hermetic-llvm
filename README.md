@@ -308,9 +308,10 @@ bazel build //:word_count_optimized
 bazel build //:word_count_optimized --output_groups=+fdo_profile
 ```
 
-The second command also requests the indexed `.profdata` file. The wrapper
-preserves runfiles and the run environment. Its executable has the wrapper's
-name, which can change `argv[0]`. Supply run arguments explicitly.
+The second command also requests the indexed `.profdata` file. The executable
+has the wrapper's name, which can change `argv[0]`. Supply run arguments
+explicitly. For shared library lookup, see
+[Packaging optimized Linux executables](#packaging-optimized-linux-executables).
 
 * Each workload runs once per training round. Pass one argument per list item.
   A whole `$(execpath label)` argument resolves to a single file declared in
@@ -422,6 +423,122 @@ llvm_fdo_binary(
 )
 ```
 
+### Post-link optimization with BOLT
+
+[BOLT](https://github.com/llvm/llvm-project/tree/main/bolt) reorders machine
+code in a linked executable. Both rules support dynamically linked GNU/Linux
+x86-64 and AArch64 programs, including when you supply an existing profile.
+Keep the symbol table and enable `emit_relocs` on the target that owns the
+link. Strip and package the result after BOLT runs.
+
+```starlark
+load("@llvm//rules:llvm_bolt_binary.bzl", "llvm_bolt_binary")
+load("@llvm//rules:llvm_bolt_profile.bzl", "llvm_bolt_profile")
+load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules:llvm_workload.bzl", "llvm_workload")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "app",
+    srcs = ["main.cc"],
+    features = ["emit_relocs"],
+)
+
+llvm_workload(
+    name = "startup",
+)
+
+llvm_bolt_binary(
+    name = "release",
+    target = ":app",
+    workloads = [":startup"],
+)
+```
+
+Run `bazel build -c opt //:release`. Bazel instruments a copy of the linked
+program for each workload, runs the copies on target-compatible workers
+and merges their counts when needed. BOLT then rewrites the original
+program using ExtTSP for basic blocks and CDSort for functions, without
+huge page padding. BOLT rewrites only the executable.
+Request `--output_groups=+bolt_profile` to also export the `.fdata` file.
+
+Only the `BoltTrain` action adds shared library directories from the
+program's runfiles to `LD_LIBRARY_PATH`. For the final executable, see
+[Packaging optimized Linux executables](#packaging-optimized-linux-executables).
+
+The program keeps its current build configuration. The tools build from
+LLVM source on demand and can run on a different OS or CPU. Only workload
+training needs Bazel 9+ and a worker that can run the target with
+`/proc/self/exe` available. No hardware counters are needed.
+
+#### Train separately or combine with compiler FDO
+
+Use `llvm_bolt_profile` to build the profile independently. For example,
+the following targets reuse the workload above after compiler FDO. In one
+`bazel build -c opt //:release_fdo`, the workload runs once for compiler
+counts and again for the layout of the final linked executable.
+
+```starlark
+llvm_fdo_binary(
+    name = "app_fdo",
+    target = ":app",
+    workloads = [":startup"],
+)
+
+llvm_bolt_profile(
+    name = "layout",
+    program = ":app_fdo",
+    workloads = [":startup"],
+)
+
+llvm_bolt_binary(
+    name = "release_fdo",
+    target = ":app_fdo",
+    profile = ":layout",
+)
+```
+
+Pass the same executable to both BOLT rules. A direct profile dependency
+lets Bazel check the executable artifact during analysis. Changing the
+compiler profile, ThinLTO settings or link order can change the layout.
+
+To skip BOLT training, supply a matching file instead. Only the rewriter
+is needed for this step.
+
+```starlark
+llvm_bolt_binary(
+    name = "release_from_file",
+    target = ":app",
+    profile = "app.fdata",
+)
+```
+
+An exported file loses the link to its original executable. You must
+match the file to the exact linked image. BOLT rejects stale branch
+offsets it detects, but it can ignore unknown functions. Compiler
+`.profdata` files cannot be used as BOLT profiles.
+
+### Packaging optimized Linux executables
+
+`llvm_fdo_binary` and `llvm_bolt_binary` forward the program's runfiles and
+run environment. The executable keeps the library search paths set at link
+time. These can refer to `app.runfiles` even when the wrapper is named
+`release`. As a result, `bazel run` or the top-level executable in an
+unpacked archive can fail to find a library present in `release.runfiles`.
+
+Package the final executable with the matching shared libraries from its
+runfiles and any data the program needs. For example, the following
+`linkopts` on the original `cc_binary` support an installation with
+`bin/app` and `lib/libshared.so`.
+
+```starlark
+linkopts = ["-Wl,-rpath,$$ORIGIN/../lib"],
+```
+
+The loader resolves `$ORIGIN` relative to the installed executable's
+directory. Test the unpacked program outside the Bazel output tree with
+`LD_LIBRARY_PATH` unset.
+
 ### Suppressing the default C++ standard library
 
 Two independent boolean build settings (Bazel 9+ only) follow Clang/GCC semantics:
@@ -448,6 +565,7 @@ The toolchain supports the following opt-in features. Set `features` on a target
 
 | Option | Purpose |
 | --- | --- |
+| `features = ["emit_relocs"]` | Retain relocations on Linux executable and shared library links for post-link tools such as [BOLT](#post-link-optimization-with-bolt). |
 | `--features=parse_headers` | Check headers as standalone translation units to catch missing includes. |
 | `--features=layering_check` | Require direct dependencies for included headers and check access to private headers. |
 | `--process_headers_in_dependencies` | Run enabled header checks in dependencies too. This is off by default and does not enable `parse_headers` itself. |
