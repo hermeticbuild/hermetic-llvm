@@ -63,11 +63,176 @@ bazel build --fdo_instrument=profiles --@llvm//config:fdo_instrumentation=fronte
 ```
 
 Running the binary writes raw profiles under `profiles/` relative to its working
-directory. `LLVM_PROFILE_FILE` overrides the output location. Both modes use
+directory. `LLVM_PROFILE_FILE` overrides the output location. All modes use
 `--fdo_profile` for the optimized build.
 
-`--@llvm//config:fdo_instrumentation` accepts `ir` and `frontend`. It only
-affects `--fdo_instrument`. Coverage and `--cs_fdo_instrument` are independent.
+`--@llvm//config:fdo_instrumentation` accepts `ir` (default), `frontend` and
+`ir_temporal`. It only affects `--fdo_instrument`. Coverage and
+`--cs_fdo_instrument` are independent.
+
+#### Temporal profiling
+
+Use `ir_temporal` to record the first call to each function alongside IR
+execution counts. Run each startup workload separately and merge the raw
+profiles with the matching LLVM release. On a compatible host, run
+
+```sh
+profiles="$(mktemp -d)"
+LLVM_PROFILE_FILE="$profiles/%m-%p.profraw" bazel run -c opt \
+    --fdo_instrument=profiles --@llvm//config:fdo_instrumentation=ir_temporal //:app
+llvm-profdata merge "$profiles" -o startup.profdata
+llvm-profdata show --temporal-profile-traces startup.profdata
+```
+
+Keep each run's raw files separate. LLVM cannot merge temporal profiles at
+runtime. The workload wrappers below also accept this setting for ordinary
+FDO training and expose the traces in the `fdo_profile` output group.
+
+All instrumented code in the same image must agree on temporal profiling.
+Mixing ordinary and temporal IR instrumentation can turn timestamps into
+spurious counts. Rules that generate LLVM IR through this toolchain's Clang
+compile actions inherit `-ftemporal-profile`. Other compilers must implement
+the same mode when generating profiles. Their rules can read
+`@llvm//config:fdo_instrumentation` through Skylib's `BuildSettingInfo`.
+
+#### Link with an order file
+
+On Linux and macOS, add `llvm_order_file` directly to the `deps` of the
+binary or `cc_shared_library` whose functions you want to order. Each
+link can choose its own file. Putting it on a reusable `cc_library`
+propagates the order to downstream links.
+
+```starlark
+load("@llvm//rules:llvm_order_file.bzl", "llvm_order_file")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+llvm_order_file(
+    name = "layout",
+    src = "startup.order",
+)
+
+cc_binary(
+    name = "ordered",
+    srcs = ["main.cc"],
+    deps = [":layout"],
+)
+```
+
+Build with `bazel build -c opt //:ordered`. List one linker symbol per
+line in `startup.order`, using the spelling shown by `llvm-nm`, including
+leading underscores on macOS. ELF needs separate function sections, which
+this toolchain enables in `opt`. In other modes, compile the functions
+with `-ffunction-sections`.
+
+Supply one layout per link. The `src` can be a file or a target producing
+one order file. Ordering alone requires neither compiler FDO nor a training
+worker.
+
+#### Derive a link order from a profile
+
+The same indexed profile can guide compiler optimization, link order, or
+both. Place `startup.profdata` in the `profiles` package and declare both
+consumers in `profiles/BUILD.bazel`.
+
+```starlark
+load("@llvm//rules:llvm_profdata_order.bzl", "llvm_profdata_order")
+load("@rules_cc//cc/toolchains:fdo_profile.bzl", "fdo_profile")
+
+llvm_profdata_order(
+    name = "startup_order",
+    profile = "startup.profdata",
+    visibility = ["//visibility:public"],
+)
+
+fdo_profile(
+    name = "counts",
+    profile = "startup.profdata",
+    visibility = ["//visibility:public"],
+)
+```
+
+Set `src = "//profiles:startup_order"` on `:layout` above.
+
+```sh
+# Inspect or export the generated .order file.
+bazel build //profiles:startup_order
+
+# Apply only the order.
+bazel build -c opt //:ordered
+
+# Use the same profile for compilation too.
+bazel build -c opt --fdo_profile=//profiles:counts //:ordered
+```
+
+`llvm_profdata_order` runs `llvm-profdata order` on the execution platform.
+It requires at least one usable temporal trace and adds the usual leading
+underscore for macOS targets. Inlining and dead code elimination can remove
+symbols from the final image. Check the surviving order with `llvm-nm -n`.
+
+#### Train once for compiler counts and startup order
+
+Train an ordinary `:app` and attach the generated order to a separate
+binary built from the same sources. This keeps training independent of
+the order it produces. The example assumes the app starts and exits
+successfully without arguments.
+
+```starlark
+load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules:llvm_order_file.bzl", "llvm_order_file")
+load("@llvm//rules:llvm_profdata_order.bzl", "llvm_profdata_order")
+load("@llvm//rules:llvm_workload.bzl", "llvm_workload")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "app",
+    srcs = ["main.cc"],
+)
+
+llvm_workload(
+    name = "startup",
+)
+
+llvm_fdo_binary(
+    name = "training_run",
+    target = ":app",
+    workloads = [":startup"],
+)
+
+filegroup(
+    name = "training",
+    srcs = [":training_run"],
+    output_group = "fdo_profile",
+)
+
+llvm_profdata_order(
+    name = "release_order",
+    profile = ":training",
+)
+
+llvm_order_file(
+    name = "release_layout",
+    src = ":release_order",
+)
+
+cc_binary(
+    name = "ordered_app",
+    srcs = ["main.cc"],
+    deps = [":release_layout"],
+)
+
+llvm_fdo_binary(
+    name = "release",
+    target = ":ordered_app",
+    profile = ":training",
+)
+```
+
+```sh
+bazel build --@llvm//config:fdo_instrumentation=ir_temporal //:release
+```
+
+The `fdo_profile` output group supplies the same indexed file to
+`llvm_profdata_order` and the final compiler actions.
 
 ### Profile-guided optimization with workloads
 
@@ -75,7 +240,7 @@ Wrap an existing C++ binary and describe how to run it.
 Building the wrapper instruments the binary, runs each workload, combines
 the counts and rebuilds the binary in `opt` mode. The wrapper resolves
 `select()` on `target` in `opt` mode for both builds. Training uses IR
-counters by default and honors `--@llvm//config:fdo_instrumentation=frontend`.
+counters by default and honors `--@llvm//config:fdo_instrumentation`.
 Building the original target alone still skips training.
 
 The examples were tested with Bazel 8.9 and 9.3. The runner relies on

@@ -31,7 +31,7 @@ def _prepare_impl(settings, attr):
         if not bazel_features.cc.supports_starlarkified_toolchains:
             fail("Context-sensitive FDO requires Bazel 9 or later for native profile merging")
         if settings[_INSTRUMENTATION] != "ir":
-            fail("Context-sensitive FDO requires IR instrumentation. Omit --@llvm//config:fdo_instrumentation=frontend")
+            fail("Context-sensitive FDO requires --@llvm//config:fdo_instrumentation=ir")
     return {_MODE: "opt"}
 
 # Resolve select() on the wrapper's target in the same configuration as
@@ -48,7 +48,7 @@ optimize = transition(
     outputs = [_PROFILE, _CS_PROFILE],
 )
 
-# The base profile is reached from both late training and final use.
+# The base profile is reached from both post-inlining training and final use.
 # Clear both configurations before resolving the producer's toolchain,
 # or it can depend on the profile it is about to generate.
 collect = transition(
