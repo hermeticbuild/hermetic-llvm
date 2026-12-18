@@ -962,11 +962,14 @@ cc_args(
 
 # IR instrumentation runs before ThinLTO indexing. Link actions still
 # need -fprofile-generate to pick up the ordinary profile runtime.
+# Header module codegen emits functions too and must use the same mode
+# as the sources in the image.
 cc_args(
     name = "temporal_profile",
     actions = [
         "@rules_cc//cc/toolchains/actions:c_compile",
         "@rules_cc//cc/toolchains/actions:cpp_compile",
+        "@rules_cc//cc/toolchains/actions:cpp_module_codegen",
         "@rules_cc//cc/toolchains/actions:linkstamp_compile",
         "@rules_cc//cc/toolchains/actions:objc_compile",
         "@rules_cc//cc/toolchains/actions:objcpp_compile",
