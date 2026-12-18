@@ -690,6 +690,18 @@ cc_args(
     args = ["-static"],
 )
 
+cc_args(
+    name = "emit_relocs_args",
+    actions = _FINAL_LINK_ACTIONS,
+    args = ["-Wl,--emit-relocs"],
+)
+
+cc_feature(
+    name = "emit_relocs",
+    args = [":emit_relocs_args"],
+    feature_name = "emit_relocs",
+)
+
 cc_feature(
     name = "fdo_instrument",
     args = [
