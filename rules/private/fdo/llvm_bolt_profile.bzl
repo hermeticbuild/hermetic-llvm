@@ -93,9 +93,11 @@ def _bolt_profile_impl(ctx):
     for target in sorted(ctx.attr.workloads, key = lambda t: str(t.label)):
         # BOLT embeds the filename and truncates it on exit. Give each run
         # its own copy and keep paths unmapped across these two actions.
-        stem = "%s.parts/%s" % (ctx.label.name, target[WorkloadInfo].key)
-        copy = ctx.actions.declare_file(stem + ".instr")
-        part = ctx.actions.declare_file(stem + ".fdata")
+        # Each copy keeps the program's file name, which multi-call tools
+        # read from argv[0].
+        key = target[WorkloadInfo].key
+        copy = ctx.actions.declare_file("%s.instr/%s/%s" % (ctx.label.name, key, ctx.executable.program.basename))
+        part = ctx.actions.declare_file("%s.parts/%s.fdata" % (ctx.label.name, key))
         _instrument(ctx, copy, part)
         _train(ctx, target, copy, part)
         parts.append(part)
