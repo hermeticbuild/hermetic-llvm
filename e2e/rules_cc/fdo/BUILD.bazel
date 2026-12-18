@@ -2,6 +2,7 @@ load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//:defs.bzl", "exec_test")
 load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules:llvm_fdo_profile.bzl", "llvm_fdo_profile")
 load("@llvm//rules:llvm_fdo_shared_library.bzl", "llvm_fdo_shared_library")
 load("@llvm//rules:llvm_order_file.bzl", "llvm_order_file")
 load("@llvm//rules:llvm_profdata_order.bzl", "llvm_profdata_order")
@@ -189,6 +190,24 @@ llvm_fdo_shared_library(
     target_compatible_with = _SHARED_COMPATIBLE,
 )
 
+llvm_fdo_profile(
+    name = "driver_profile",
+    library = ":shared",
+    program = ":driver",
+    target_compatible_with = _SHARED_COMPATIBLE,
+    workloads = [
+        ":one",
+        ":two_%m",
+    ],
+)
+
+llvm_fdo_shared_library(
+    name = "from_driver",
+    profile = ":driver_profile",
+    target = ":shared",
+    target_compatible_with = _SHARED_COMPATIBLE,
+)
+
 llvm_fdo_binary(
     name = "mixed",
     profile = ":optimized_counts",
@@ -216,6 +235,7 @@ failure_test(
     )
     for name, library in [
         ("consumer", ":optimized_shared"),
+        ("driver_consumer", ":from_driver"),
         ("reused_consumer", ":reused_shared"),
     ]
 ]
@@ -223,6 +243,7 @@ failure_test(
 _CASES = [
     ("optimized", "optimized", _COMPATIBLE),
     ("optimized_shared", "consumer", _SHARED_COMPATIBLE),
+    ("from_driver", "driver_consumer", _SHARED_COMPATIBLE),
     ("reused", "reused", _COMPATIBLE),
     ("reused_shared", "reused_consumer", _SHARED_COMPATIBLE),
 ]
@@ -303,9 +324,23 @@ cc_test(
 )
 
 temporal_profile(
-    name = "startup_profile",
+    name = "wrapper_profile",
     srcs = [":optimized_counts"],
     target_compatible_with = _COMPATIBLE,
+)
+
+llvm_fdo_profile(
+    name = "startup_profile",
+    instrumentation = "ir_temporal",
+    program = select({
+        ":opt": ":app",
+        "//conditions:default": ":stub",
+    }),
+    target_compatible_with = _COMPATIBLE,
+    workloads = [
+        ":one",
+        ":two_%m",
+    ],
 )
 
 llvm_profdata_order(
@@ -337,22 +372,28 @@ llvm_fdo_binary(
     target_compatible_with = _COMPATIBLE,
 )
 
-sh_test(
-    name = "temporal_profile_test",
-    size = "small",
-    srcs = ["temporal_profile_test.sh"],
-    args = [
-        "$(rootpath @llvm//tools:llvm-profdata)",
-        "$(rootpath :startup_profile)",
-        "$(rootpath :startup_release)",
-    ],
-    data = [
-        ":startup_profile",
-        ":startup_release",
-        "@llvm//tools:llvm-profdata",
-    ],
-    target_compatible_with = _COMPATIBLE,
-)
+[
+    sh_test(
+        name = name,
+        size = "small",
+        srcs = ["temporal_profile_test.sh"],
+        args = [
+            "$(rootpath @llvm//tools:llvm-profdata)",
+            "$(rootpath %s)" % profile,
+            "$(rootpath :startup_release)",
+        ],
+        data = [
+            ":startup_release",
+            profile,
+            "@llvm//tools:llvm-profdata",
+        ],
+        target_compatible_with = _COMPATIBLE,
+    )
+    for name, profile in [
+        ("temporal_profile_test", ":wrapper_profile"),
+        ("startup_profile_test", ":startup_profile"),
+    ]
+]
 
 # llvm-nm runs on the execution platform even when inspecting a foreign image.
 [

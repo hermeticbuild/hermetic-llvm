@@ -171,6 +171,12 @@ symbols from the final image. Check the surviving order with `llvm-nm -n`.
 
 #### Train once for compiler counts and startup order
 
+Use `llvm_fdo_profile` to build one indexed `.profdata` file independently
+of the final binary. It selects and instruments `program` in `opt` mode,
+runs each workload on a compatible worker and merges the results.
+Set `instrumentation` to `ir`, `frontend` or `ir_temporal` for this program,
+or omit it to inherit `--@llvm//config:fdo_instrumentation`.
+
 Train an ordinary `:app` and attach the generated order to a separate
 binary built from the same sources. This keeps training independent of
 the order it produces. The example assumes the app starts and exits
@@ -178,6 +184,7 @@ successfully without arguments.
 
 ```starlark
 load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules:llvm_fdo_profile.bzl", "llvm_fdo_profile")
 load("@llvm//rules:llvm_order_file.bzl", "llvm_order_file")
 load("@llvm//rules:llvm_profdata_order.bzl", "llvm_profdata_order")
 load("@llvm//rules:llvm_workload.bzl", "llvm_workload")
@@ -192,16 +199,11 @@ llvm_workload(
     name = "startup",
 )
 
-llvm_fdo_binary(
-    name = "training_run",
-    target = ":app",
-    workloads = [":startup"],
-)
-
-filegroup(
+llvm_fdo_profile(
     name = "training",
-    srcs = [":training_run"],
-    output_group = "fdo_profile",
+    program = ":app",
+    instrumentation = "ir_temporal",
+    workloads = [":startup"],
 )
 
 llvm_profdata_order(
@@ -228,11 +230,34 @@ llvm_fdo_binary(
 ```
 
 ```sh
-bazel build --@llvm//config:fdo_instrumentation=ir_temporal //:release
+# Collect counts and traces without building the optimized app.
+bazel build //:training
+
+# Use both in one build. Bazel will train the app if needed.
+bazel build //:release
 ```
 
-The `fdo_profile` output group supplies the same indexed file to
-`llvm_profdata_order` and the final compiler actions.
+On Bazel 9+, use `base_profile` to run a second round after inlining.
+Supply an indexed IR profile, including one with temporal traces. The
+second round always uses IR instrumentation. Pass both files to the
+[context-sensitive build](#context-sensitive-fdo-bazel-9). The link
+still uses the order derived from the first round.
+
+```starlark
+llvm_fdo_profile(
+    name = "contexts",
+    program = ":app",
+    base_profile = ":training",
+    workloads = [":startup"],
+)
+
+llvm_fdo_binary(
+    name = "release_cs",
+    target = ":ordered_app",
+    profile = ":training",
+    cs_profile = ":contexts",
+)
+```
 
 ### Profile-guided optimization with workloads
 
@@ -311,6 +336,9 @@ When training, its `driver` must list the original library in `dynamic_deps` and
 exercise it during training. Downstream binaries can then put the optimized
 label in their own `dynamic_deps`. The library keeps its original linking
 identity. This requires dynamic linking support, which excludes musl here.
+To train separately, set `program` to the driver and `library` to the
+original shared library on `llvm_fdo_profile`. Pass the resulting profile
+to `llvm_fdo_shared_library` without a driver.
 See the [executable and shared library example](e2e/rules_cc/fdo/BUILD.bazel).
 
 #### Reuse an existing profile
@@ -366,6 +394,12 @@ Each output group contains one indexed file. To reuse the pair, pass
 `workloads`, `driver` and `context_sensitive`. Bazel merges the two inputs
 for optimization. Supplying a single combined file through `profile` alone
 leaves ThinLTO backends without the context-sensitive profile.
+
+Both wrappers can reuse a profile pair under any instrumentation mode.
+The base file must contain IR counts and may also contain temporal traces.
+If you [generate the files](#train-once-for-compiler-counts-and-startup-order)
+in the same build, `--@llvm//config:fdo_instrumentation` still applies to
+any producer that inherits it.
 
 ```starlark
 filegroup(

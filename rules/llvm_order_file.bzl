@@ -40,10 +40,11 @@ def _llvm_order_file_impl(ctx):
 
 llvm_order_file = rule(
     implementation = _llvm_order_file_impl,
-    doc = """Apply a symbol order to a binary or shared library.
+    doc = """Ask the linker to lay out functions in the order listed in a file.
 
-Add this target directly to the product's deps. A reusable library would
-propagate the order to every link that consumes it.
+Add this target directly to the deps of a binary or shared library on
+Linux or macOS. A reusable library would propagate the order to every
+link that consumes it.
 """,
     attrs = {
         "src": attr.label(

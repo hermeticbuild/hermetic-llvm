@@ -24,6 +24,17 @@ bzl_library(
 )
 
 bzl_library(
+    name = "llvm_fdo_profile",
+    srcs = ["llvm_fdo_profile.bzl"],
+    visibility = ["//rules:__pkg__"],
+    deps = [
+        ":merge_profiles",
+        ":profile_input",
+        ":training",
+    ],
+)
+
+bzl_library(
     name = "llvm_fdo_shared_library",
     srcs = ["llvm_fdo_shared_library.bzl"],
     visibility = ["//rules:__pkg__"],
@@ -75,8 +86,16 @@ bzl_library(
     srcs = ["optimization.bzl"],
     deps = [
         ":collect_profiles",
-        ":merge_profiles",
         ":profile_input",
+        ":training",
+        ":transitions",
+    ],
+)
+
+bzl_library(
+    name = "profile_input",
+    srcs = ["profile_input.bzl"],
+    deps = [
         ":transitions",
         # In rules_cc 0.2.29 only the aggregate includes the compatibility
         # proxy loaded by fdo_profile.bzl during documentation extraction.
@@ -85,15 +104,18 @@ bzl_library(
 )
 
 bzl_library(
-    name = "profile_input",
-    srcs = ["profile_input.bzl"],
-    deps = [":transitions"],
-)
-
-bzl_library(
     name = "runner",
     srcs = ["runner.bzl"],
     deps = ["@bazel_features//:features"],
+)
+
+bzl_library(
+    name = "training",
+    srcs = ["training.bzl"],
+    deps = [
+        ":collect_profiles",
+        ":merge_profiles",
+    ],
 )
 
 bzl_library(

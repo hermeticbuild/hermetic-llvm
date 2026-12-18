@@ -46,7 +46,7 @@ def _escape_label(label):
 
 def _collect_profiles_impl(ctx):
     [program] = ctx.attr.program
-    required = ["cs_fdo_instrument", "fdo_optimize"] if ctx.attr.base_profile else ["fdo_instrument"]
+    required = ["cs_fdo_instrument", "fdo_optimize"] if ctx.attr.native_base_profile else ["fdo_instrument"]
     require_features(program, required)
     if ctx.attr.library:
         [library] = ctx.attr.library
@@ -56,7 +56,7 @@ def _collect_profiles_impl(ctx):
 
     # Keep images separate (%m). Temporal profiles cannot merge at runtime,
     # so separate processes of the same image must also write distinct files.
-    temporal = ctx.attr._instrumentation[BuildSettingInfo].value == "ir_temporal"
+    temporal = not ctx.attr.native_base_profile and ctx.attr._instrumentation[BuildSettingInfo].value == "ir_temporal"
     filename = "%m-%p.profraw" if temporal else "%m.profraw"
     directories = []
     for target in sorted(ctx.attr.workloads, key = lambda t: str(t.label)):
@@ -87,8 +87,8 @@ def _collect_profiles_impl(ctx):
 collect_profiles = rule(
     implementation = _collect_profiles_impl,
     attrs = {
-        "base_profile": attr.label(),
         "library": attr.label(cfg = instrument, aspects = [fdo_target]),
+        "native_base_profile": attr.label(),
         "program": attr.label(
             mandatory = True,
             executable = True,
