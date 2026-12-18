@@ -1,0 +1,21 @@
+# Backports the (struct sigcontext *) cast and comment that GCC 14 added to
+# libgcc's AArch64 linux-unwind.h. glibc declares uc_mcontext as mcontext_t,
+# and Clang rejects (-Wincompatible-pointer-types) assigning its address to a
+# struct sigcontext pointer without the cast. The lines around it are identical
+# in 8.1.0 to 13.4.0.
+
+diff --git a/libgcc/config/aarch64/linux-unwind.h b/libgcc/config/aarch64/linux-unwind.h
+--- a/libgcc/config/aarch64/linux-unwind.h
++++ b/libgcc/config/aarch64/linux-unwind.h
+@@ -77,7 +77,10 @@ aarch64_fallback_frame_state (struct _Unwind_Context *context,
+     }
+ 
+   rt_ = context->cfa;
+-  sc = &rt_->uc.uc_mcontext;
++  /* Historically, the uc_mcontext member was of type struct sigcontext, but
++     glibc uses a different type now with member names in the implementation
++     namespace.  */
++  sc = (struct sigcontext *) &rt_->uc.uc_mcontext;
+ 
+ /* This define duplicates the definition in aarch64.md */
+ #define SP_REGNUM 31
