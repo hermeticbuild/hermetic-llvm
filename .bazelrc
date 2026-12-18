@@ -49,28 +49,31 @@ common:release  --extra_toolchains=//toolchain:all,//toolchain/bootstrap:all
 
 # Use musl execution platforms for release so Stage 2 and Stage 3 binaries
 # target the same libc and Stage 2 FDO profiles match the Stage 3 build.
-common:remote --extra_execution_platforms=@llvm//:rbe_platform
 common:release --extra_execution_platforms=@rbe_platform//:rbe_linux_x86_64_musl,@rbe_platform//:rbe_linux_aarch64_musl
 
 common:rust    --@rules_cc//cc/toolchains/args/archiver_flags:use_libtool_on_macos=False
 common:rust    --@rules_rust//rust/settings:experimental_use_sh_toolchain_for_bootstrap_process_wrapper
 
-# For --config=remote, set --remote_header and --bes_header in your private ~/.bazelrc.
-common --bes_results_url=https://app.buildbuddy.io/invocation/
-common:remote --bes_backend=grpcs://remote.buildbuddy.io
-common --noremote_upload_local_results
-common:remote --experimental_remote_downloader=grpcs://remote.buildbuddy.io
+# To opt in, add "common:hermeticbuild --config=buildbuddy" and the
+# common:buildbuddy authentication headers to your private ~/.bazelrc.
+common --config=hermeticbuild
+common:hermeticbuild --noremote_upload_local_results
+common:hermeticbuild --remote_instance_name=5f6bca88-02e6-49de-8279-068ee7e27029
+
+common:buildbuddy --remote_cache=grpcs://remote.buildbuddy.io
+common:buildbuddy --experimental_remote_downloader=grpcs://remote.buildbuddy.io
+common:buildbuddy --bes_backend=grpcs://remote.buildbuddy.io
+common:buildbuddy --bes_results_url=https://app.buildbuddy.io/invocation/
+
 common --grpc_keepalive_time=30s
-common:remote --remote_cache=grpcs://remote.buildbuddy.io
-common --remote_instance_name=5f6bca88-02e6-49de-8279-068ee7e27029
 common --remote_cache_compression
 common --remote_download_toplevel
-common --nobuild_runfile_links
 common --remote_timeout=120
 common --noexperimental_throttle_remote_action_building
 common --experimental_remote_execution_keepalive
-common --grpc_keepalive_time=30s
+
 common:remote --remote_executor=grpcs://remote.buildbuddy.io
+common:remote --extra_execution_platforms=@llvm//:rbe_platform
 common:remote --jobs=800
 common:remote --rewind_lost_inputs
 
