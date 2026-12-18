@@ -4,6 +4,15 @@ load(":providers.bzl", "WorkloadInfo")
 
 visibility("//rules")
 
+def bolt_target_compatible_with(constraints):
+    # Apply the same target constraints even when an imported profile skips
+    # the runtime. The tools can run on a different execution platform.
+    return (constraints or []) + select({
+        Label("//platforms/config:linux_aarch64_gnu"): [],
+        Label("//platforms/config:linux_x86_64_gnu"): [],
+        "//conditions:default": [Label("@platforms//:incompatible")],
+    })
+
 BoltProfileInfo = provider(
     doc = "The executable whose machine code the BOLT profile describes.",
     fields = {"executable": "Original executable File, before instrumentation."},
@@ -79,7 +88,7 @@ test -s "$out" || { echo "Missing or empty BOLT profile: $out" >&2; exit 1; }
         exec_group = "train",
     )
 
-def _llvm_bolt_profile_impl(ctx):
+def _bolt_profile_impl(ctx):
     parts = []
     for target in sorted(ctx.attr.workloads, key = lambda t: str(t.label)):
         # BOLT embeds the filename and truncates it on exit. Give each run
@@ -113,19 +122,8 @@ def _llvm_bolt_profile_impl(ctx):
         BoltProfileInfo(executable = ctx.executable.program),
     ]
 
-llvm_bolt_profile = rule(
-    implementation = _llvm_bolt_profile_impl,
-    doc = """Collect one BOLT .fdata profile for an existing Linux executable.
-
-Bazel builds program in its current configuration, instruments a separate
-copy for each workload and runs the copies on workers compatible with the
-target platform. Multiple runs are merged with merge-fdata. The original
-executable is unchanged.
-
-Use a dynamically linked Linux x86-64 or AArch64 executable with symbols
-and retained relocations. Set features = ["emit_relocs"] on the link target.
-Pass this profile and the same executable to llvm_bolt_binary.
-""",
+_bolt_profile = rule(
+    implementation = _bolt_profile_impl,
     attrs = {
         "program": attr.label(
             mandatory = True,
@@ -145,4 +143,30 @@ Pass this profile and the same executable to llvm_bolt_binary.
     },
     exec_groups = {"train": exec_group(toolchains = ["//rules/private/fdo:runner_type"])},
     provides = [BoltProfileInfo],
+)
+
+def _llvm_bolt_profile_impl(name, program, workloads, target_compatible_with, visibility, **kwargs):
+    _bolt_profile(
+        name = name,
+        program = program,
+        workloads = workloads,
+        target_compatible_with = bolt_target_compatible_with(target_compatible_with),
+        visibility = visibility,
+        **kwargs
+    )
+
+llvm_bolt_profile = macro(
+    implementation = _llvm_bolt_profile_impl,
+    doc = """Collect one BOLT .fdata profile for an existing Linux executable.
+
+Bazel builds program in its current configuration, instruments a separate
+copy for each workload and runs the copies on workers compatible with the
+target platform. Multiple runs are merged with merge-fdata. The original
+executable is unchanged.
+
+Use a dynamically linked GNU/Linux x86-64 or AArch64 executable with symbols
+and retained relocations. Set features = ["emit_relocs"] on the link target.
+Pass this profile and the same executable to llvm_bolt_binary.
+""",
+    inherit_attrs = _bolt_profile,
 )

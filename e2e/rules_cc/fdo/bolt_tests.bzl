@@ -28,14 +28,12 @@ def bolt_tests(*, compatible):
         program = "bolt_app",
         workloads = ["one", "two_%m"],
         tags = ["manual"],
-        target_compatible_with = compatible,
     )
     llvm_bolt_binary(
         name = "bolt_release",
         target = "bolt_app",
         profile = "bolt_counts",
         tags = ["manual"],
-        target_compatible_with = compatible,
     )
 
     # A copied FDO executable must still find its shared libraries during training.
@@ -73,7 +71,6 @@ def bolt_tests(*, compatible):
         target = "bolt_fdo",
         profile = "bolt_export",
         tags = ["manual"],
-        target_compatible_with = compatible,
     )
 
     sh_test(
@@ -97,7 +94,6 @@ def bolt_tests(*, compatible):
         target = "bolt_fdo",
         profile = "bolt_counts",
         tags = ["manual"],
-        target_compatible_with = compatible,
     )
     failure_test(
         name = "bolt_wrong_program_test",

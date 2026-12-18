@@ -426,9 +426,10 @@ llvm_fdo_binary(
 ### Post-link optimization with BOLT
 
 [BOLT](https://github.com/llvm/llvm-project/tree/main/bolt) reorders machine
-code in a linked executable. Start with a dynamically linked Linux x86-64
-or AArch64 program. Keep the symbol table and enable `emit_relocs` on the
-target that owns the link. Strip and package the result after BOLT runs.
+code in a linked executable. Both rules support dynamically linked GNU/Linux
+x86-64 and AArch64 programs, including when you supply an existing profile.
+Keep the symbol table and enable `emit_relocs` on the target that owns the
+link. Strip and package the result after BOLT runs.
 
 ```starlark
 load("@llvm//rules:llvm_bolt_binary.bzl", "llvm_bolt_binary")
@@ -466,7 +467,7 @@ program's runfiles to `LD_LIBRARY_PATH`. For the final executable, see
 [Packaging optimized Linux executables](#packaging-optimized-linux-executables).
 
 The program keeps its current build configuration. The tools build from
-LLVM source on demand, so the first build can take longer. Workload
+LLVM source on demand and can run on a different OS or CPU. Only workload
 training needs Bazel 9+ and a worker that can run the target with
 `/proc/self/exe` available. No hardware counters are needed.
 

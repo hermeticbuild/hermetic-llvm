@@ -1,6 +1,6 @@
 """Rewrite the exact linked executable used for BOLT training."""
 
-load(":llvm_bolt_profile.bzl", "BoltProfileInfo", "llvm_bolt_profile")
+load(":llvm_bolt_profile.bzl", "BoltProfileInfo", "bolt_target_compatible_with", "llvm_bolt_profile")
 
 visibility("//rules")
 
@@ -63,7 +63,7 @@ _bolt_binary = rule(
     },
 )
 
-def _llvm_bolt_binary_impl(name, target, profile, workloads, visibility, **kwargs):
+def _llvm_bolt_binary_impl(name, target, profile, workloads, target_compatible_with, visibility, **kwargs):
     if profile == None:
         profile = name + "_training"
         tags = kwargs.get("tags") or []
@@ -74,7 +74,7 @@ def _llvm_bolt_binary_impl(name, target, profile, workloads, visibility, **kwarg
             exec_compatible_with = kwargs.get("exec_compatible_with"),
             exec_properties = kwargs.get("exec_properties"),
             tags = tags if "manual" in tags else tags + ["manual"],
-            target_compatible_with = kwargs.get("target_compatible_with"),
+            target_compatible_with = target_compatible_with,
             testonly = kwargs.get("testonly"),
             visibility = ["//visibility:private"],
         )
@@ -84,13 +84,14 @@ def _llvm_bolt_binary_impl(name, target, profile, workloads, visibility, **kwarg
         target = target,
         profile = profile,
         workloads = workloads,
+        target_compatible_with = bolt_target_compatible_with(target_compatible_with),
         visibility = visibility,
         **kwargs
     )
 
 llvm_bolt_binary = macro(
     implementation = _llvm_bolt_binary_impl,
-    doc = """Optimize the machine code of a linked Linux x86-64 or AArch64 executable.
+    doc = """Optimize a dynamically linked GNU/Linux x86-64 or AArch64 executable.
 
 Supply either workloads to train instrumented copies of target or a profile
 from an earlier run. Bazel runs BOLT on the original executable, preserving
