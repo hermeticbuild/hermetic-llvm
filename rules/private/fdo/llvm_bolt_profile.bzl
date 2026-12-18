@@ -2,7 +2,7 @@
 
 load(":providers.bzl", "WorkloadInfo")
 
-visibility("//rules")
+visibility("//rules/experimental")
 
 def bolt_target_compatible_with(constraints):
     # Apply the same target constraints even when an imported profile skips

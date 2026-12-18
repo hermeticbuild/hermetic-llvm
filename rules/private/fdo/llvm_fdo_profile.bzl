@@ -4,7 +4,7 @@ load(":merge_profiles.bzl", "merge_profiles")
 load(":profile_input.bzl", "declare_native_profile")
 load(":training.bzl", "declare_training")
 
-visibility("//rules")
+visibility("//rules/experimental")
 
 def _llvm_fdo_profile_impl(name, program, library, workloads, instrumentation, base_profile, visibility, **kwargs):
     base = None

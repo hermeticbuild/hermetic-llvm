@@ -596,6 +596,9 @@ jobs:
           targets="$(mktemp)"
           bash ./.github/workflows/build_public_starlark_docs.sh "$targets" "$docs"
 
+      - name: Check generated Markdown
+        run: bazel test --config=remote //docs:update_tests
+
   buildifier:
     if: *run_ci
     runs-on: ubuntu-latest

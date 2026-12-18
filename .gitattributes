@@ -1,6 +1,8 @@
 # In code review, collapse generated files
 docs/*.md linguist-generated=true
 
+docs/BUILD.bazel export-ignore
+docs/*.vm export-ignore
 gazelle export-ignore
 internal_tools export-ignore
 e2e export-ignore
