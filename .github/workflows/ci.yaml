@@ -14,12 +14,9 @@ concurrency:
   # See https://docs.github.com/en/actions/using-jobs/using-concurrency and https://docs.github.com/en/actions/learn-github-actions/contexts for more info.
   group: concurrency-group::${{ github.workflow }}::${{ github.event.pull_request.number > 0 && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}${{ github.ref_name == 'main' && format('::{0}', github.run_id) || ''}}
   cancel-in-progress: ${{ github.ref_name != 'main' }}
-# Jobs run in the `ci` environment only on main. BUILDBUDDY_CI_API_KEY is a
-# secret of that environment, whose deployment branch policy only allows main,
-# so only reviewed and merged code can write to the remote cache that local
-# builds read. Everything else uses the local key from .bazelrc. The api-key
-# inputs repeat the condition so that a repository or organization secret of
-# the same name is never used outside of main.
+# The ci environment restricts the cache writer to main. Same-repository
+# pull requests use a separate CAS-only key so they can run remote actions
+# without publishing action cache entries. Forks get neither key.
 jobs:
   test:
     strategy:
@@ -58,9 +55,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/buildbuddy-api-key
+      - &buildbuddy
+        uses: ./.github/actions/buildbuddy-api-key
         with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+          api-key: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY ||
+                github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && secrets.BUILDBUDDY_PR_API_KEY ||
+                '' }}
 
       # Pull requests restore dependency caches published by main. PR-scoped caches can
       # only be reused by reruns of the same PR, so they are not saved here.
@@ -188,9 +189,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/buildbuddy-api-key
-        with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+      - *buildbuddy
 
       # On the x64 runners, C: holds Bazel's default output root under
       # %USERPROFILE% but only has ~28 GB of free disk space, which isn't
@@ -315,9 +314,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/buildbuddy-api-key
-        with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+      - *buildbuddy
 
       - name: bazel test native macOS headers
         id: bazel_test
@@ -392,9 +389,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/buildbuddy-api-key
-        with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+      - *buildbuddy
 
       - name: Test with host macOS SDK
         env:
@@ -424,9 +419,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/buildbuddy-api-key
-        with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+      - *buildbuddy
 
       - name: Select LLVM ${{ matrix.llvm_version }}
         env:
@@ -490,9 +483,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/buildbuddy-api-key
-        with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+      - *buildbuddy
 
       - name: Restore Bazel repository cache
         id: bazel-repository-cache
@@ -570,16 +561,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/buildbuddy-api-key
-        with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+      - *buildbuddy
 
       - name: Ensure Gazelle updated
         shell: bash
         run: |
           bazel \
             run \
-            --config=remote \
+            --config=ci \
             //gazelle:gazelle -- -mode=diff
 
       - name: Build release docs
@@ -594,9 +583,7 @@ jobs:
     name: Verify buildifier formatting
     steps:
       - uses: actions/checkout@v6
-      - uses: ./.github/actions/buildbuddy-api-key
-        with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+      - *buildbuddy
       - name: Verify buildifier formatting
         shell: bash
         run: |
