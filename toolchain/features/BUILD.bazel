@@ -637,8 +637,16 @@ cc_feature_constraint(
 )
 
 # Compile arguments of the coverage format features are restricted to
-# instrumented targets, while link arguments apply whenever coverage is enabled:
-# a binary that isn't instrumented itself can still link instrumented libraries.
+# instrumented targets. So are the link arguments of the shared library of a
+# cc_library, which only contains the library's own objects, so that
+# uninstrumented libraries keep the action keys they have without coverage.
+# On Windows, rules_cc also links the static-only dependencies of a cc_library
+# into its DLL, so the DLL always links the runtime there.
+# Executables and other shared libraries (cc_shared_library, cc_binary with
+# linkshared) can contain objects of instrumented dependencies even if they
+# aren't instrumented themselves. They always link the coverage runtime, since
+# each executable or shared library needs its own copy to write out the counters
+# of its objects.
 cc_feature(
     name = "llvm_coverage_map_format",
     args = [
@@ -673,9 +681,28 @@ cc_args(
 )
 
 cc_args(
-    name = "gcc_coverage_map_format_link_args",
-    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    name = "gcc_coverage_map_format_transitive_link_args",
+    actions = ["@rules_cc//cc/toolchains/actions:transitive_link_actions"],
     args = ["--coverage"],
+)
+
+cc_args(
+    name = "gcc_coverage_map_format_nodeps_dynamic_library_link_args",
+    actions = ["@rules_cc//cc/toolchains/actions:nodeps_dynamic_library_link_actions"],
+    args = ["--coverage"],
+    requires_any_of = [
+        ":coverage_instrumented",
+        ":coverage_instrumentation_unknown",
+        ":targets_windows",
+    ],
+)
+
+cc_args_list(
+    name = "gcc_coverage_map_format_link_args",
+    args = [
+        ":gcc_coverage_map_format_transitive_link_args",
+        ":gcc_coverage_map_format_nodeps_dynamic_library_link_args",
+    ],
 )
 
 cc_feature(
