@@ -62,6 +62,10 @@ To reuse existing counts, supply profile instead of workloads and optionally
 cs_profile for the post-inlining counts. The resulting executable preserves
 the original runfiles and run environment. The fdo_profile and, when present,
 cs_fdo_profile output groups expose the indexed files separately.
+
+On Linux, bazel run can fail if the linked executable searches for shared
+libraries in the original target's runfiles tree. Package the libraries
+from this wrapper's runfiles at paths the executable can resolve.
 """,
     inherit_attrs = _fdo_binary,
     attrs = FDO_MACRO_ATTRS,

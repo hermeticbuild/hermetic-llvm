@@ -97,6 +97,10 @@ from an earlier run. Bazel runs BOLT on the original executable, preserving
 its runfiles and run environment. The bolt_profile output group exposes
 the .fdata used for the rewrite.
 
+BOLT preserves the linked executable's library search paths. If they refer
+to the original target's runfiles tree, bazel run can fail. Package the
+libraries from this wrapper's runfiles at paths the executable can resolve.
+
 A direct llvm_bolt_profile dependency must have trained the same executable.
 For a supplied file you must ensure it matches the linked image. BOLT can
 reject stale branch offsets but cannot verify the identity of the image.

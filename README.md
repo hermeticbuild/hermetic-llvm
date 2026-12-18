@@ -308,9 +308,10 @@ bazel build //:word_count_optimized
 bazel build //:word_count_optimized --output_groups=+fdo_profile
 ```
 
-The second command also requests the indexed `.profdata` file. The wrapper
-preserves runfiles and the run environment. Its executable has the wrapper's
-name, which can change `argv[0]`. Supply run arguments explicitly.
+The second command also requests the indexed `.profdata` file. The executable
+has the wrapper's name, which can change `argv[0]`. Supply run arguments
+explicitly. For shared library lookup, see
+[Packaging optimized Linux executables](#packaging-optimized-linux-executables).
 
 * Each workload runs once per training round. Pass one argument per list item.
   A whole `$(execpath label)` argument resolves to a single file declared in
@@ -457,12 +458,12 @@ Run `bazel build -c opt //:release`. Bazel instruments a copy of the linked
 program for each workload, runs the copies on target-compatible workers
 and merges their counts when needed. BOLT then rewrites the original
 program using ExtTSP for basic blocks and CDSort for functions, without
-huge page padding. The result keeps its runfiles and run environment.
+huge page padding. BOLT rewrites only the executable.
 Request `--output_groups=+bolt_profile` to also export the `.fdata` file.
 
-When the executable uses shared libraries, the training copies look for
-them in the program's runfiles. BOLT rewrites only the executable. Keep
-any layout required by relative `$ORIGIN` paths when packaging it.
+Only the `BoltTrain` action adds shared library directories from the
+program's runfiles to `LD_LIBRARY_PATH`. For the final executable, see
+[Packaging optimized Linux executables](#packaging-optimized-linux-executables).
 
 The program keeps its current build configuration. The tools build from
 LLVM source on demand, so the first build can take longer. Workload
@@ -515,6 +516,27 @@ An exported file loses the link to its original executable. You must
 match the file to the exact linked image. BOLT rejects stale branch
 offsets it detects, but it can ignore unknown functions. Compiler
 `.profdata` files cannot be used as BOLT profiles.
+
+### Packaging optimized Linux executables
+
+`llvm_fdo_binary` and `llvm_bolt_binary` forward the program's runfiles and
+run environment. The executable keeps the library search paths set at link
+time. These can refer to `app.runfiles` even when the wrapper is named
+`release`. As a result, `bazel run` or the top-level executable in an
+unpacked archive can fail to find a library present in `release.runfiles`.
+
+Package the final executable with the matching shared libraries from its
+runfiles and any data the program needs. For example, the following
+`linkopts` on the original `cc_binary` support an installation with
+`bin/app` and `lib/libshared.so`.
+
+```starlark
+linkopts = ["-Wl,-rpath,$$ORIGIN/../lib"],
+```
+
+The loader resolves `$ORIGIN` relative to the installed executable's
+directory. Test the unpacked program outside the Bazel output tree with
+`LD_LIBRARY_PATH` unset.
 
 ### Suppressing the default C++ standard library
 
