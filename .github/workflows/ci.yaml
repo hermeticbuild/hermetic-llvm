@@ -9,16 +9,31 @@ on:
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
   workflow_call:
+    secrets:
+      BUILDBUDDY_PR_API_KEY:
+        description: CAS-only key for CI outside main.
+        required: false
 concurrency:
   # Cancel previous actions from the same PR or branch except 'main' branch.
   # See https://docs.github.com/en/actions/using-jobs/using-concurrency and https://docs.github.com/en/actions/learn-github-actions/contexts for more info.
   group: concurrency-group::${{ github.workflow }}::${{ github.event.pull_request.number > 0 && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}${{ github.ref_name == 'main' && format('::{0}', github.run_id) || ''}}
   cancel-in-progress: ${{ github.ref_name != 'main' }}
-# The ci environment restricts the cache writer to main. Same-repository
-# pull requests use a separate CAS-only key so they can run remote actions
-# without publishing action cache entries. Forks get neither key.
+# The ci environment restricts the cache writer to main. Same-repository PRs
+# and builds on other refs (including release tags) use a CAS-only key.
+# Forks cannot run this graph locally, so fail once before expanding the matrix.
 jobs:
+  fork:
+    name: BuildBuddy unavailable for fork PRs
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: |
+          echo "::error::This test suite requires BuildBuddy. GitHub withholds the API key from fork PRs."
+          exit 1
+
   test:
+    if: &run_ci github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     strategy:
       fail-fast: false
       matrix:
@@ -58,10 +73,8 @@ jobs:
       - &buildbuddy
         uses: ./.github/actions/buildbuddy-api-key
         with:
-          api-key: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY ||
-                github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && secrets.BUILDBUDDY_PR_API_KEY ||
-                '' }}
+          api-key: ${{ secrets[github.ref == 'refs/heads/main' && 'BUILDBUDDY_CI_API_KEY' || 'BUILDBUDDY_PR_API_KEY'] }}
+          upload-local-results: ${{ github.ref == 'refs/heads/main' }}
 
       # Pull requests restore dependency caches published by main. PR-scoped caches can
       # only be reused by reruns of the same PR, so they are not saved here.
@@ -170,6 +183,7 @@ jobs:
           key: ${{ steps.bazel-repository-cache.outputs.cache-primary-key }}
 
   test_windows:
+    if: *run_ci
     strategy:
       fail-fast: false
       matrix:
@@ -295,6 +309,7 @@ jobs:
 
   # macOS: smoke build (//:main_default) plus the supported sanitizer e2e tests.
   test_macos:
+    if: *run_ci
     strategy:
       fail-fast: false
       matrix:
@@ -383,6 +398,7 @@ jobs:
         run: ./coverage_lcov_test.sh
 
   test_macos_host_sdk:
+    if: *run_ci
     runs-on: macos-26
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
     name: Test host macOS SDK
@@ -406,6 +422,7 @@ jobs:
           test -L "$(bazel info output_base)/external/llvm++osx+macos_sdk/sysroot/System"
 
   llvm_version_analysis:
+    if: *run_ci
     strategy:
       fail-fast: false
       matrix:
@@ -468,6 +485,7 @@ jobs:
           fi
 
   tests:
+    if: *run_ci
     strategy:
       fail-fast: false
       matrix:
@@ -555,6 +573,7 @@ jobs:
           key: ${{ steps.bazel-repository-cache.outputs.cache-primary-key }}
 
   docs:
+    if: *run_ci
     runs-on: macos-26-intel
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
     name: Verify public docs generation
@@ -568,7 +587,7 @@ jobs:
         run: |
           bazel \
             run \
-            --config=ci \
+            --config=remote \
             //gazelle:gazelle -- -mode=diff
 
       - name: Build release docs
@@ -578,6 +597,7 @@ jobs:
           bash ./.github/workflows/build_public_starlark_docs.sh "$targets" "$docs"
 
   buildifier:
+    if: *run_ci
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
     name: Verify buildifier formatting
