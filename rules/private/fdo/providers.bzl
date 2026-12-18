@@ -8,6 +8,7 @@ WorkloadInfo = provider(
         "args": "List of literal strings and File arguments.",
         "env": "Explicit environment variables.",
         "inputs": "Depset of declared input files.",
+        "key": "Stable, path-safe spelling of the workload label.",
     },
 )
 

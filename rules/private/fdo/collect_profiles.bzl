@@ -8,17 +8,6 @@ visibility("private")
 
 _RUNNER = Label("//rules/private/fdo:runner_type")
 
-# Follow rules_cc's private cc_common.escape_label convention. LLVM also
-# interprets '%' in LLVM_PROFILE_FILE, even in directory names.
-_PATH_ESCAPE_REPLACEMENTS = {
-    "_": "_U",
-    "/": "_S",
-    "\\": "_B",
-    ":": "_C",
-    "@": "_A",
-    "%": "_P",
-}
-
 _TargetInfo = provider(
     doc = "Target settings used to check training and profile use.",
     fields = {
@@ -41,9 +30,6 @@ def require_features(target, features):
         if feature in target[_TargetInfo].disabled_features:
             fail("FDO on %s requires the %s feature" % (target.label, feature))
 
-def _escape_label(label):
-    return "".join([_PATH_ESCAPE_REPLACEMENTS.get(c, c) for c in str(label).elems()])
-
 def _collect_profiles_impl(ctx):
     [program] = ctx.attr.program
     required = ["cs_fdo_instrument", "fdo_optimize"] if ctx.attr.native_base_profile else ["fdo_instrument"]
@@ -63,7 +49,7 @@ def _collect_profiles_impl(ctx):
         workload = target[WorkloadInfo]
 
         # Give each workload a stable path when other workloads change.
-        key = _escape_label(target.label)
+        key = workload.key
         directory = ctx.actions.declare_directory("%s.raw/%s" % (ctx.label.name, key))
         if "%" in directory.path:
             fail("LLVM_PROFILE_FILE interprets '%' in the output path: " + directory.path)

@@ -5,6 +5,20 @@ load(":providers.bzl", "WorkloadInfo")
 
 visibility("//rules")
 
+# Follow rules_cc's private cc_common.escape_label convention. LLVM also
+# interprets '%' in LLVM_PROFILE_FILE, even in directory names.
+_PATH_ESCAPE_REPLACEMENTS = {
+    "_": "_U",
+    "/": "_S",
+    "\\": "_B",
+    ":": "_C",
+    "@": "_A",
+    "%": "_P",
+}
+
+def _escape_label(label):
+    return "".join([_PATH_ESCAPE_REPLACEMENTS.get(c, c) for c in str(label).elems()])
+
 def _argument(ctx, arg, files):
     if "$(" not in arg:
         return arg
@@ -28,14 +42,16 @@ def _llvm_workload_impl(ctx):
         args = [_argument(ctx, arg, files) for arg in ctx.attr.args],
         env = ctx.attr.env,
         inputs = depset(ctx.files.data),
+        key = _escape_label(ctx.label),
     )]
 
 llvm_workload = rule(
     implementation = _llvm_workload_impl,
     doc = """Describe one invocation of a program during profile training.
 
-Pass this target in the workloads of llvm_fdo_profile, llvm_fdo_binary
-or llvm_fdo_shared_library. Each training round runs the selected program
+Pass this target in the workloads of llvm_fdo_profile, llvm_fdo_binary,
+llvm_fdo_shared_library, llvm_bolt_profile or llvm_bolt_binary.
+Each training round runs the selected program
 with these arguments, input files and environment variables. The same
 workload can be reused across programs and training rounds.
 """,
