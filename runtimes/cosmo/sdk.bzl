@@ -7,7 +7,7 @@ def _cosmopolitan_impl(ctx):
     http_bsdtar_archive(
         name = "cosmopolitan_sdk",
         build_file = Label("//runtimes/cosmo:sdk.BUILD.bazel"),
-        patches = ["//runtimes/cosmo/source/patches:errc.patch"],
+        patches = ["//runtimes/cosmo/source/patches:libcxx.patch"],
         sha256 = "5b315854a1700760dbb9bd4b0278e924b55cbc368d233cce429c7e6d0ea2ca69",
         urls = ["https://github.com/jart/cosmopolitan/releases/download/{0}/cosmocc-{0}.zip".format(_COSMOPOLITAN_VERSION)],
         includes = [
@@ -38,9 +38,9 @@ def _cosmopolitan_impl(ctx):
             "//runtimes/cosmo/source/patches:clang-setjmp.patch",
             "//runtimes/cosmo/source/patches:eh-frame-hdr.patch",
             "//runtimes/cosmo/source/patches:elfwriter-resize.patch",
-            "//runtimes/cosmo/source/patches:errc.patch",
             "//runtimes/cosmo/source/patches:fixupobj-section-bound.patch",
             "//runtimes/cosmo/source/patches:getnameinfo.patch",
+            "//runtimes/cosmo/source/patches:libcxx.patch",
             "//runtimes/cosmo/source/patches:tlscc-filter.patch",
             "//runtimes/cosmo/source/patches:zipobj-mode.patch",
         ],

@@ -1,0 +1,60 @@
+Restore libc++'s conversion from errc to error_condition. The additional
+error_code constructor makes C++17 comparisons ambiguous, and the errc
+equality overload ignores the error category.
+
+Use the is_trivially_copyable fallback as in upstream libc++ commit
+accfbd4cb327. In tuple, prefer the supported reference binding builtin.
+
+diff --git include/third_party/libcxx/__system_error/error_code.h include/third_party/libcxx/__system_error/error_code.h
+--- include/third_party/libcxx/__system_error/error_code.h
++++ include/third_party/libcxx/__system_error/error_code.h
+@@ -46,7 +46,6 @@
+ 
+ public:
+   _LIBCPP_HIDE_FROM_ABI error_code() _NOEXCEPT : __val_(0), __cat_(&system_category()) {}
+-  _LIBCPP_HIDE_FROM_ABI error_code(errc __val) _NOEXCEPT : __val_(__errc_to_err(__val)), __cat_(&system_category()) {}
+   _LIBCPP_HIDE_FROM_ABI error_code(int __val, const error_category& __cat) _NOEXCEPT : __val_(__errc_to_err((errc)__val)), __cat_(&__cat) {}
+   _LIBCPP_HIDE_FROM_ABI error_code(errc __val, const error_category& __cat) _NOEXCEPT : __val_(__errc_to_err(__val)), __cat_(&__cat) {}
+ 
+@@ -92,10 +91,6 @@
+ 
+ inline _LIBCPP_HIDE_FROM_ABI bool operator==(const error_code& __x, const error_code& __y) _NOEXCEPT {
+   return __x.category() == __y.category() && __x.value() == __y.value();
+-}
+-
+-inline _LIBCPP_HIDE_FROM_ABI bool operator==(const error_code& __x, errc __y) _NOEXCEPT {
+-  return __x == error_code(__y, __x.category());
+ }
+ 
+ inline _LIBCPP_HIDE_FROM_ABI bool operator==(const error_code& __x, const error_condition& __y) _NOEXCEPT {
+diff --git include/third_party/libcxx/__type_traits/is_trivially_relocatable.h include/third_party/libcxx/__type_traits/is_trivially_relocatable.h
+--- include/third_party/libcxx/__type_traits/is_trivially_relocatable.h
++++ include/third_party/libcxx/__type_traits/is_trivially_relocatable.h
+@@ -24,13 +24,8 @@
+ // A type is trivially relocatable if a move construct + destroy of the original object is equivalent to
+ // `memcpy(dst, src, sizeof(T))`.
+ 
+-#if __has_builtin(__is_trivially_relocatable)
+-template <class _Tp, class = void>
+-struct __libcpp_is_trivially_relocatable : integral_constant<bool, __is_trivially_relocatable(_Tp)> {};
+-#else
+ template <class _Tp, class = void>
+ struct __libcpp_is_trivially_relocatable : is_trivially_copyable<_Tp> {};
+-#endif
+ 
+ template <class _Tp>
+ struct __libcpp_is_trivially_relocatable<_Tp,
+diff --git include/third_party/libcxx/tuple include/third_party/libcxx/tuple
+--- include/third_party/libcxx/tuple
++++ include/third_party/libcxx/tuple
+@@ -302,7 +302,9 @@
+ 
+   template <class _Tp>
+   static _LIBCPP_HIDE_FROM_ABI constexpr bool __can_bind_reference() {
+-#  if __has_keyword(__reference_binds_to_temporary)
++#  if __has_keyword(__reference_constructs_from_temporary)
++    return !__reference_constructs_from_temporary(_Hp, _Tp);
++#  elif __has_keyword(__reference_binds_to_temporary)
+     return !__reference_binds_to_temporary(_Hp, _Tp);
+ #  else
+     return true;
