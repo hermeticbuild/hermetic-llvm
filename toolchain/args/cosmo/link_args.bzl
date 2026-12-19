@@ -9,6 +9,8 @@ def cosmo_link_args(cpu):
     args = [
         "-static",
         "-nostdlib",
+        # Keep Clang's search for sibling libraries inside the Bazel sandbox.
+        "-no-canonical-prefixes",
         "-Wl,-z,noexecstack,-z,norelro,--gc-sections",
         "-Wl,-z,max-page-size=16384",
         "-Wl,-z,common-page-size=" + str(common_page_size),
