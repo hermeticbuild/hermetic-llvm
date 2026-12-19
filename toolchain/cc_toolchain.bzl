@@ -3,6 +3,8 @@ load("@rules_cc//cc/toolchains:toolchain.bzl", _cc_toolchain = "cc_toolchain")
 
 _WINDOWS_MSVC_SUPPORTS_HEADER_PARSING = False
 
+_TRAINING_FEATURES = Label("//toolchain/bootstrap:training_features")
+
 def cc_toolchain(
         name,
         tool_map,
@@ -11,6 +13,11 @@ def cc_toolchain(
         supports_gnu_param_file_quoting = False,
         requires_compiler_param_files = False):
     extra_args = extra_args or []
+
+    # Only bootstrap toolchains in the root module can collect compiler profiles.
+    enabled_features = [name + "_selected_enabled_features"]
+    if _TRAINING_FEATURES.repo_name == "" and native.package_relative_label("training_features") == _TRAINING_FEATURES:
+        enabled_features.append(_TRAINING_FEATURES)
 
     # Link and archive response files share a quoting feature. Enable the GNU
     # protocol only when the execution tool map's archiver also accepts it.
@@ -360,7 +367,7 @@ def cc_toolchain(
             "//conditions:default": [],
         }),
         known_features = [name + "_selected_known_features"],
-        enabled_features = [name + "_selected_enabled_features"],
+        enabled_features = enabled_features,
         tool_map = tool_map,
         module_map = module_map,
         static_runtime_lib = name + "_static_runtime_lib",

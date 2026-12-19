@@ -9,6 +9,7 @@ load("//toolchain:merged_resource_directory.bzl", "merged_resource_directory")
 load("//toolchain/args:resource_directory_args.bzl", "resource_directory_args")
 load("//toolchain/llvm:component_tools.bzl", "component_tools")
 load(":bootstrap_binary.bzl", "bootstrap_binary", "bootstrap_directory")
+load(":transition_settings.bzl", "TRAINING_CPUS")
 
 def _validate_static_library_tool(prefix):
     if not bazel_features.cc.supports_starlarkified_toolchains:
@@ -67,16 +68,23 @@ def _declare_resource_directory(name, destination, platform = None):
     )
 
 def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_instrumented = False):
+    _declare_tool_map(
+        exec_os,
+        exec_cpu,
+        prefix,
+        fdo_profile = fdo_profile,
+        fdo_instrumented = fdo_instrumented,
+    )
+
+def _declare_tool_map(exec_os, exec_cpu, prefix, **bootstrap_binary_kwargs):
     if not prefix:
         prefix = _exec_prefix(exec_os, exec_cpu)
 
     platform_name = _exec_platform_name(exec_os, exec_cpu)
-    bootstrap_binary_kwargs = {
-        "fdo_profile": fdo_profile,
+    bootstrap_binary_kwargs.update({
         "platform": platform_name,
-        "fdo_instrumented": fdo_instrumented,
         "visibility": ["//visibility:public"],
-    }
+    })
 
     TOOLS_WITHOUT_LINKER = {
         "@rules_cc//cc/toolchains/actions:assembly_actions": prefix + "/clang",
@@ -587,6 +595,11 @@ _STAGE_SETTINGS = [
     ("stage1", "@llvm//toolchain:bootstrap_stage1_from_source"),
 ]
 
+def _training_toolchain(stage_name, exec_os, exec_cpu):
+    # Only the root release build has the rules_cc patch that declares
+    # profile outputs. Leave downstream toolchain registrations unchanged.
+    return native.repo_name() == "" and stage_name == "stage2" and exec_os == "linux" and exec_cpu in TRAINING_CPUS
+
 def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
     """Declares the LLVM bootstrap cc_toolchain implementations.
 
@@ -621,11 +634,12 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
         msvc_case_overlays = [] if exec_os == "windows" else ["@llvm//toolchain/args/windows/msvc:case_overlays"]
 
         _declare_exec_platform(exec_os, exec_cpu)
-        declare_tool_map(
+        _declare_tool_map(
             exec_os,
             exec_cpu,
             prefix = stage3_prefix,
-            fdo_profile = "@llvm//toolchain/bootstrap/stage3:llvm_fdo_profdata",
+            fdo_profile = "@llvm//toolchain/bootstrap/stage3:llvm_fdo_profdata" if native.repo_name() == "" else None,
+            source_backed = True,
         )
         declare_tool_map(
             exec_os,
@@ -711,6 +725,10 @@ def declare_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
         for stage_name, target_setting in _STAGE_SETTINGS:
             for (target_os, target_cpu) in targets:
                 target_settings = [target_setting]
+                if _training_toolchain(stage_name, exec_os, exec_cpu):
+                    target_settings = ["use_stage2_linux_" + exec_cpu]
+                elif native.repo_name() == "" and stage_name == "stage1":
+                    target_settings.append("use_stage1")
                 if target_os == "windows":
                     target_settings.append("@llvm//platforms/config:windows_{}_mingw_compatible".format(target_cpu))
 

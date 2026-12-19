@@ -10,7 +10,7 @@ The bootstrap stages are:
 1. `stage0_prebuilt_seed` compiles the stage1 LLVM binaries from source.
 2. `stage1_from_source` compiles the stage2 LLVM binaries with ThinLTO and FDO
    instrumentation where FDO is supported.
-3. `stage2_lto_and_fdo_instrumented` runs the supported profile workloads.
+3. Instrumented Stage 2 builds the profile workloads.
    `stage1_from_source` compiles the stage3 LLVM binaries with ThinLTO and, on
    profile-compatible targets, the merged profile for the target CPU.
 4. `stage3_lto_and_fdo_applied` is the historical name of the setting that uses
@@ -37,8 +37,32 @@ registration declared by `declare_toolchains.bzl`.
 
 The transition sets `--fdo_instrument=.` and
 `--//config:fdo_instrumentation=frontend` on the Stage 2 compiler binary.
-Each workload sets `LLVM_PROFILE_FILE` for that compiler process. All profiled
-prebuilts use frontend counters regardless of the caller's instrumentation mode.
+All profiled prebuilts use frontend counters regardless of the caller's
+instrumentation mode.
+
+## Training the compiler
+
+The root release build lists ordinary Bazel binaries and destination platforms
+in [stage3/BUILD.bazel](stage3/BUILD.bazel). Building a binary trains Clang
+and LLD. The resulting program never needs to run, so a Linux compiler can
+train on cross-builds as well as native builds.
+
+The workload selects Stage 1 for build tools and runtimes. A target-scoped
+`training_cpu` setting selects the matching Linux Stage 2 toolchain for
+the binary and its C/C++ dependencies. The root module's rules_cc patch
+declares a profile output for each compile, ThinLTO index, backend and
+link action when that toolchain enables `llvm_bootstrap_training`.
+
+The collector follows the executable's inputs to avoid building unused
+library variants. Stage 1's `llvm-profdata` merges the profiles across
+destinations separately for each compiler CPU.
+
+Bazel only applies module overrides from the root module. In downstream
+source builds, rules_cc has no patch to expose compiler profiles, so Stage 1
+builds Stage 3 with ThinLTO alone. Consumers of published prebuilts use the
+release compiler with its optimizations already applied.
+
+## Release platforms
 
 Linux compiler binaries selected by the bootstrap toolchains target musl,
 including Stage 2. Their explicit compiler platforms carry the musl constraint

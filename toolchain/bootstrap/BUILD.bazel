@@ -1,7 +1,93 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@bazel_skylib//rules:common_settings.bzl", "string_setting")
+load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
+load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
+load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
 load(":declare_toolchains.bzl", "declare_cc_toolchains", "declare_toolchains")
+load(":transition_settings.bzl", "TRAINING_CPUS")
 
-exports_files(["zstd-fdo-wasi-chown.patch"])
+# Keep build tools in the exec configuration on the ordinary Stage 1
+# toolchain. Only the workload and its target dependencies train Stage 2.
+string_setting(
+    name = "training_cpu",
+    build_setting_default = "",
+    scope = "target",
+)
+
+config_setting(
+    name = "no_training",
+    flag_values = {"training_cpu": ""},
+)
+
+selects.config_setting_group(
+    name = "use_stage1",
+    match_any = [
+        "no_training",
+        "//toolchain:runtimes_none",
+        "//toolchain:runtimes_stage1",
+        "//toolchain:runtimes_stage1_hosted",
+    ],
+)
+
+[
+    config_setting(
+        name = "training_" + cpu,
+        flag_values = {
+            "training_cpu": cpu,
+            "//toolchain:runtime_stage": "complete",
+        },
+    )
+    for cpu in TRAINING_CPUS
+]
+
+[
+    selects.config_setting_group(
+        name = "use_stage2_linux_" + cpu,
+        match_any = [
+            "training_" + cpu,
+            "//toolchain:bootstrap_stage2_lto_and_fdo_instrumented",
+        ],
+    )
+    for cpu in TRAINING_CPUS
+]
+
+cc_args(
+    name = "training_compile_env",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:assembly_actions",
+        "@rules_cc//cc/toolchains/actions:c_compile",
+        "@rules_cc//cc/toolchains/actions:cpp_compile",
+    ],
+    env = {"LLVM_PROFILE_FILE": "{output_file}.profraw"},
+    format = {"output_file": "@rules_cc//cc/toolchains/variables:output_file"},
+    requires_not_none = "@rules_cc//cc/toolchains/variables:output_file",
+)
+
+# LLD normally exits without running the profile writer. This also covers
+# ThinLTO indexing, which invokes LLD in its own action.
+cc_args(
+    name = "training_link_env",
+    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    env = {"LLD_IN_TEST": "1"},
+)
+
+cc_feature(
+    name = "llvm_bootstrap_training",
+    args = [
+        "training_compile_env",
+        "training_link_env",
+    ],
+    feature_name = "llvm_bootstrap_training",
+)
+
+cc_feature_set(
+    name = "training_features",
+    all_of = select({
+        "training_" + cpu: ["llvm_bootstrap_training"]
+        for cpu in TRAINING_CPUS
+    } | {"//conditions:default": []}),
+)
 
 # The bootstrap stage toolchains stay out of //toolchain:all. Builds that select
 # a bootstrap stage register this package too, see --config=release.
@@ -24,11 +110,19 @@ bzl_library(
 )
 
 bzl_library(
+    name = "collect_compiler_profiles",
+    srcs = ["collect_compiler_profiles.bzl"],
+    deps = [
+        "fdo_profile",
+        "transition_settings",
+    ],
+)
+
+bzl_library(
     name = "fdo_profile",
     srcs = ["fdo_profile.bzl"],
     visibility = ["//visibility:public"],
     deps = [
-        ":transition_settings",
         "@rules_cc//cc:action_names_bzl",
         "@rules_cc//cc:find_cc_toolchain_bzl",
         "@rules_cc//cc/common",
@@ -49,6 +143,7 @@ bzl_library(
     visibility = ["//visibility:public"],
     deps = [
         ":bootstrap_binary",
+        ":transition_settings",
         "//platforms:common",
         "//toolchain:cc_toolchain",
         "//toolchain:merged_resource_directory",
