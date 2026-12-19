@@ -30,6 +30,7 @@ def _cosmopolitan_impl(ctx):
         urls = ["https://github.com/jart/cosmopolitan/archive/refs/tags/{}.tar.gz".format(_COSMOPOLITAN_VERSION)],
         patches = [
             "//runtimes/cosmo/source/patches:aarch64-syscall.patch",
+            "//runtimes/cosmo/source/patches:apelink-symtab.patch",
             "//runtimes/cosmo/source/patches:atomic-pointers.patch",
             "//runtimes/cosmo/source/patches:clang-assembly.patch",
             "//runtimes/cosmo/source/patches:clang-declarations.patch",
