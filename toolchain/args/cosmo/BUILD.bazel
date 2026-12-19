@@ -117,6 +117,7 @@ cc_args_list(
     name = "runtime_compile_args",
     args = [
         "//toolchain/args:target_flags",
+        "//toolchain/args:empty_sysroot_flags",
         "//toolchain/args:no_absolute_paths_for_builtins",
         "//toolchain/args:deterministic_compile_flags",
         "@rules_cc//cc/toolchains/args/external_include_paths:external_include_paths",
