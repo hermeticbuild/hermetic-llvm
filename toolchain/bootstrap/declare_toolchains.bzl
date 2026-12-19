@@ -67,24 +67,18 @@ def _declare_resource_directory(name, destination, platform = None):
         subdirectories = ["include"],
     )
 
-def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_instrumented = False):
-    _declare_tool_map(
-        exec_os,
-        exec_cpu,
-        prefix,
-        fdo_profile = fdo_profile,
-        fdo_instrumented = fdo_instrumented,
-    )
-
-def _declare_tool_map(exec_os, exec_cpu, prefix, **bootstrap_binary_kwargs):
+def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_instrumented = False, source_backed = False):
     if not prefix:
         prefix = _exec_prefix(exec_os, exec_cpu)
 
     platform_name = _exec_platform_name(exec_os, exec_cpu)
-    bootstrap_binary_kwargs.update({
+    bootstrap_binary_kwargs = {
+        "fdo_profile": fdo_profile,
         "platform": platform_name,
+        "fdo_instrumented": fdo_instrumented,
+        "source_backed": source_backed,
         "visibility": ["//visibility:public"],
-    })
+    }
 
     TOOLS_WITHOUT_LINKER = {
         "@rules_cc//cc/toolchains/actions:assembly_actions": prefix + "/clang",
@@ -634,7 +628,7 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
         msvc_case_overlays = [] if exec_os == "windows" else ["@llvm//toolchain/args/windows/msvc:case_overlays"]
 
         _declare_exec_platform(exec_os, exec_cpu)
-        _declare_tool_map(
+        declare_tool_map(
             exec_os,
             exec_cpu,
             prefix = stage3_prefix,
@@ -678,6 +672,10 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
             # See https://github.com/bazelbuild/rules_cc/issues/299#issuecomment-2660340534
             cc_toolchain(
                 name = cc_toolchain_name,
+                extra_enabled_features = select({
+                    "training_" + exec_cpu: ["llvm_bootstrap_training"],
+                    "//conditions:default": [],
+                }) if _training_toolchain(stage_name, exec_os, exec_cpu) else [],
                 supports_gnu_param_file_quoting = exec_os in ["linux", "macos"],
                 requires_compiler_param_files = exec_os == "windows",
                 extra_args = select({
