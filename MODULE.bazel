@@ -278,6 +278,9 @@ go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps", dev_dependency =
 go_deps.from_file(go_mod = "//tests/wasm:go.mod")
 use_repo(go_deps, "com_github_tetratelabs_wazero")
 
+macos_sdk_test_archives = use_extension("//tests/macos_sdk:archives.bzl", "macos_sdk_test_archives", dev_dependency = True)
+use_repo(macos_sdk_test_archives, "macos_sdk_test_pkg", "macos_sdk_test_tar")
+
 ## OVERRIDES PORTS FROM DEPENDENCIES
 
 bazel_dep(name = "rules_zig", version = "0.12.2", dev_dependency = True)
