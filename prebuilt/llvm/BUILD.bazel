@@ -8,8 +8,8 @@ llvm_resource_dir_release(name = "resource_dir_release")
 
 llvm_release(
     name = "llvm_distribution",
+    bin_suffix = ".com",
     binary = "//runtimes/cosmo:llvm",
-    binary_name = "llvm.com",
 )
 
 llvm_release(

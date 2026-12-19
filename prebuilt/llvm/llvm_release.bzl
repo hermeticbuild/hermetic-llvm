@@ -44,8 +44,13 @@ def _concat_mtrees(name, srcs):
         tags = ["manual"],
     )
 
-def llvm_release(name, bin_suffix = "", target_compatible_with = [], binary = "//toolchain/bootstrap/stage3:llvm", binary_name = None):
-    binary_name = binary_name or "llvm" + bin_suffix
+def llvm_release(
+        name,
+        bin_suffix = "",
+        target_compatible_with = [],
+        binary = "//toolchain/bootstrap/stage3:llvm"):
+    binary_name = "llvm" + bin_suffix
+    tool_suffix = "" if bin_suffix == ".com" else bin_suffix
     _builtin_headers_mtree(name = name + "_builtin_headers_mtree")
 
     bin_files = {
@@ -56,7 +61,7 @@ def llvm_release(name, bin_suffix = "", target_compatible_with = [], binary = "/
         name = name + "_bins_mtree",
         files = bin_files,
         symlinks = {
-            "bin/" + tool + bin_suffix: binary_name
+            "bin/" + tool + tool_suffix: binary_name
             for tool in ["clang-{llvm_major}"] + TOOLCHAIN_BINARIES
         },
         format = {
