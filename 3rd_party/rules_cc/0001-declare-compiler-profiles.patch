@@ -1,0 +1,86 @@
+diff --git a/cc/private/compile/compile.bzl b/cc/private/compile/compile.bzl
+--- a/cc/private/compile/compile.bzl
++++ b/cc/private/compile/compile.bzl
+@@ -1697,6 +1697,12 @@
+         additional_inputs = additional_compilation_inputs + auxiliary_fdo_inputs.to_list()
+
+     all_additional_outputs = list(additional_outputs)
++    if add_object and feature_configuration.is_enabled("llvm_bootstrap_training"):
++        all_additional_outputs.append(_cc_internal.declare_other_output_file(
++            ctx = action_construction_context,
++            output_name = object_file.basename + ".profraw",
++            object_file = object_file,
++        ))
+     if trace_file:
+         all_additional_outputs.append(trace_file)
+
+diff --git a/cc/private/link/finalize_link_action.bzl b/cc/private/link/finalize_link_action.bzl
+--- a/cc/private/link/finalize_link_action.bzl
++++ b/cc/private/link/finalize_link_action.bzl
+@@ -14,6 +14,7 @@
+ """Common functions that create C++ link and LTO indexing action."""
+
+ load("@bazel_features//:features.bzl", "bazel_features")
++load("//cc/common:cc_helper_internal.bzl", "root_relative_path")
+ load("//cc/common:feature_names.bzl", "feature_names")
+ load("//cc/common:semantics.bzl", "semantics")
+ load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
+@@ -292,6 +293,7 @@
+         mnemonic,
+         tool_path,
+         inputs,
++        output,
+         action_outputs,
+         progress_message,
+         link_type,
+@@ -309,6 +311,7 @@
+         mnemonic,
+         tool_path,
+         inputs,
++        output,
+         outputs,
+         progress_message,
+         link_type,
+@@ -324,6 +327,7 @@
+       mnemonic: (str) action mnemonic
+       tool_path: (str) tool to execute
+       inputs: (depset[File]) all inputs to the action
++      output: (File) The final linked output, shared with the indexing action.
+       outputs: (depset(File)) all outputs of the action
+       progress_message: (str) progress message
+       link_type: (LINK_TARGET_TYPE) link type, used to determine parameter file type
+@@ -402,6 +406,11 @@
+         cc_toolchain._cpp_configuration.compilation_mode(),
+         execution_info,
+     )
++    if link_type.linker_or_archiver == USE_LINKER and feature_configuration.is_enabled("llvm_bootstrap_training"):
++        suffix = ".index.profraw" if mnemonic == "CppLTOIndexing" else ".link.profraw"
++        profile = actions.declare_shareable_artifact(root_relative_path(output) + suffix)
++        outputs = outputs + [profile]
++        env = env | {"LLVM_PROFILE_FILE": profile.path}
+     actions.run(
+         mnemonic = mnemonic,
+         executable = tool_path,
+diff --git a/cc/private/link/lto_backends.bzl b/cc/private/link/lto_backends.bzl
+--- a/cc/private/link/lto_backends.bzl
++++ b/cc/private/link/lto_backends.bzl
+@@ -31,7 +31,7 @@
+ """
+
+ load("@bazel_skylib//lib:paths.bzl", "paths")
+-load("//cc/common:cc_helper_internal.bzl", "should_create_per_object_debug_info")
++load("//cc/common:cc_helper_internal.bzl", "root_relative_path", "should_create_per_object_debug_info")
+ load("//cc/common:feature_names.bzl", "feature_names")
+ load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
+ load("//cc/private/rules_impl:native_cc_common.bzl", _cc_common_internal = "native_cc_common")
+@@ -477,6 +477,10 @@
+
+     inputs = _get_lto_backend_action_inputs(index, imports, bitcode_artifact, additional_inputs)
+     outputs = _get_lto_backend_action_outputs(object_file, dwo_file)
++    if feature_configuration.is_enabled("llvm_bootstrap_training"):
++        profile = actions.declare_shareable_artifact(root_relative_path(object_file) + ".profraw")
++        outputs.append(profile)
++        env = env | {"LLVM_PROFILE_FILE": profile.path}
+
+     _path_variables = _paths_build_variables(
+         feature_configuration,

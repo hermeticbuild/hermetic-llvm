@@ -8,6 +8,7 @@ def cc_toolchain(
         tool_map,
         module_map = None,
         extra_args = None,
+        extra_enabled_features = [],
         supports_gnu_param_file_quoting = False,
         requires_compiler_param_files = False):
     extra_args = extra_args or []
@@ -360,7 +361,7 @@ def cc_toolchain(
             "//conditions:default": [],
         }),
         known_features = [name + "_selected_known_features"],
-        enabled_features = [name + "_selected_enabled_features"],
+        enabled_features = [name + "_selected_enabled_features"] + extra_enabled_features,
         tool_map = tool_map,
         module_map = module_map,
         static_runtime_lib = name + "_static_runtime_lib",
