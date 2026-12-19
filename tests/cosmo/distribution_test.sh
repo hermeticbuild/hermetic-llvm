@@ -59,8 +59,9 @@ if [[ $OSTYPE == darwin* ]]; then
     ./thin
 fi
 if [[ $OSTYPE == darwin* && $(uname -m) == arm64 ]]; then
-    bin/ape-x86_64.macho ./smoke_source.com
-    bin/ape-x86_64.macho ./mutex_handoff.com
+    for program in "${programs[@]}"; do
+        bin/ape-x86_64.macho "./$program"
+    done
     bin/ape-x86_64.macho bin/zipobj.com -a aarch64 -o rosetta.o smoke_source.com
     cmp asset.o rosetta.o
 fi

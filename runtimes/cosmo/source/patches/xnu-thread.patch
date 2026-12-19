@@ -47,9 +47,14 @@ diff --git a/libc/runtime/clone.c b/libc/runtime/clone.c
    }
  
    // setup stack for thread
-@@ -214,11 +220,11 @@
+@@ -210,15 +216,14 @@
+   struct CloneArgs *wt;
+   sp = (intptr_t)stk + stksz;
+   sp -= sizeof(struct CloneArgs);
+-  sp &= -alignof(struct CloneArgs);
++  sp &= -16;
    wt = (struct CloneArgs *)sp;
-   sp &= -16;
+-  sp &= -16;
  
 -  // pass parameters to new thread via xnu
 +  wt->xnu_joinable = 0;

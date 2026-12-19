@@ -1,32 +1,33 @@
 """Bazel C and C++ targets for the Cosmopolitan libraries."""
 
+load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@with_cfg.bzl", "with_cfg")
 load("//toolchain/bootstrap:transition_settings.bzl", "LLVM_TOOLS")
-load("//toolchain/runtimes:cc_runtime_library.bzl", "cc_runtime_stage0_library")
 load("//toolchain/runtimes:with_cfg_runtimes_common.bzl", "configure_builder_for_runtimes")
 load(":sources.bzl", "libcosmo_sources", "libcxx_sources", "openmp_cxx_sources")
 
-def _cosmo_archive_impl(ctx):
+def _objects(deps):
     objects = []
-    for dep in ctx.attr.deps:
+    for dep in deps:
         for linker_input in dep[CcInfo].linking_context.linker_inputs.to_list():
             for library in linker_input.libraries:
                 objects.extend(library.objects or library.pic_objects)
+    return objects
 
+def _cosmo_archive_impl(ctx):
+    objects = _objects(ctx.attr.deps) + ctx.files.extra_objects
     archive = ctx.actions.declare_file("lib" + ctx.label.name + ".a")
     args = ctx.actions.args()
     args.add("rcsD")
     args.add(archive)
-
     args.add_all(objects)
-    args.add_all(ctx.files.extra_objects)
     args.use_param_file("@%s")
     ctx.actions.run(
         executable = ctx.attr.archiver[DefaultInfo].files_to_run,
-        inputs = objects + ctx.files.extra_objects,
+        inputs = objects,
         arguments = [args],
         outputs = [archive],
         mnemonic = "CosmopolitanArchive",
@@ -42,18 +43,42 @@ _cosmo_archive = rule(
     },
 )
 
-_builder = configure_builder_for_runtimes(with_cfg(_cosmo_archive), "stage0")
-_builder.set(Label("//toolchain:bootstrap_stage"), "stage1_from_source")
+def _named_members_impl(ctx):
+    members = []
+    for obj in _objects(ctx.attr.deps):
+        # llvm-ar replaces members by basename, even under --force_pic.
+        name = obj.basename.removesuffix(".o").removesuffix(".pic") + ".o"
+        member = ctx.actions.declare_file(ctx.label.name + "/" + name)
+        ctx.actions.symlink(output = member, target_file = obj)
+        members.append(member)
+    return DefaultInfo(files = depset(members))
 
-# Applications, SDK tools and llvm.com share one runtime build per CPU.
-_builder.set("compilation_mode", "opt")
-_builder.set(Label("//config:nostdincxx"), False)
-_builder.set(Label("//config:nostdlibxx"), False)
+_named_members = rule(
+    implementation = _named_members_impl,
+    attrs = {"deps": attr.label_list(providers = [CcInfo])},
+)
+
+def _runtime_builder(runtime_rule, stage):
+    # Applications, SDK tools and llvm.com share one runtime build per CPU.
+    builder = configure_builder_for_runtimes(with_cfg(runtime_rule), "stage0")
+    builder.set(Label("//toolchain:bootstrap_stage"), stage)
+    builder.set("compilation_mode", "opt")
+    builder.set(Label("//config:nostdincxx"), False)
+    builder.set(Label("//config:nostdlibxx"), False)
+    return builder
+
+_builder = _runtime_builder(_cosmo_archive, "stage1_from_source")
 _builder.set(Label("@llvm-project//llvm:driver-tools"), LLVM_TOOLS)
 
 # with_cfg may create a separate alias rule on older Bazel versions.
 # buildifier: disable=unused-variable
 _cosmo_static_library, _cosmo_static_library_internal = _builder.build()
+
+# buildifier: disable=unused-variable
+_replacement_members, _replacement_members_internal = _runtime_builder(_named_members, "stage0_prebuilt_seed").build()
+
+# buildifier: disable=unused-variable
+cosmo_lib_directory, _lib_directory_internal = _runtime_builder(copy_to_directory, "stage0_prebuilt_seed").build()
 
 _tool = configure_builder_for_runtimes(with_cfg(cc_binary), "complete")
 _tool.set(Label("//toolchain:bootstrap_stage"), select({
@@ -81,7 +106,7 @@ def cosmo_sdk_tool(name, extra_srcs):
         deps = [":headers"] + ([":sdk_deflate"] if name in ["apelink", "zipobj"] else []),
     )
 
-def _object_libraries(name, groups, library_rule = cc_library):
+def _object_libraries(name, groups):
     libraries = []
     root = native.package_relative_label(":headers").workspace_root
     common = [
@@ -120,7 +145,7 @@ def _object_libraries(name, groups, library_rule = cc_library):
     })
     for i, (flags, srcs) in enumerate(groups):
         library = "%s_objects_%d" % (name, i)
-        library_rule(
+        cc_library(
             name = library,
             srcs = srcs,
             copts = common + [flag for flag in flags if not flag.startswith("-std=")],
@@ -134,6 +159,7 @@ def _object_libraries(name, groups, library_rule = cc_library):
             deps = [":headers"],
             features = ["-layering_check", "-use_module_maps"],
             linkstatic = True,
+            target_compatible_with = ["@llvm//constraints/libc:cosmo"],
             visibility = ["//visibility:private"],
         )
         libraries.append(":" + library)
@@ -160,15 +186,16 @@ def cosmo_libraries():
     # BFD uses the first definition of operator new, from libcxx before ctl.
     _archive("cosmo", openmp + cxx + cosmo, [":zip_objects"])
 
-    native.filegroup(
-        name = "mutex_unlock",
-        srcs = _object_libraries(
-            "published",
-            [([], ["libc/intrin/pthread_mutex_unlock.c"])],
-            cc_runtime_stage0_library,
-        ),
-        output_group = "compilation_outputs",
-        visibility = ["//visibility:public"],
+    mutex = ["libc/intrin/pthread_mutex_unlock.c"]
+    replacements = libcosmo_sources(only = {
+        "aarch64": mutex,
+        "x86_64": mutex + ["libc/runtime/clone.c", "libc/runtime/clone-xnu.S"],
+    })
+    _replacement_members(
+        name = "replacement_members",
+        deps = _object_libraries("published", replacements),
+        tags = ["manual"],
+        visibility = ["@cosmopolitan_sdk//:__pkg__"],
     )
 
 def _zip_objects_impl(ctx):

@@ -297,8 +297,11 @@ def _compile_groups(cpu):
 def openmp_cxx_sources():
     return [(["-fno-strict-aliasing"], native.glob(["third_party/openmp/*.cpp"]))]
 
-def libcosmo_sources():
+def libcosmo_sources(only = None):
     """Groups sources that follow OpenMP and libc++ in libcosmo.a.
+
+    Args:
+        only: Optional dictionary of source filenames to rebuild per CPU.
 
     Returns:
         A list of (compiler options, sources) pairs in archive order.
@@ -320,6 +323,9 @@ def libcosmo_sources():
             ]):
                 options[src] = flags
 
+        if only:
+            options = {src: options[src] for src in only[cpu]}
+
         platform = "@platforms//cpu:" + cpu
         for src, flags in options.items():
             groups = intrin if src.startswith("libc/intrin/") else grouped
@@ -328,7 +334,7 @@ def libcosmo_sources():
             groups[flags][platform].append(src)
 
     # BFD resolves __gxx_personality_v0 from libcxxabi before libc/intrin.
-    errfuns = [([], native.glob(["libc/sysv/errfuns/*.S"]))]
+    errfuns = [] if only else [([], native.glob(["libc/sysv/errfuns/*.S"]))]
     return [
         (list(flags), select(srcs))
         for groups in [grouped, intrin]

@@ -1,4 +1,3 @@
-load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@llvm//:directory.bzl", "headers_directory")
 load("@llvm//platforms:common.bzl", "COSMO_TARGET_CPUS")
 
@@ -35,26 +34,18 @@ alias(
     }),
 )
 
-# Match the SDK member name even if cc_library emits a .pic.o.
-copy_file(
-    name = "mutex_unlock",
-    src = "@cosmopolitan_source//:mutex_unlock",
-    out = "pthread_mutex_unlock.o",
-    allow_symlink = True,
-)
-
 # L copies the original members in order. S defers indexing until after
-# replacement. BFD still extracts pthread_mutex_unlock.o only on demand.
+# replacement. BFD still extracts members only on demand.
 genrule(
     name = "patched_libcosmo",
     srcs = [
         ":original_libcosmo",
-        ":pthread_mutex_unlock.o",
+        "@cosmopolitan_source//:replacement_members",
     ],
     outs = ["libcosmo.a"],
     cmd = """
         $(location @llvm//tools:llvm-ar) qcSL $@ $(location :original_libcosmo)
-        $(location @llvm//tools:llvm-ar) rsD $@ $(location :pthread_mutex_unlock.o)
+        $(location @llvm//tools:llvm-ar) rsD $@ $(locations @cosmopolitan_source//:replacement_members)
     """,
     tools = ["@llvm//tools:llvm-ar"],
 )

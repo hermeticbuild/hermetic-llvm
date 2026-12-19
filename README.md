@@ -435,9 +435,12 @@ On AArch64 Linux, the APE loaders require a kernel with 4 or 16 KiB pages.
 Both SDKs apply the same libc++ header fix for C++17 `std::errc` comparisons.
 Both also build `pthread_mutex_unlock.o` from source. The 5.1.0 release can
 overwrite a destroyed mutex after transferring ownership to another thread.
-On Apple Silicon, APEs run natively by default. Use the source SDK if you
-need to run threaded x86-64 APEs through Rosetta.
+On Apple Silicon, APEs run natively by default. Both x86-64 SDKs include
+the thread registration and stack alignment fixes needed to run under Rosetta.
 
+Register `@llvm//toolchain:all` for the patched release SDK. Building a
+`//runtimes/cosmo:{aarch64,x86_64}_libs` directory directly also requires
+this registration because Stage 0 rebuilds the patched archive members.
 For the source SDK, register both `@llvm//toolchain:all` and
 `@llvm//toolchain/bootstrap:all`. Stage 0 Clang compiles your application
 by default. To build Clang from source too, pass
@@ -528,7 +531,7 @@ Only `fixupobj` and `tlscc` link against the unmodified release archive.
 That archive has already been processed by both tools, and neither
 `fixupobj.c` nor `tlscc.c` defines thread-local variables or indirect
 functions. Bazel can build their ELFs first, then run them to build the
-replacement mutex object and the rest of the SDK.
+replacement archive members and the rest of the SDK.
 
 The build uses the published GNU BFD linkers. On Linux and Intel macOS,
 the published APE loader executes BFD and the six tools. On Apple Silicon,
