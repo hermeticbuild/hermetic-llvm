@@ -8,6 +8,10 @@ on:
     branches: [main]
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
+    inputs:
+      cosmo:
+        description: Run only the native llvm.com release tests
+        type: boolean
   workflow_call:
     secrets:
       BUILDBUDDY_PR_API_KEY:
@@ -33,7 +37,7 @@ jobs:
           exit 1
 
   test:
-    if: &run_ci github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: &run_ci ${{ !inputs.cosmo && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     strategy:
       fail-fast: false
       matrix:
@@ -585,6 +589,47 @@ jobs:
           path: |
             ~/.cache/bazel-repo
           key: ${{ steps.bazel-repository-cache.outputs.cache-primary-key }}
+
+  cosmo_archives:
+    if: inputs.cosmo
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
+    steps:
+      - uses: actions/checkout@v6
+      - *buildbuddy
+      - name: Build both Cosmo distributions
+        run: |
+          bazel --bazelrc=.github/workflows/ci.bazelrc build -c opt --remote_download_toplevel \
+            --extra_toolchains=//toolchain:all,//toolchain/bootstrap:all \
+            //prebuilt/cosmo //prebuilt/llvm:llvm_distribution //tests/cosmo:smoke_source
+          mkdir archives
+          cp bazel-bin/prebuilt/{cosmo/cosmo,llvm/llvm_distribution}.tar.zst \
+            bazel-bin/tests/cosmo/smoke_source.com archives/
+          sha256sum archives/*
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cosmo
+          path: archives
+          compression-level: 0
+
+  test_cosmo_archives:
+    needs: cosmo_archives
+    name: Run llvm.com on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-2025, macos-26-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: cosmo
+          path: archives
+      - working-directory: archives
+        shell: bash
+        timeout-minutes: 5
+        run: bash ../tests/cosmo/distribution_test.sh
 
   docs:
     if: *run_ci

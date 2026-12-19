@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Run from the directory containing both distributions and smoke_source.com.
+set -euxo pipefail
+
+zstd -dc cosmo.tar.zst | tar -xf -
+zstd -d llvm_distribution.tar.zst
+# Extract llvm.com and its resource headers without requiring symlink
+# creation privileges on Windows.
+tar -xf llvm_distribution.tar --exclude bin
+tar -xf llvm_distribution.tar bin/llvm.com
+mv bin/zipobj bin/zipobj.com
+mv bin/pecheck bin/pecheck.com
+
+export TMPDIR="$PWD/"
+
+run_ape() {
+    case "$OSTYPE" in
+        msys*|cygwin*) "$@" ;;
+        *) /bin/sh "$@" ;;
+    esac
+}
+
+run_ape bin/pecheck.com bin/llvm.com smoke_source.com
+run_ape ./smoke_source.com
+cat >size.c <<'EOF'
+#include <stddef.h>
+int width(void) { return sizeof(size_t); }
+EOF
+run_ape bin/llvm.com clang --target=wasm32-unknown-unknown -ffreestanding \
+    -nostdlibinc -fno-integrated-cc1 -c size.c
+run_ape bin/llvm.com llvm-ar rcs size.a size.o
+run_ape bin/llvm.com wasm-ld --no-entry --export=width size.a -o size.wasm
+node <<'EOF'
+const wasm = new WebAssembly.Module(require('node:fs').readFileSync('size.wasm'))
+require('node:assert').strictEqual(new WebAssembly.Instance(wasm).exports.width(), 4)
+EOF
+run_ape bin/zipobj.com -a aarch64 -o asset.o smoke_source.com
+run_ape bin/llvm.com llvm-readobj --sections asset.o | grep -Fw .zip.file
+if [[ $OSTYPE == darwin* && $(uname -m) == arm64 ]]; then
+    bin/ape-x86_64.macho bin/zipobj.com -a aarch64 -o rosetta.o smoke_source.com
+    cmp asset.o rosetta.o
+fi

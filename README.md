@@ -506,6 +506,9 @@ An installed APE loader can also dispatch through the symlinks, as in
 `ape bin/clang --version`. On Linux, register the loader with `binfmt_misc`
 for direct execution via `execve`. This LLVM build disables dynamic plugins.
 
+To test the same archives on native Linux, Windows and macOS runners, select
+**Run only the native llvm.com release tests** when dispatching the CI workflow.
+
 #### Bootstrap dependencies
 
 Building `libcosmo.a` requires `tlscc`, `fixupobj` and `zipobj`. To break
