@@ -186,7 +186,10 @@ def cosmo_libraries():
     # BFD uses the first definition of operator new, from libcxx before ctl.
     _archive("cosmo", openmp + cxx + cosmo, [":zip_objects"])
 
-    mutex = ["libc/intrin/pthread_mutex_unlock.c"]
+    mutex = [
+        "libc/intrin/pthread_mutex_lock.c",
+        "libc/intrin/pthread_mutex_unlock.c",
+    ]
     replacements = libcosmo_sources(only = {
         "aarch64": mutex,
         "x86_64": mutex + ["libc/runtime/clone.c", "libc/runtime/clone-xnu.S"],

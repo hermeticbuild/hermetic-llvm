@@ -1,9 +1,61 @@
-Set _unlock while the caller owns the mutex. After nsync_mu_unlock,
-the next owner may destroy the mutex and free its storage.
+Initialize mutex->_unlock while the caller still owns the mutex. The
+next owner can destroy the mutex as soon as nsync_mu_unlock releases it.
 
+A first-use cache write can race a read in pthread_mutex_lock before
+acquisition, or a non-owner unlock of a recursive mutex. Use relaxed
+atomics for the cached function pointers. They do not publish data.
+Nsync still synchronizes access to data protected by the mutex.
+
+diff --git a/libc/intrin/pthread_mutex_lock.c b/libc/intrin/pthread_mutex_lock.c
+--- a/libc/intrin/pthread_mutex_lock.c
++++ b/libc/intrin/pthread_mutex_lock.c
+@@ -182,7 +182,8 @@
+       if (!is_trylock) {
+         // common case no. 2
+         // - recursive private nsync mutex lock
+-        mutex->_lock = pthread_mutex_lock_recursive_nsync;
++        __atomic_store_n(&mutex->_lock, pthread_mutex_lock_recursive_nsync,
++                         __ATOMIC_RELAXED);
+         return pthread_mutex_lock_recursive_nsync(mutex);
+       } else {
+         return pthread_mutex_trylock_recursive_nsync(mutex);
+@@ -231,7 +232,8 @@
+         // common case no. 1
+         // - non-debug non-xnu normal private nsync lock
+         // - non-debug non-xnu default private nsync lock
+-        mutex->_lock = pthread_mutex_lock_nsync;
++        __atomic_store_n(&mutex->_lock, pthread_mutex_lock_nsync,
++                         __ATOMIC_RELAXED);
+       return pthread_mutex_lock_normal_success(mutex, word);
+     } else {
+       if (_weaken(nsync_mu_trylock)((nsync_mu *)mutex->_nsync))
+@@ -330,8 +332,10 @@
+ errno_t pthread_mutex_lock(pthread_mutex_t *mutex) {
+   errno_t err;
+   FORBIDDEN_IN_POSIX_SPAWN;
+-  if (LIKELY(mutex->_lock)) {
+-    err = mutex->_lock(mutex);
++  typeof(mutex->_lock) lock =
++      __atomic_load_n(&mutex->_lock, __ATOMIC_RELAXED);
++  if (LIKELY(lock)) {
++    err = lock(mutex);
+   } else {
+     err = pthread_mutex_lock_impl(mutex, false);
+   }
+diff --git a/libc/intrin/pthread_mutex_unlock.c b/libc/intrin/pthread_mutex_unlock.c
 --- a/libc/intrin/pthread_mutex_unlock.c
 +++ b/libc/intrin/pthread_mutex_unlock.c
-@@ -149,13 +149,14 @@
+@@ -135,7 +135,8 @@
+     if (_weaken(nsync_mu_unlock) &&
+         MUTEX_PSHARED(word) == PTHREAD_PROCESS_PRIVATE) {
+       if (!IsModeDbg())
+-        mutex->_unlock = pthread_mutex_unlock_recursive_nsync;
++        __atomic_store_n(&mutex->_unlock, pthread_mutex_unlock_recursive_nsync,
++                         __ATOMIC_RELAXED);
+       return pthread_mutex_unlock_recursive_nsync(mutex);
+     } else {
+       return pthread_mutex_unlock_recursive(mutex, word);
+@@ -149,13 +150,15 @@
    // use superior mutexes if possible
    if (MUTEX_PSHARED(word) == PTHREAD_PROCESS_PRIVATE &&  //
        _weaken(nsync_mu_unlock)) {
@@ -14,8 +66,23 @@ the next owner may destroy the mutex and free its storage.
          return EINVAL;
        __deadlock_untrack(mutex);
      } else {
-       mutex->_unlock = pthread_mutex_unlock_nsync;
+-      mutex->_unlock = pthread_mutex_unlock_nsync;
++      __atomic_store_n(&mutex->_unlock, pthread_mutex_unlock_nsync,
++                       __ATOMIC_RELAXED);
 +      pthread_mutex_unlock_nsync(mutex);
      }
      return 0;
+   }
+@@ -184,8 +187,10 @@
+   errno_t err;
+   FORBIDDEN_IN_POSIX_SPAWN;
+   LOCKTRACE("pthread_mutex_unlock(%t) → ...", mutex);
+-  if (LIKELY(mutex->_unlock)) {
+-    err = mutex->_unlock(mutex);
++  typeof(mutex->_unlock) unlock =
++      __atomic_load_n(&mutex->_unlock, __ATOMIC_RELAXED);
++  if (LIKELY(unlock)) {
++    err = unlock(mutex);
+   } else {
+     err = pthread_mutex_unlock_impl(mutex);
    }

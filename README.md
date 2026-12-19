@@ -433,8 +433,8 @@ On AArch64 Linux, the APE loaders require a kernel with 4 or 16 KiB pages.
 | AArch64 | `@llvm//platforms:cosmo_aarch64_source` | `@llvm//platforms:cosmo_aarch64` |
 
 Both SDKs apply the same libc++ header fix for C++17 `std::errc` comparisons.
-Both also build `pthread_mutex_unlock.o` from source. The 5.1.0 release can
-overwrite a destroyed mutex after transferring ownership to another thread.
+Both rebuild `pthread_mutex_lock` and `pthread_mutex_unlock` to fix races
+during first use and a write to a mutex after it is unlocked.
 On Apple Silicon, APEs run natively by default. Both x86-64 SDKs include
 the thread registration and stack alignment fixes needed to run under Rosetta.
 
