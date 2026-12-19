@@ -6,4 +6,5 @@ bzl_library(
     name = "helpers",
     srcs = ["helpers.bzl"],
     visibility = ["//visibility:public"],
+    deps = ["@rules_cc//cc/common"],
 )
