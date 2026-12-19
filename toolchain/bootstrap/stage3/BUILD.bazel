@@ -1,3 +1,5 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//:defs.bzl", "exec_test")
 load("//platforms:common.bzl", "SUPPORTED_TARGETS")
 load("//toolchain/bootstrap:bootstrap_binary.bzl", "bootstrap_binaries")
 load("//toolchain/bootstrap:fdo_profile.bzl", "llvm_fdo_profile_data", "llvm_fdo_profile_workload")
@@ -62,4 +64,25 @@ alias(
         "@platforms//cpu:x86_64": ":llvm_fdo_profdata_linux_x86_64",
     }),
     visibility = ["//visibility:public"],
+)
+
+# Exercise the release merger with just one ELF workload.
+llvm_fdo_profile_data(
+    name = "test_profile",
+    testonly = True,
+    profiles = ["llvm_fdo_profile_workload_linux_x86_64_to_linux_x86_64"],
+    tags = ["manual"],
+)
+
+exec_test(
+    name = "fdo_profile_test",
+    srcs = ["fdo_profile_test.sh"],
+    args = [
+        "$(rootpath //toolchain/bootstrap/stage1:llvm-profdata)",
+        "$(rootpath test_profile)",
+    ],
+    data = ["test_profile"],
+    rule = sh_test,
+    tags = ["manual"],
+    tools = ["//toolchain/bootstrap/stage1:llvm-profdata"],
 )
