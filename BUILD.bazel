@@ -57,12 +57,22 @@ bzl_library(
 )
 
 bzl_library(
-    name = "http_pkg_archive",
-    srcs = ["http_pkg_archive.bzl"],
+    name = "extract_without_symlinks",
+    srcs = ["extract_without_symlinks.bzl"],
     visibility = ["//visibility:public"],
     deps = [
         "@bazel_lib//lib:repo_utils",
         "@bazel_skylib//lib:paths",
+    ],
+)
+
+bzl_library(
+    name = "http_pkg_archive",
+    srcs = ["http_pkg_archive.bzl"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":extract_without_symlinks",
+        "@bazel_lib//lib:repo_utils",
         "@bazel_tools//tools/build_defs/repo:utils.bzl",
     ],
 )
@@ -72,7 +82,7 @@ bzl_library(
     srcs = ["http_bsdtar_archive.bzl"],
     visibility = ["//visibility:public"],
     deps = [
-        "@bazel_lib//lib:repo_utils",
+        ":extract_without_symlinks",
         "@bazel_tools//tools/build_defs/repo:cache.bzl",
         "@bazel_tools//tools/build_defs/repo:utils.bzl",
     ],

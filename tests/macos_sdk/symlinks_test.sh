@@ -1,7 +1,8 @@
 #!/bin/sh
-# The macOS SDK repo holds copies instead of the package's symlinks.
+# Usage: symlinks_test.sh <sysroot> [<path that led through a symlink> <path of the file>]...
 set -eu
 sysroot=$(readlink -f "$1")
+shift
 
 symlinks=$(find "$sysroot" -type l)
 if [ -n "$symlinks" ]; then
@@ -10,10 +11,7 @@ if [ -n "$symlinks" ]; then
     exit 1
 fi
 
-frameworks=System/Library/Frameworks
-# A symlink to a file, to a directory, and to a file through such a directory.
-cmp "$sysroot/usr/include/pthread.h" "$sysroot/usr/include/pthread/pthread.h"
-cmp "$sysroot/$frameworks/Foundation.framework/Headers/NSObject.h" \
-    "$sysroot/$frameworks/Foundation.framework/Versions/C/Headers/NSObject.h"
-cmp "$sysroot/$frameworks/Foundation.framework/Foundation.tbd" \
-    "$sysroot/$frameworks/Foundation.framework/Versions/C/Foundation.tbd"
+while [ $# -gt 0 ]; do
+    cmp "$sysroot/$1" "$sysroot/$2"
+    shift 2
+done
