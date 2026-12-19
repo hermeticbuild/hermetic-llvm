@@ -35,6 +35,15 @@ config_setting(
 )
 
 config_setting(
+    name = "windows_msvc_libcxx",
+    constraint_values = [
+        "@llvm//constraints/cxxstdlib:libcxx",
+        "@llvm//constraints/windows/abi:msvc",
+        "@platforms//os:windows",
+    ],
+)
+
+config_setting(
     name = "windows_msvc_optimized",
     constraint_values = [
         "@llvm//constraints/windows/abi:msvc",
@@ -954,6 +963,13 @@ cc_library(
             "@llvm-project//libcxx:headers",
             "@llvm-project//libcxxabi:headers",
             ":linux_libc_headers",
+        ],
+        # libc++ on the MSVC ABI uses vcruntime as its ABI library, not
+        # libc++abi (see :windows_msvc in libcxx.BUILD.bazel), and takes its C
+        # library headers from the Windows SDK and MSVC toolchain rather than
+        # MinGW. libFuzzer is the only library here that builds for this ABI.
+        ":windows_msvc_libcxx": [
+            "@llvm-project//libcxx:headers",
         ],
         "@platforms//os:windows": [
             "@llvm-project//libcxx:headers",
@@ -3103,6 +3119,21 @@ FUZZER_CFLAGS = SANITIZER_COMMON_CFLAGS + [
     "//conditions:default": [],
 })
 
+# On COFF, SanitizerCoverage expects the runtime to define the bounds of its
+# counter and PC table sections. Upstream gets them from the UBSan runtime that
+# clang-cl links with -fsanitize=fuzzer; UBSan does not build for the MSVC ABI
+# here, so the MSVC libFuzzer carries them instead.
+cc_library(
+    name = "sanitizer_coverage_win_sections",
+    srcs = [
+        "lib/sanitizer_common/sanitizer_coverage_win_sections.cpp",
+        "lib/sanitizer_common/sanitizer_platform.h",
+    ],
+    copts = FUZZER_CFLAGS,
+    linkstatic = True,
+    alwayslink = True,
+)
+
 cc_library(
     name = "fuzzer",
     srcs = [":fuzzer_sources"],
@@ -3117,6 +3148,10 @@ cc_library(
         "lib/fuzzer",
     ],
     linkstatic = True,
+    deps = select({
+        ":windows_msvc_libcxx": [":sanitizer_coverage_win_sections"],
+        "//conditions:default": [],
+    }),
     alwayslink = True,
 )
 
