@@ -37,6 +37,8 @@ def _bootstrap_transition_impl(settings, attr):
     transition_settings = {
         # we are compiling final programs, so we want all runtimes.
         "//toolchain:runtime_stage": "complete",
+        # Static and shared runtimes use the same bootstrap compiler.
+        "//runtimes:linkmode": "dynamic",
         "//toolchain:bootstrap_stage": bootstrap_stage,
         "//command_line_option:compilation_mode": "opt",
         "//command_line_option:features": features,
@@ -71,6 +73,7 @@ bootstrap_transition = transition(
         "//command_line_option:features",
         "//command_line_option:platforms",
         "//toolchain:runtime_stage",
+        "//runtimes:linkmode",
         "//toolchain:bootstrap_stage",
         "@llvm-project//llvm:driver-tools",
     ] + SANITIZER_FLAGS,
