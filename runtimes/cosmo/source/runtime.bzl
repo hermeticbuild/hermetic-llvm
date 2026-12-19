@@ -6,6 +6,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@with_cfg.bzl", "with_cfg")
 load("//toolchain/bootstrap:transition_settings.bzl", "LLVM_TOOLS")
 load("//toolchain/runtimes:with_cfg_runtimes_common.bzl", "configure_builder_for_runtimes")
+load(":sources.bzl", "libcosmo_sources", "libcxx_sources", "openmp_cxx_sources")
 
 def _cosmo_archive_impl(ctx):
     objects = []
@@ -79,8 +80,7 @@ def cosmo_sdk_tool(name, extra_srcs):
         deps = [":headers"] + ([":sdk_deflate"] if name in ["apelink", "zipobj"] else []),
     )
 
-def cosmo_static_library(name, groups, extra_objects = []):
-    """Builds an archive from Cosmopolitan source groups with matching flags."""
+def _object_libraries(name, groups):
     libraries = []
     root = native.package_relative_label(":headers").workspace_root
     common = [
@@ -136,6 +136,9 @@ def cosmo_static_library(name, groups, extra_objects = []):
             visibility = ["//visibility:private"],
         )
         libraries.append(":" + library)
+    return libraries
+
+def _archive(name, libraries, extra_objects = []):
     _cosmo_static_library(
         name = name,
         archiver = ":archive_llvm_ar",
@@ -143,6 +146,18 @@ def cosmo_static_library(name, groups, extra_objects = []):
         extra_objects = extra_objects,
         visibility = ["//visibility:public"],
     )
+
+def cosmo_libraries():
+    """Builds libcosmo.a and libcxx.a from the same libc++ objects."""
+    _zip_assets()
+    openmp = _object_libraries("openmp", openmp_cxx_sources())
+    cxx = _object_libraries("cxx", libcxx_sources())
+    cosmo = _object_libraries("cosmo", libcosmo_sources())
+
+    _archive("cxx", cxx)
+
+    # BFD uses the first definition of operator new, from libcxx before ctl.
+    _archive("cosmo", openmp + cxx + cosmo, [":zip_objects"])
 
 def _zip_objects_impl(ctx):
     objects = []
@@ -191,7 +206,7 @@ _zip_objects = rule(
     },
 )
 
-def cosmo_zip_assets():
+def _zip_assets():
     """Converts upstream's ZIP assets to target ELF objects."""
     zoneinfo_files = native.glob(["usr/share/zoneinfo/**"])
     zoneinfo_paths = native.glob(["usr/share/zoneinfo", "usr/share/zoneinfo/**"], exclude_directories = 0)

@@ -294,11 +294,14 @@ def _compile_groups(cpu):
         (["-mcmodel=large"] if arm else [], ["libc/calls/sigaction.c", "libc/runtime/enable_tls.c"]),
     ] + _zlib_groups(cpu)
 
+def openmp_cxx_sources():
+    return [(["-fno-strict-aliasing"], native.glob(["third_party/openmp/*.cpp"]))]
+
 def libcosmo_sources():
-    """Assigns each source its final options from _compile_groups.
+    """Groups sources that follow OpenMP and libc++ in libcosmo.a.
 
     Returns:
-        (flags, srcs) pairs for cosmo_static_library.
+        A list of (compiler options, sources) pairs in archive order.
     """
     cpus = ["aarch64", "x86_64"]
     grouped = {}
@@ -324,12 +327,9 @@ def libcosmo_sources():
                 groups[flags] = {"@platforms//cpu:" + arch: [] for arch in cpus}
             groups[flags][platform].append(src)
 
-    # BFD uses the first definition indexed in libcosmo.a. Preserve package
-    # order for duplicate symbols such as operator new (libcxx before ctl)
-    # and __gxx_personality_v0 (libcxxabi before libc/intrin).
-    openmp = [(["-fno-strict-aliasing"], native.glob(["third_party/openmp/*.cpp"]))]
+    # BFD resolves __gxx_personality_v0 from libcxxabi before libc/intrin.
     errfuns = [([], native.glob(["libc/sysv/errfuns/*.S"]))]
-    return openmp + libcxx_sources() + [
+    return [
         (list(flags), select(srcs))
         for groups in [grouped, intrin]
         for flags, srcs in groups.items()

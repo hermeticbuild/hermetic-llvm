@@ -7,6 +7,7 @@ bzl_library(
     srcs = ["runtime.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        ":sources",
         "//toolchain/bootstrap:transition_settings",
         "//toolchain/runtimes:with_cfg_runtimes_common",
         "@rules_cc//cc:cc_binary",

@@ -80,6 +80,11 @@ change optimization policy or MSVC CRT selection (`/MT` versus `/MD`).
 On MSVC targets the library opt-out removes the toolchain's libc++ default
 library; it does not use the broader `/NODEFAULTLIB` or `/Zl` options.
 
+On Cosmopolitan, `nostdlibxx` omits `-lcxx`. The required C runtime
+(`libcosmo.a`) also contains libc++ objects in both the published and source
+SDKs. If a replacement C++ library leaves a symbol undefined, the linker
+can still resolve it from `libcosmo.a`.
+
 ### Header checks and modules
 
 The toolchain supports the following opt-in features. Set `features` on a target or package to enable them selectively, or use the command-line flags below. Pass each feature as a separate `--features` flag.

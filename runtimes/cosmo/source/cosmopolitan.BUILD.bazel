@@ -1,7 +1,7 @@
 load("@llvm//:directory.bzl", "headers_directory")
 load("@llvm//runtimes/cosmo/source:loaders.bzl", "cosmo_ape_loaders")
-load("@llvm//runtimes/cosmo/source:runtime.bzl", "cosmo_sdk_tool", "cosmo_static_library", "cosmo_zip_assets")
-load("@llvm//runtimes/cosmo/source:sources.bzl", "DEFLATE_COPTS", "SDK_TOOL_SRCS", "libcosmo_sources", "libcxx_sources")
+load("@llvm//runtimes/cosmo/source:runtime.bzl", "cosmo_libraries", "cosmo_sdk_tool")
+load("@llvm//runtimes/cosmo/source:sources.bzl", "DEFLATE_COPTS", "SDK_TOOL_SRCS")
 load("@llvm//runtimes/cosmo/source:startup.bzl", "cosmo_stage1_tool", "cosmo_startup_files")
 load("@llvm//toolchain:selects.bzl", "platform_llvm_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -77,18 +77,7 @@ cosmo_stage1_tool("loader_objcopy", "llvm-objcopy")
 
 cosmo_stage1_tool("archive_llvm_ar", "llvm-ar")
 
-cosmo_zip_assets()
-
-cosmo_static_library(
-    name = "cosmo",
-    extra_objects = [":zip_objects"],
-    groups = libcosmo_sources(),
-)
-
-cosmo_static_library(
-    name = "cxx",
-    groups = libcxx_sources(),
-)
+cosmo_libraries()
 
 # Pin zlib's LZ77 hash so zipobj and apelink produce identical compressed
 # bytes on execution CPUs with and without CRC32C instructions.
