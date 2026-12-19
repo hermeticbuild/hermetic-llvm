@@ -332,7 +332,6 @@ def cc_toolchain(
         # become true only with a dialect-correct parse-only action and proved
         # module-map/layering behavior.
         supports_header_parsing = select({
-            "@llvm//constraints/libc:cosmo": False,
             "@llvm//constraints/windows/abi:msvc": _WINDOWS_MSVC_SUPPORTS_HEADER_PARSING,
             "//conditions:default": True,
         }),

@@ -105,8 +105,10 @@ bazel build --features=parse_headers --features=layering_check --process_headers
 ```
 
 Header parsing, module maps, and layering checks work with the Clang driver, including MinGW Windows targets. They are not implemented for MSVC/clang-cl targets.
+For Cosmopolitan, use the default Stage 0 compiler to enforce `layering_check` with either SDK.
+Stage 1 accepts the option but omits the module map required to check dependencies.
 
-Compiled header modules can speed up incremental builds after the initial module build, but require compatible dependencies and currently do not work for Windows targets. See the [header module guide](toolchain/features/header_modules/README.md) for setup and limitations.
+Compiled header modules can speed up incremental builds after the initial module build, but require compatible dependencies and currently do not work for Windows or Cosmopolitan targets. See the [header module guide](toolchain/features/header_modules/README.md) for setup and limitations.
 
 ### Registering a subset of all toolchains
 
@@ -514,9 +516,14 @@ sh bin/llvm.com clang --version
 sh bin/llvm.com ld.lld --version
 ```
 
+Standalone Clang defaults to a Linux target on every host. For another OS,
+pass `--target` and supply that OS's sysroot. The Cosmopolitan Bazel platforms
+select the target, SDK and GNU BFD linker for you.
+
 An installed APE loader can also dispatch through the symlinks, as in
 `ape bin/clang --version`. On Linux, register the loader with `binfmt_misc`
-for direct execution via `execve`. This LLVM build disables dynamic plugins.
+for direct execution via `execve`. This LLVM build disables dynamic plugins
+and HTTP downloads from debuginfod servers. Local debuginfod cache lookups work.
 
 To test the same archives on native Linux, Windows and macOS runners, select
 **Run only the native llvm.com release tests** when dispatching the CI workflow.

@@ -67,6 +67,7 @@ def cosmo_tool_map(name, *, loader, clang, clangxx, base_tools, bootstrap = Fals
             "@rules_cc//cc/toolchains/actions:c_compile": name + "/clang",
             "@rules_cc//cc/toolchains/actions:objc_compile": name + "/clang",
             "@rules_cc//cc/toolchains/actions:link_executable_actions": name + "/clang++",
+            "@rules_cc//cc/toolchains/actions:cpp_header_parsing": name + "/clang++",
             "@llvm//toolchain:cpp_compile_actions_without_header_parsing": name + "/clang++",
         },
         visibility = ["//visibility:public"],

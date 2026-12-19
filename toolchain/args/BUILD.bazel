@@ -1247,7 +1247,14 @@ cc_args(
     args = [
         "-xc++-header",  # TODO: This is wrong for C only headers https://github.com/bazelbuild/bazel/pull/22971
         "-fsyntax-only",
-    ],
+    ] + select({
+        # Let Clang write the header-parsing action's declared output.
+        "//constraints/libc:cosmo": [
+            "--serialize-diagnostics",
+            "{output_file}",
+        ],
+        "//conditions:default": [],
+    }),
     env = {
         "PARSE_HEADER": "{output_file}",
     },
