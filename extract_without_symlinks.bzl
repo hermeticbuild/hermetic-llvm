@@ -153,8 +153,12 @@ def extract_without_symlinks(rctx, archive, args, dst):
     """
     bsdtar = host_bsdtar(rctx)
 
+    # The names in the cpio archive of a package are UTF-8, but Windows bsdtar takes them for the
+    # OEM code page. Elsewhere it keeps the bytes, and this would fail in the C locale.
+    env = {"TAR_READER_OPTIONS": "cpio:hdrcharset=UTF-8"} if bsdtar.basename == "tar.exe" else {}
+
     def run(*arguments):
-        res = rctx.execute([bsdtar] + list(arguments))
+        res = rctx.execute([bsdtar] + list(arguments), environment = env)
         if res.return_code != 0:
             fail("Failed to extract archive: {}\n{}".format(res.stderr, res.stdout))
 
@@ -174,10 +178,11 @@ def extract_without_symlinks(rctx, archive, args, dst):
     rctx.delete(excludes)
     rctx.delete(".downloaded.tar")
 
-    # -k keeps the files that the links lead to, which are empty in this archive.
+    # -k keeps the files that the links lead to, which are empty in this archive. On Windows the
+    # listing has names in the ANSI code page, and compat-2x reads them back in the same one.
     sources = files_behind_symlinks(files, symlinks)
     rctx.file(".downloaded.links", _hard_links_archive(sources), legacy_utf8 = False)
-    res = rctx.execute([bsdtar, "-xkf", ".downloaded.links", "-C", dst])
+    res = rctx.execute([bsdtar, "-xkf", ".downloaded.links", "--options=cpio:compat-2x", "-C", dst])
     rctx.delete(".downloaded.links")
     if res.return_code != 0:
         # Some filesystems, such as exFAT, have no hard links.

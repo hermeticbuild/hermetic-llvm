@@ -60,9 +60,9 @@ symlink_loops_test = unittest.make(_symlink_loops_test_impl)
 def _empty_archive_impl(_ctx):
     rctx = struct(
         delete = lambda path: None,
-        execute = lambda command: struct(return_code = 0, stdout = "x86_64"),
+        execute = lambda command, environment = {}: struct(return_code = 0, stdout = "x86_64"),
         os = struct(arch = "amd64", name = "linux"),
-        path = lambda label: "tar",
+        path = lambda label: struct(basename = "tar"),
         read = lambda path: "#mtree\n",
     )
     extract_without_symlinks(rctx, "archive", ["--include", "wrong/usr/**"], "sysroot")
