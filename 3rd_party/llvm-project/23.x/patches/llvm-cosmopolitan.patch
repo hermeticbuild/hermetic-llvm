@@ -104,3 +104,33 @@ diff --git a/llvm/lib/Support/Unix/Threading.inc b/llvm/lib/Support/Unix/Threadi
  static int computeHostNumPhysicalCores() {
    return sysconf(_SC_NPROCESSORS_ONLN);
  }
+diff --git a/llvm/lib/Support/FileOutputBuffer.cpp b/llvm/lib/Support/FileOutputBuffer.cpp
+--- a/llvm/lib/Support/FileOutputBuffer.cpp
++++ b/llvm/lib/Support/FileOutputBuffer.cpp
+@@ -21,6 +21,12 @@
+ #include <unistd.h>
+ #else
+ #include <io.h>
++#endif
++
++#ifdef __COSMOPOLITAN__
++#include "llvm/Support/Errno.h"
++#include <cosmo.h>
++#include <sys/mman.h>
+ #endif
+ 
+ using namespace llvm;
+@@ -46,6 +52,13 @@
+   Error commit() override {
+     llvm::TimeTraceScope timeScope("Commit buffer to disk");
+ 
++#ifdef __COSMOPOLITAN__
++    // XNU can reject a signed executable if its cached pages are still
++    // marked as previously mapped for writing (FB8914231).
++    if (IsXnu() && RetryAfterSignal(-1, ::msync, Buffer.data(), Buffer.size(),
++                                    MS_SYNC | MS_INVALIDATE))
++      return errorCodeToError(errnoAsErrorCode());
++#endif
+     // Unmap buffer, letting OS flush dirty pages to file on disk.
+     Buffer.unmap();
+ 

@@ -10,6 +10,8 @@ tar -xf llvm_distribution.tar --exclude bin
 tar -xf llvm_distribution.tar bin/llvm.com
 mv bin/zipobj bin/zipobj.com
 mv bin/pecheck bin/pecheck.com
+# actions/download-artifact creates files with mode 0644.
+chmod +x smoke_source.com
 
 export TMPDIR="$PWD/"
 
@@ -25,6 +27,7 @@ run_ape ./smoke_source.com
 cat >size.c <<'EOF'
 #include <stddef.h>
 int width(void) { return sizeof(size_t); }
+int main(void) { return width() != sizeof(void *); }
 EOF
 run_ape bin/llvm.com clang --target=wasm32-unknown-unknown -ffreestanding \
     -nostdlibinc -fno-integrated-cc1 -c size.c
@@ -36,7 +39,19 @@ require('node:assert').strictEqual(new WebAssembly.Instance(wasm).exports.width(
 EOF
 run_ape bin/zipobj.com -a aarch64 -o asset.o smoke_source.com
 run_ape bin/llvm.com llvm-readobj --sections asset.o | grep -Fw .zip.file
+if [[ $OSTYPE == darwin* ]]; then
+    arch=$(uname -m)
+    sdk=$(xcrun --show-sdk-path)
+    run_ape bin/llvm.com clang -target "$arch-apple-macos13" -isysroot "$sdk" -c size.c
+    run_ape bin/llvm.com ld64.lld -arch "$arch" -platform_version macos 13.0 13.0 \
+        -syslibroot "$sdk" -adhoc_codesign size.o -lSystem -o program
+    ./program
+    run_ape bin/llvm.com llvm-lipo -create program -output universal
+    run_ape bin/llvm.com llvm-lipo -thin "$arch" universal -output thin
+    ./thin
+fi
 if [[ $OSTYPE == darwin* && $(uname -m) == arm64 ]]; then
+    bin/ape-x86_64.macho smoke_source.com
     bin/ape-x86_64.macho bin/zipobj.com -a aarch64 -o rosetta.o smoke_source.com
     cmp asset.o rosetta.o
 fi
