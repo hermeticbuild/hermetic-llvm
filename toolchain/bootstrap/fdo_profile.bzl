@@ -97,6 +97,10 @@ def _profile_environment(feature_configuration, action_name, variables, profraw)
         variables = variables,
     ))
     env["LLVM_PROFILE_FILE"] = profraw.path
+    if action_name == ACTION_NAMES.cpp_link_executable:
+        # LLD normally calls _exit, bypassing the profile writer. Run the
+        # linker once and let it return so its counters are flushed.
+        env["LLD_IN_TEST"] = "1"
     return env
 
 def _llvm_fdo_profile_workload_impl(ctx):
