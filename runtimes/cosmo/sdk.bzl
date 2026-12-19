@@ -39,6 +39,7 @@ def _cosmopolitan_impl(ctx):
             "//runtimes/cosmo/source/patches:clang-floating-point.patch",
             "//runtimes/cosmo/source/patches:clang-intrinsics.patch",
             "//runtimes/cosmo/source/patches:clang-setjmp.patch",
+            "//runtimes/cosmo/source/patches:elfwriter-resize.patch",
             "//runtimes/cosmo/source/patches:errc.patch",
             "//runtimes/cosmo/source/patches:fixupobj-section-bound.patch",
             "//runtimes/cosmo/source/patches:getnameinfo.patch",
