@@ -42,11 +42,11 @@ _cosmo_archive = rule(
 
 _builder = configure_builder_for_runtimes(with_cfg(_cosmo_archive), "stage0")
 _builder.set(Label("//toolchain:bootstrap_stage"), "stage1_from_source")
-_builder.set(Label("//config:nostdincxx"), True)
-_builder.set(Label("//config:nostdlibxx"), True)
 
 # Applications, SDK tools and llvm.com share one runtime build per CPU.
 _builder.set("compilation_mode", "opt")
+_builder.set(Label("//config:nostdincxx"), False)
+_builder.set(Label("//config:nostdlibxx"), False)
 _builder.set(Label("@llvm-project//llvm:driver-tools"), LLVM_TOOLS)
 
 # with_cfg may create a separate alias rule on older Bazel versions.
@@ -59,7 +59,6 @@ _tool.set(Label("//toolchain:bootstrap_stage"), select({
     "//conditions:default": "stage0_prebuilt_seed",
 }))
 _tool.set("compilation_mode", "opt")
-_tool.set(Label("//config:nostdlibxx"), True)
 
 # buildifier: disable=unused-variable
 _sdk_binary, _sdk_binary_internal = _tool.build()

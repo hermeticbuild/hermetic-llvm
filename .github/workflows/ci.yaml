@@ -563,7 +563,7 @@ jobs:
             //tools/def_file_generator:test
 
       - name: Test the source-built Cosmopolitan SDK and build the APE loaders and tools
-        if: matrix.os == 'ubuntu-latest' && matrix.bazel_version == '9.x'
+        if: matrix.os == 'ubuntu-latest' && matrix.bazel_version != 'last_rc'
         env:
           USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         run: |
