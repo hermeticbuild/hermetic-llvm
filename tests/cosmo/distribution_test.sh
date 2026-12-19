@@ -29,13 +29,18 @@ cat >size.c <<'EOF'
 int width(void) { return sizeof(size_t); }
 int main(void) { return width() != sizeof(void *); }
 EOF
+cat >bits.c <<'EOF'
+int width(void);
+int bits(void) { return width() * 8; }
+EOF
 run_ape bin/llvm.com clang --target=wasm32-unknown-unknown -ffreestanding \
-    -nostdlibinc -fno-integrated-cc1 -c size.c
-run_ape bin/llvm.com llvm-ar rcs size.a size.o
-run_ape bin/llvm.com wasm-ld --no-entry --export=width size.a -o size.wasm
+    -nostdlibinc -fno-integrated-cc1 -emit-llvm -c size.c bits.c
+run_ape bin/llvm.com llvm-link size.bc bits.bc -o linked.bc
+run_ape bin/llvm.com llvm-ar rcs size.a linked.bc
+run_ape bin/llvm.com wasm-ld --no-entry --export=bits size.a -o size.wasm
 node <<'EOF'
 const wasm = new WebAssembly.Module(require('node:fs').readFileSync('size.wasm'))
-require('node:assert').strictEqual(new WebAssembly.Instance(wasm).exports.width(), 4)
+require('node:assert').strictEqual(new WebAssembly.Instance(wasm).exports.bits(), 32)
 EOF
 run_ape bin/zipobj.com -a aarch64 -o asset.o smoke_source.com
 run_ape bin/llvm.com llvm-readobj --sections asset.o | grep -Fw .zip.file

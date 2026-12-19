@@ -249,7 +249,7 @@ index 22ea54e..d04a429 100644
 +  LinkOptTable Tbl;
 +  BumpPtrAllocator Alloc;
 +  StringSaver Saver(Alloc);
-+  SmallVector<const char *, 16> ArgvStorage(Argv, Argv + Argc);
++  SmallVector<const char *, 16> ArgvStorage(Argv + 1, Argv + Argc);
 +  cl::ExpandResponseFiles(Saver,
 +                          Triple(sys::getProcessTriple()).isOSWindows()
 +                              ? cl::TokenizeWindowsCommandLine
@@ -259,7 +259,7 @@ index 22ea54e..d04a429 100644
 +  unsigned MissingIndex, MissingCount;
 +  opt::InputArgList Args =
 +      Tbl.ParseArgs(ArgvStorage, MissingIndex, MissingCount);
-+  StringRef ToolName = ArgvStorage[0];
++  StringRef ToolName = Argv[0];
 +
 +  if (MissingCount)
 +    return createStringError(errc::invalid_argument,
