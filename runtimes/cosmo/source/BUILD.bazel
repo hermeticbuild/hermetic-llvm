@@ -9,6 +9,7 @@ bzl_library(
     deps = [
         ":sources",
         "//toolchain/bootstrap:transition_settings",
+        "//toolchain/runtimes:cc_runtime_library",
         "//toolchain/runtimes:with_cfg_runtimes_common",
         "@rules_cc//cc:cc_binary",
         "@rules_cc//cc:cc_library",

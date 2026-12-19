@@ -573,6 +573,7 @@ jobs:
             test \
             --extra_toolchains=//toolchain:all,//toolchain/bootstrap:all \
             //tests/cosmo:smoke_source_test \
+            //tests/cosmo:mutex_handoff_test \
             //prebuilt/cosmo
 
       - name: Stop Bazel before saving repository cache
@@ -601,10 +602,11 @@ jobs:
         run: |
           bazel --bazelrc=.github/workflows/ci.bazelrc build -c opt --remote_download_toplevel \
             --extra_toolchains=//toolchain:all,//toolchain/bootstrap:all \
-            //prebuilt/cosmo //prebuilt/llvm:llvm_distribution //tests/cosmo:smoke_source
+            //prebuilt/cosmo //prebuilt/llvm:llvm_distribution \
+            //tests/cosmo:{smoke_source,mutex_handoff,mutex_handoff_published}
           mkdir archives
           cp bazel-bin/prebuilt/{cosmo/cosmo,llvm/llvm_distribution}.tar.zst \
-            bazel-bin/tests/cosmo/smoke_source.com archives/
+            bazel-bin/tests/cosmo/{smoke_source,mutex_handoff,mutex_handoff_published}.com archives/
           sha256sum archives/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

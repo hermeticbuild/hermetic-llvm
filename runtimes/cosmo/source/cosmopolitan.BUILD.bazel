@@ -79,6 +79,15 @@ cosmo_stage1_tool("archive_llvm_ar", "llvm-ar")
 
 cosmo_libraries()
 
+filegroup(
+    name = "archives",
+    srcs = [
+        ":cosmo",
+        ":cxx",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 # Pin zlib's LZ77 hash so zipobj and apelink produce identical compressed
 # bytes on execution CPUs with and without CRC32C instructions.
 cc_library(

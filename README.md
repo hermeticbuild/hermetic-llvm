@@ -427,12 +427,14 @@ On Linux or macOS, pass one of these labels to `--platforms` to build a
 static Cosmopolitan 5.1.0 ELF. ThinLTO is unsupported.
 On AArch64 Linux, the APE loaders require a kernel with 4 or 16 KiB pages.
 
-| CPU | Use published SDK | Build SDK with Stage 1 LLVM |
+| CPU | Build SDK with Stage 1 LLVM | Use patched release SDK |
 | --- | --- | --- |
-| x86-64 | `@llvm//platforms:cosmo_x86_64` | `@llvm//platforms:cosmo_x86_64_source` |
-| AArch64 | `@llvm//platforms:cosmo_aarch64` | `@llvm//platforms:cosmo_aarch64_source` |
+| x86-64 | `@llvm//platforms:cosmo_x86_64_source` | `@llvm//platforms:cosmo_x86_64` |
+| AArch64 | `@llvm//platforms:cosmo_aarch64_source` | `@llvm//platforms:cosmo_aarch64` |
 
 Both SDKs apply the same libc++ header fix for C++17 `std::errc` comparisons.
+Both also build `pthread_mutex_unlock.o` from source. The 5.1.0 release can
+overwrite a destroyed mutex after transferring ownership to another thread.
 On Apple Silicon, APEs run natively by default. Use the source SDK if you
 need to run threaded x86-64 APEs through Rosetta.
 
@@ -449,13 +451,13 @@ registers toolchains for the execution CPU to build Clang and the SDK tools.
 
 #### Build hello.com
 
-`apify_binary` packages one or both ELF files as an Actually Portable
-Executable (APE). For a workspace with `rules_cc` and `bazel_lib` dependencies,
-this root `BUILD.bazel` packages `hello.c` for both CPUs.
+With both toolchains registered, this `BUILD.bazel` compiles `hello.c` for
+both CPUs and packages one Actually Portable Executable (APE). It needs
+`rules_cc` and `bazel_lib` as direct dependencies.
 
 ```starlark
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
-load("@llvm//:apify.bzl", "apify_binary")
+load("@llvm//prebuilt/cosmo:apify.bzl", "apify_with_source_loaders")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 
 cc_binary(
@@ -467,12 +469,12 @@ cc_binary(
     platform_transition_filegroup(
         name = "hello_" + cpu,
         srcs = [":hello_elf"],
-        target_platform = "@llvm//platforms:cosmo_" + cpu,
+        target_platform = "@llvm//platforms:cosmo_" + cpu + "_source",
     )
     for cpu in ["aarch64", "x86_64"]
 ]
 
-apify_binary(
+apify_with_source_loaders(
     name = "hello",
     aarch64 = ":hello_aarch64",
     x86_64 = ":hello_x86_64",
@@ -480,10 +482,9 @@ apify_binary(
 ```
 
 Run `bazel build //:hello && sh bazel-bin/hello.com`. The embedded loaders
-let the shell start the APE without a system installation. To build both
-the SDK and the embedded loaders from source, append `_source` to each
-`target_platform` and replace `apify_binary` with `apify_with_source_loaders`
-from `@llvm//prebuilt/cosmo:apify.bzl`.
+let the shell start the APE without a system installation. To use the
+patched release SDK, omit the `_source` suffixes. To embed the released
+loaders, use `apify_binary` from `@llvm//:apify.bzl`.
 
 #### Build the loaders, tools, and llvm.com
 
@@ -523,9 +524,11 @@ Building `libcosmo.a` requires `tlscc`, `fixupobj` and `zipobj`. To break
 that dependency cycle, Stage 0 Clang compiles the six build-time tools for
 the execution CPU using the published SDK’s headers and libraries. Stage 0
 also builds their CRT objects and linker scripts from source.
-The SDK’s `libcosmo.a` already contains fixed objects,
-and neither `fixupobj.c` nor `tlscc.c` defines thread-local variables or
-indirect functions. Bazel can build their ELFs without running either tool.
+Only `fixupobj` and `tlscc` link against the unmodified release archive.
+That archive has already been processed by both tools, and neither
+`fixupobj.c` nor `tlscc.c` defines thread-local variables or indirect
+functions. Bazel can build their ELFs first, then run them to build the
+replacement mutex object and the rest of the SDK.
 
 The build uses the published GNU BFD linkers. On Linux and Intel macOS,
 the published APE loader executes BFD and the six tools. On Apple Silicon,

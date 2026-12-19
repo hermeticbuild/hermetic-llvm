@@ -2,22 +2,10 @@ load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//:apify.bzl", "apify_binary")
 load("//:defs.bzl", "exec_test")
 load("//platforms:common.bzl", "COSMO_TARGET_CPUS")
-load("//prebuilt/cosmo:apify.bzl", "apify_with_source_loaders")
 load("//toolchain:selects.bzl", "platform_llvm_binary")
-
-SMOKE_SUFFIXES = [
-    "",
-    "_source",
-]
-
-TEST_PLATFORMS = select({
-    "@platforms//os:linux": [],
-    "@platforms//os:macos": [],
-    "//conditions:default": ["@platforms//:incompatible"],
-})
+load(":ape_test.bzl", "TEST_PLATFORMS", "ape_test")
 
 cc_library(
     name = "tls",
@@ -35,40 +23,40 @@ cc_binary(
     deps = [":tls"],
 )
 
-[
-    platform_transition_filegroup(
-        name = "smoke" + suffix + "_" + cpu,
-        srcs = [":smoke_elf"],
-        tags = ["manual"],
-        target_platform = "//platforms:cosmo_" + cpu + suffix,
-    )
-    for suffix in SMOKE_SUFFIXES
-    for cpu in COSMO_TARGET_CPUS
-]
+SMOKE_OUTPUT = "Cosmopolitan C and C++ TLS OK"
 
-[
-    (apify_with_source_loaders if suffix else apify_binary)(
-        name = "smoke" + suffix,
-        aarch64 = ":smoke" + suffix + "_aarch64",
-        tags = ["manual"],
-        x86_64 = ":smoke" + suffix + "_x86_64",
-    )
-    for suffix in SMOKE_SUFFIXES
-]
+ape_test(
+    name = "smoke",
+    binary = ":smoke_elf",
+    expected_output = SMOKE_OUTPUT,
+    source_sdk = False,
+)
 
-[
-    exec_test(
-        name = "smoke" + suffix + "_test",
-        size = "small",
-        srcs = ["smoke_test.sh"],
-        args = ["smoke" + suffix + ".com"],
-        data = [":smoke" + suffix],
-        rule = sh_test,
-        tags = ["manual"] if suffix else [],
-        target_compatible_with = TEST_PLATFORMS,
-    )
-    for suffix in SMOKE_SUFFIXES
-]
+ape_test(
+    name = "smoke_source",
+    binary = ":smoke_elf",
+    expected_output = SMOKE_OUTPUT,
+    source_sdk = True,
+)
+
+cc_binary(
+    name = "mutex_handoff_elf",
+    srcs = ["mutex_handoff.c"],
+    linkopts = ["-Wl,--wrap=nsync_mu_unlock"],
+    target_compatible_with = ["//constraints/libc:cosmo"],
+)
+
+ape_test(
+    name = "mutex_handoff_published",
+    binary = ":mutex_handoff_elf",
+    source_sdk = False,
+)
+
+ape_test(
+    name = "mutex_handoff",
+    binary = ":mutex_handoff_elf",
+    source_sdk = True,
+)
 
 # Check the objects before the link resolves calls inserted by tlscc. In
 # particular, an x86-64 TLS access through %fs can pass smoke_test on Linux.

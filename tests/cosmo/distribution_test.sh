@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run from the directory containing both distributions and smoke_source.com.
+# Run from the directory containing both distributions and the test APEs.
 set -euxo pipefail
 
 zstd -dc cosmo.tar.zst | tar -xf -
@@ -11,7 +11,8 @@ tar -xf llvm_distribution.tar bin/llvm.com
 mv bin/zipobj bin/zipobj.com
 mv bin/pecheck bin/pecheck.com
 # actions/download-artifact creates files with mode 0644.
-chmod +x smoke_source.com
+programs=(smoke_source.com mutex_handoff.com mutex_handoff_published.com)
+chmod +x "${programs[@]}"
 
 export TMPDIR="$PWD/"
 
@@ -22,8 +23,10 @@ run_ape() {
     esac
 }
 
-run_ape bin/pecheck.com bin/llvm.com smoke_source.com
-run_ape ./smoke_source.com
+run_ape bin/pecheck.com bin/llvm.com "${programs[@]}"
+for program in "${programs[@]}"; do
+    run_ape "./$program"
+done
 cat >size.c <<'EOF'
 #include <stddef.h>
 int width(void) { return sizeof(size_t); }
@@ -56,7 +59,8 @@ if [[ $OSTYPE == darwin* ]]; then
     ./thin
 fi
 if [[ $OSTYPE == darwin* && $(uname -m) == arm64 ]]; then
-    bin/ape-x86_64.macho smoke_source.com
+    bin/ape-x86_64.macho ./smoke_source.com
+    bin/ape-x86_64.macho ./mutex_handoff.com
     bin/ape-x86_64.macho bin/zipobj.com -a aarch64 -o rosetta.o smoke_source.com
     cmp asset.o rosetta.o
 fi

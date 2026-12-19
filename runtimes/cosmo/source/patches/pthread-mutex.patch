@@ -1,0 +1,21 @@
+Set _unlock while the caller owns the mutex. After nsync_mu_unlock,
+the next owner may destroy the mutex and free its storage.
+
+--- a/libc/intrin/pthread_mutex_unlock.c
++++ b/libc/intrin/pthread_mutex_unlock.c
+@@ -149,13 +149,14 @@
+   // use superior mutexes if possible
+   if (MUTEX_PSHARED(word) == PTHREAD_PROCESS_PRIVATE &&  //
+       _weaken(nsync_mu_unlock)) {
+-    _weaken(nsync_mu_unlock)((nsync_mu *)mutex->_nsync);
+     if (MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK || IsModeDbg()) {
++      pthread_mutex_unlock_nsync(mutex);
+       if (IsTiny())
+         return EINVAL;
+       __deadlock_untrack(mutex);
+     } else {
+       mutex->_unlock = pthread_mutex_unlock_nsync;
++      pthread_mutex_unlock_nsync(mutex);
+     }
+     return 0;
+   }

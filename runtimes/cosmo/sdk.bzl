@@ -43,6 +43,7 @@ def _cosmopolitan_impl(ctx):
             "//runtimes/cosmo/source/patches:getnameinfo.patch",
             "//runtimes/cosmo/source/patches:guard-nt-import.patch",
             "//runtimes/cosmo/source/patches:libcxx.patch",
+            "//runtimes/cosmo/source/patches:pthread-mutex.patch",
             "//runtimes/cosmo/source/patches:tlscc-filter.patch",
             "//runtimes/cosmo/source/patches:xnu-thread.patch",
             "//runtimes/cosmo/source/patches:zipobj-mode.patch",

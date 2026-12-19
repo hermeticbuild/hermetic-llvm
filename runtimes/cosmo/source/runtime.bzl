@@ -5,6 +5,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@with_cfg.bzl", "with_cfg")
 load("//toolchain/bootstrap:transition_settings.bzl", "LLVM_TOOLS")
+load("//toolchain/runtimes:cc_runtime_library.bzl", "cc_runtime_stage0_library")
 load("//toolchain/runtimes:with_cfg_runtimes_common.bzl", "configure_builder_for_runtimes")
 load(":sources.bzl", "libcosmo_sources", "libcxx_sources", "openmp_cxx_sources")
 
@@ -80,7 +81,7 @@ def cosmo_sdk_tool(name, extra_srcs):
         deps = [":headers"] + ([":sdk_deflate"] if name in ["apelink", "zipobj"] else []),
     )
 
-def _object_libraries(name, groups):
+def _object_libraries(name, groups, library_rule = cc_library):
     libraries = []
     root = native.package_relative_label(":headers").workspace_root
     common = [
@@ -119,7 +120,7 @@ def _object_libraries(name, groups):
     })
     for i, (flags, srcs) in enumerate(groups):
         library = "%s_objects_%d" % (name, i)
-        cc_library(
+        library_rule(
             name = library,
             srcs = srcs,
             copts = common + [flag for flag in flags if not flag.startswith("-std=")],
@@ -158,6 +159,17 @@ def cosmo_libraries():
 
     # BFD uses the first definition of operator new, from libcxx before ctl.
     _archive("cosmo", openmp + cxx + cosmo, [":zip_objects"])
+
+    native.filegroup(
+        name = "mutex_unlock",
+        srcs = _object_libraries(
+            "published",
+            [([], ["libc/intrin/pthread_mutex_unlock.c"])],
+            cc_runtime_stage0_library,
+        ),
+        output_group = "compilation_outputs",
+        visibility = ["//visibility:public"],
+    )
 
 def _zip_objects_impl(ctx):
     objects = []

@@ -110,47 +110,34 @@ COMPANION_LIBRARIES = [
     "unwind",
 ]
 
-[
-    stub_library(
-        name = "stub_" + library,
-        out = "stubs/lib" + library + ".a",
-    )
-    for library in COMPANION_LIBRARIES
-]
+[stub_library(name = library) for library in COMPANION_LIBRARIES]
+
+copy_to_directory(
+    name = "application_libs",
+    srcs = select({
+        "//constraints/libc:cosmo_source": ["@cosmopolitan_source//:archives"],
+        "//conditions:default": ["@cosmopolitan_sdk//:archives"],
+    }) + COMPANION_LIBRARIES,
+    include_external_repositories = ["**"],
+    root_paths = [
+        package_name(),
+        "*-linux-cosmo/lib",
+    ],
+    tags = ["manual"],
+)
 
 [
     platform_transition_filegroup(
-        name = cpu + "_source_archives",
-        srcs = [
-            "@cosmopolitan_source//:cosmo",
-            "@cosmopolitan_source//:cxx",
-        ],
-        tags = ["manual"],
-        target_platform = "//platforms:cosmo_" + cpu + "_source",
-    )
-    for cpu in COSMO_TARGET_CPUS
-]
-
-[
-    copy_to_directory(
-        name = cpu + "_source_libs",
-        srcs = [":" + cpu + "_source_archives"] + [
-            ":stub_" + library
-            for library in COMPANION_LIBRARIES
-        ],
-        include_external_repositories = ["**"],
-        root_paths = [package_name() + "/stubs"],
-        tags = ["manual"],
-    )
-    for cpu in COSMO_TARGET_CPUS
-]
-
-[
-    alias(
         name = cpu + "_libs",
-        actual = select({
-            "//constraints/libc:cosmo_source": ":" + cpu + "_source_libs",
-            "//conditions:default": "@cosmopolitan_sdk//:" + cpu + "_libs",
+        srcs = select({
+            # Building the replacement object requires fixupobj and tlscc.
+            "//constraints/libc:cosmo_without_fixupobj": ["@cosmopolitan_sdk//:" + cpu + "_libs"],
+            "//conditions:default": [":application_libs"],
+        }),
+        tags = ["manual"],
+        target_platform = select({
+            "//constraints/libc:cosmo_source": "//platforms:cosmo_" + cpu + "_source",
+            "//conditions:default": "//platforms:cosmo_" + cpu,
         }),
         visibility = ["//visibility:public"],
     )
