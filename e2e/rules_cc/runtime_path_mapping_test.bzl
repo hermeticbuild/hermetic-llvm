@@ -1,4 +1,4 @@
-"""Checks that only the staged runtime toolchains opt compiles into path mapping."""
+"""Checks that only the staged runtime toolchains opt compiles and their module map into path mapping."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("@bazel_tools//tools/cpp:toolchain_utils.bzl", "find_cpp_toolchain", "use_cpp_toolchain")
@@ -63,6 +63,86 @@ def _toolchain_requirements_impl(ctx):
             )
         },
     )]
+
+def _staged_musl_transition_impl(_settings, attr):
+    return {
+        _RUNTIME_STAGE: attr.stage,
+        "//command_line_option:platforms": ["@llvm//platforms:linux_x86_64_musl"],
+    }
+
+# The staged module maps for musl name generated headers, those for glibc don't.
+_staged_musl_transition = transition(
+    implementation = _staged_musl_transition_impl,
+    inputs = [],
+    outputs = [_RUNTIME_STAGE, "//command_line_option:platforms"],
+)
+
+_CompileInputsInfo = provider(
+    doc = "The inputs of the C++ compiles of a target.",
+    fields = ["files"],
+)
+
+def _compile_inputs_impl(target, _ctx):
+    return [_CompileInputsInfo(files = depset(transitive = [
+        action.inputs
+        for action in target.actions
+        if action.mnemonic == "CppCompile"
+    ]))]
+
+_compile_inputs = aspect(implementation = _compile_inputs_impl)
+
+def _staged_module_map_check_impl(ctx):
+    inputs = ctx.attr.library[0][_CompileInputsInfo].files.to_list()
+    module_maps = [file for file in inputs if file.extension == "modulemap"]
+    if len(module_maps) != 1:
+        fail("%s: expected one toolchain module map, got: %s" % (ctx.label, module_maps))
+
+    # Path mapped like the staged compiles, so the module map and the headers
+    # it names have to be below the same output directory.
+    checked = ctx.actions.declare_file(ctx.label.name + ".checked")
+    args = ctx.actions.args()
+    args.add(module_maps[0])
+    args.add(checked)
+    ctx.actions.run_shell(
+        inputs = module_maps,
+        outputs = [checked],
+        arguments = [args],
+        command = """
+set -euo pipefail
+output_root="${1%%/*}"
+bin_dir="${1%%/external/*}"
+headers=0
+while IFS='"' read -r declaration header _; do
+  [[ "$declaration" == *"textual header "* && "$header" == "$output_root"/* ]] || continue
+  if [[ "$header" != "$bin_dir"/* ]]; then
+    echo "$1 names $header, which is not in $bin_dir" >&2
+    exit 1
+  fi
+  headers=$((headers + 1))
+done < "$1"
+if (( headers == 0 )); then
+  echo "$1 names no generated headers" >&2
+  exit 1
+fi
+echo "$headers" > "$2"
+""",
+        execution_requirements = {"supports-path-mapping": ""},
+        mnemonic = "CheckStagedModuleMap",
+    )
+    return [DefaultInfo(files = depset([checked]))]
+
+staged_module_map_check = rule(
+    doc = "Fails to build if the toolchain module map of a staged compile names generated headers by a path other than the one the compile uses.",
+    implementation = _staged_module_map_check_impl,
+    attrs = {
+        "library": attr.label(
+            mandatory = True,
+            aspects = [_compile_inputs],
+            cfg = _staged_musl_transition,
+        ),
+        "stage": attr.string(mandatory = True),
+    },
+)
 
 toolchain_requirements = rule(
     implementation = _toolchain_requirements_impl,

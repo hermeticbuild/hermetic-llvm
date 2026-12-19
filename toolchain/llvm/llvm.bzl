@@ -661,5 +661,15 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
             "@llvm//toolchain:runtimes_all": "@llvm//tools/internal:module-map-generator",
             "//conditions:default": None,
         }),
+        # This must match the toolchains whose tool map is one of the
+        # staged_* tool maps, see platform_cc_tool_map.
+        path_mapped = select({
+            "@llvm//toolchain:runtimes_all": False,
+            "@llvm//platforms/config:wasi_components": False,
+            "@llvm//platforms/config:windows_aarch64_msvc": False,
+            "@llvm//platforms/config:windows_x86_64_msvc": False,
+            "@platforms//os:uefi": False,
+            "//conditions:default": True,
+        }),
         visibility = ["//visibility:public"],
     )

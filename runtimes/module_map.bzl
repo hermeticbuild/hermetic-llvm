@@ -54,6 +54,8 @@ def _module_map_impl(ctx):
     write_kwargs = {}
     if bazel_features.rules.write_action_has_mnemonic:
         write_kwargs["mnemonic"] = "CppModuleMap"
+    if ctx.attr.path_mapped and bazel_features.rules.write_action_has_execution_requirements:
+        write_kwargs["execution_requirements"] = {"supports-path-mapping": ""}
 
     ctx.actions.write(
         output = module_map,
@@ -80,6 +82,11 @@ module_map = rule(
             headers. Without it, the module map is written directly.""",
             cfg = "exec",
             executable = True,
+        ),
+        "path_mapped": attr.bool(
+            doc = """Whether the compiles that read this module map are path
+            mapped, so that it has to name generated headers by their mapped
+            path. Only applies without a generator.""",
         ),
     },
 )
