@@ -9,7 +9,15 @@ diff --git a/llvm/config.bzl b/llvm/config.bzl
      "//conditions:default": [
          "HAVE_BACKTRACE=1",
          "BACKTRACE_HEADER=<execinfo.h>",
-@@ -94,6 +95,7 @@
+@@ -57,6 +58,7 @@
+ 
+ mallinfo_defines = select({
+     "@llvm//platforms/config:gnu": ["HAVE_MALLINFO=1"],
++    "@llvm//constraints/libc:cosmo": ["HAVE_MALLINFO=1"],
+     "//conditions:default": [],
+ })
+ 
+@@ -94,6 +96,7 @@
  # TODO: We should switch to platforms-based config settings to make this easier
  # to express.
  os_defines = select({
@@ -17,7 +25,7 @@ diff --git a/llvm/config.bzl b/llvm/config.bzl
      "@platforms//os:freebsd": posix_defines,
      "@platforms//os:macos": macos_defines,
      "@platforms//os:windows": win32_defines,
-@@ -117,6 +119,7 @@
+@@ -117,6 +120,7 @@
      Label("//llvm:is_x86_64_windows_clang_mingw"): native_arch_defines("X86", "x86_64-w64-windows-gnu"),
      Label("//llvm:darwin_arm64"): native_arch_defines("AArch64", "arm64-apple-darwin"),
      Label("//llvm:darwin_x86_64"): native_arch_defines("X86", "x86_64-unknown-darwin"),
