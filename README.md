@@ -420,6 +420,7 @@ targets and ISA matrices.
 
 On Linux or macOS, pass one of these labels to `--platforms` to build a
 static Cosmopolitan 5.1.0 ELF. ThinLTO is unsupported.
+On AArch64 Linux, the APE loaders require a kernel with 4 or 16 KiB pages.
 
 | CPU | Use published SDK | Build SDK with Stage 1 LLVM |
 | --- | --- | --- |
@@ -427,6 +428,8 @@ static Cosmopolitan 5.1.0 ELF. ThinLTO is unsupported.
 | AArch64 | `@llvm//platforms:cosmo_aarch64` | `@llvm//platforms:cosmo_aarch64_source` |
 
 Both SDKs apply the same libc++ header fix for C++17 `std::errc` comparisons.
+On Apple Silicon, APEs run natively by default. Use the source SDK if you
+need to run threaded x86-64 APEs through Rosetta.
 
 For the source SDK, register both `@llvm//toolchain:all` and
 `@llvm//toolchain/bootstrap:all`. Stage 0 Clang compiles your application

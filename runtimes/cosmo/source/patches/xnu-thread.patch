@@ -1,0 +1,76 @@
+Rosetta dereferences the pthread records passed to bsdthread_register
+and bsdthread_create. Supply both records and return zero on successful
+thread creation, where XNU returns the address of the pthread record.
+
+diff --git a/libc/runtime/clone-xnu.S b/libc/runtime/clone-xnu.S
+--- a/libc/runtime/clone-xnu.S
++++ b/libc/runtime/clone-xnu.S
+@@ -22,5 +22,7 @@
+ 	mov	$0x02000168,%eax		# bsdthread_create
+ 	mov	%rcx,%r10
+ 	syscall
+-	ret
++	jc	1f
++	xor	%eax,%eax
++1:	ret
+ 	.endfn	sys_clone_xnu,globl,hidden
+diff --git a/libc/runtime/clone.c b/libc/runtime/clone.c
+--- a/libc/runtime/clone.c
++++ b/libc/runtime/clone.c
+@@ -63,6 +63,7 @@
+   union {
+     long sp;
+     int64_t tid64;
++    uint64_t xnu_joinable;
+   };
+   atomic_int *ptid;
+   atomic_int *ctid;
+@@ -198,11 +199,16 @@
+ static errno_t CloneXnu(int (*fn)(void *), char *stk, size_t stksz, void *arg,
+                         void *tls, atomic_int *ptid, atomic_int *ctid) {
+ 
+-  // perform this weird mandatory system call once
+-  static bool once;
+-  if (!once) {
+-    sys_bsdthread_register(XnuThreadThunk, 0, 0, 0, 0, 0, 0);
+-    once = true;
++  static atomic_bool registered;
++  if (!registered) {
++    // libpthread's 56-byte _pthread_registration_data starts with its
++    // size. Zero offsets leave TLS setup to XnuThreadMain and tell
++    // Rosetta to read the joinable bit at the start of CloneArgs.
++    uint64_t data[7] = {sizeof(data)};
++    // Registration may already have succeeded before fork.
++    sys_bsdthread_register(XnuThreadThunk, 0, sizeof(struct CloneArgs), data,
++                           sizeof(data), 0);
++    registered = true;
+   }
+ 
+   // setup stack for thread
+@@ -214,11 +220,11 @@
+   wt = (struct CloneArgs *)sp;
+   sp &= -16;
+ 
+-  // pass parameters to new thread via xnu
++  wt->xnu_joinable = 0;
+   wt->ctid = ctid;
+   wt->ptid = ptid;
+   wt->tls = tls;
+-  return sys_clone_xnu(fn, arg, wt, 0, PTHREAD_START_CUSTOM_XNU);
++  return sys_clone_xnu(fn, arg, wt, wt, PTHREAD_START_CUSTOM_XNU);
+ }
+ 
+ ////////////////////////////////////////////////////////////////////////////////
+diff --git a/libc/thread/xnu.internal.h b/libc/thread/xnu.internal.h
+--- a/libc/thread/xnu.internal.h
++++ b/libc/thread/xnu.internal.h
+@@ -13,8 +13,7 @@
+     void (*threadstart)(void *pthread, int machport, void *(*func)(void *),
+                         void *arg, intptr_t *, unsigned),
+     void (*wqthread)(void *pthread, void *machport, void *, void *, int),
+-    uint32_t flags, void *stack_addr_hint, void *targetconc_ptr,
+-    uint32_t dispatchqueue_offset, uint32_t tsd_offset);
++    int pthread_size, void *data, uint64_t size, uint64_t dispatchqueue_offset);
+ 
+ int bsdthread_terminate(void *stackaddr, size_t freesize, uint32_t port,
+                         uint32_t sem);
