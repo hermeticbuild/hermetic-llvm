@@ -107,6 +107,14 @@ expect_failure \
   //:windows_msvc_crt_default_probe
 
 expect_failure \
+  windows-msvc-msvcstl-fuzzer \
+  "MSVC ABI Layer 1 does not support feature(s): fuzzer" \
+  "${common_flags[@]}" \
+  --@llvm//config:fuzzer=true \
+  --platforms=//:windows_x86_64_msvcstl \
+  //:windows_msvc_crt_default_probe
+
+expect_failure \
   windows-msvc-dynamic-libcxx \
   "is incompatible" \
   "${common_flags[@]}" \
