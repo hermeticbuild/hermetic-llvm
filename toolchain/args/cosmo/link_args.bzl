@@ -15,15 +15,15 @@ def cosmo_link_args(cpu):
         "-Wl,-T,{script}",
         "-L{libs}",
     ]
-    artifacts = "@llvm//runtimes/cosmo:" + cpu
+    startup = "@cosmopolitan_source//:" + cpu
     format = {
-        "crt": artifacts + "_crt",
-        "libs": artifacts + "_libs",
-        "script": artifacts + "_script",
+        "crt": startup + "_crt",
+        "libs": "@llvm//runtimes/cosmo:" + cpu + "_libs",
+        "script": startup + "_script",
     }
     if cpu == "x86_64":
         args.append("{ape}")
-        format["ape"] = artifacts + "_ape"
+        format["ape"] = startup + "_ape"
 
     cc_args(
         name = cpu + "_link",

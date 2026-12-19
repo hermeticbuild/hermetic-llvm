@@ -1,4 +1,4 @@
-"""Builds Cosmopolitan's CRT objects and linker scripts with Stage 1 Clang."""
+"""Builds Cosmopolitan's CRT objects and linker scripts with Clang."""
 
 def _startup_file_impl(ctx):
     linker_script = ctx.file.src.extension == "lds"
@@ -23,7 +23,7 @@ def _startup_file_impl(ctx):
 _startup_file = rule(
     implementation = _startup_file_impl,
     attrs = {
-        "clang": attr.label(executable = True, cfg = "exec", mandatory = True),
+        "clang": attr.label(allow_single_file = True, executable = True, cfg = "exec", mandatory = True),
         "headers": attr.label(allow_files = True, mandatory = True),
         "normalize": attr.label(allow_single_file = [".inc"], mandatory = True),
         "out": attr.output(mandatory = True),
@@ -60,7 +60,10 @@ def cosmo_startup_files(headers):
     ]:
         _startup_file(
             name = cpu + "_" + name,
-            clang = ":stage1_clang",
+            clang = select({
+                "@llvm//constraints/libc:cosmo_source": ":stage1_clang",
+                "//conditions:default": ":platform_clang",
+            }),
             headers = headers,
             normalize = "libc/integral/normalize.inc",
             out = "startup/" + cpu + "/" + out,

@@ -93,11 +93,6 @@ apify_with_source_loaders(
     for artifact in [
         "c_headers",
         "cxx_headers",
-        "aarch64_crt",
-        "aarch64_script",
-        "x86_64_ape",
-        "x86_64_crt",
-        "x86_64_script",
     ]
 ]
 

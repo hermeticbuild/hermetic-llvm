@@ -1,0 +1,29 @@
+GNU BFD encodes the unwind index relative to the start of the output
+section. libunwind reads it relative to the start of .eh_frame_hdr.
+Put .eh_frame_hdr first in .rodata so both addresses agree.
+
+diff --git a/ape/ape.lds b/ape/ape.lds
+--- a/ape/ape.lds
++++ b/ape/ape.lds
+@@ -323,6 +323,10 @@
+ 
+   .rodata ALIGN(CONSTANT(COMMONPAGESIZE)) : {
+     _rodata = .;
++    __eh_frame_hdr_start_actual = .;
++    *(.eh_frame_hdr)
++    __eh_frame_hdr_end_actual = .;
++
+     KEEP(*(.rodata.pytab.0));
+     KEEP(*(.rodata.pytab.1));
+     KEEP(*(.rodata.pytab.2));
+@@ -330,10 +334,6 @@
+     *(.rodata .rodata.*)
+     *(.ubsan.types)
+     *(.ubsan.data)
+-
+-    __eh_frame_hdr_start_actual = .;
+-    *(.eh_frame_hdr)
+-    __eh_frame_hdr_end_actual = .;
+ 
+     /* Legal Notices */
+     __notices = .;

@@ -18,9 +18,6 @@ def _cosmopolitan_impl(ctx):
             "bin/ape-x86_64.macho",
             "libexec/gcc/*-linux-cosmo/*/ld",
             "*-linux-cosmo/lib/*.a",
-            "*-linux-cosmo/lib/*.lds",
-            "*-linux-cosmo/lib/ape.o",
-            "*-linux-cosmo/lib/crt.o",
         ],
         excludes = ["*-linux-cosmo/lib/*/*"],
     )
@@ -39,6 +36,7 @@ def _cosmopolitan_impl(ctx):
             "//runtimes/cosmo/source/patches:clang-floating-point.patch",
             "//runtimes/cosmo/source/patches:clang-intrinsics.patch",
             "//runtimes/cosmo/source/patches:clang-setjmp.patch",
+            "//runtimes/cosmo/source/patches:eh-frame-hdr.patch",
             "//runtimes/cosmo/source/patches:elfwriter-resize.patch",
             "//runtimes/cosmo/source/patches:errc.patch",
             "//runtimes/cosmo/source/patches:fixupobj-section-bound.patch",

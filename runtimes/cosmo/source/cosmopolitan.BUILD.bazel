@@ -3,6 +3,7 @@ load("@llvm//runtimes/cosmo/source:loaders.bzl", "cosmo_ape_loaders")
 load("@llvm//runtimes/cosmo/source:runtime.bzl", "cosmo_sdk_tool", "cosmo_static_library", "cosmo_zip_assets")
 load("@llvm//runtimes/cosmo/source:sources.bzl", "DEFLATE_COPTS", "SDK_TOOL_SRCS", "libcosmo_sources", "libcxx_sources")
 load("@llvm//runtimes/cosmo/source:startup.bzl", "cosmo_stage1_tool", "cosmo_startup_files")
+load("@llvm//toolchain:selects.bzl", "platform_llvm_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
 exports_files(["ape/ape-m1.c"])
@@ -63,6 +64,11 @@ headers_directory(
     name = "cxx_headers",
     path = "include/third_party/libcxx",
     visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "platform_clang",
+    actual = platform_llvm_binary("clang"),
 )
 
 cosmo_stage1_tool("stage1_clang", "clang")

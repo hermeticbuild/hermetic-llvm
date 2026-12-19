@@ -513,8 +513,9 @@ To test the same archives on native Linux, Windows and macOS runners, select
 
 Building `libcosmo.a` requires `tlscc`, `fixupobj` and `zipobj`. To break
 that dependency cycle, Stage 0 Clang compiles the six build-time tools for
-the execution CPU using the published SDK’s headers, CRT objects, linker
-scripts and libraries. The SDK’s `libcosmo.a` already contains fixed objects,
+the execution CPU using the published SDK’s headers and libraries. Stage 0
+also builds their CRT objects and linker scripts from source.
+The SDK’s `libcosmo.a` already contains fixed objects,
 and neither `fixupobj.c` nor `tlscc.c` defines thread-local variables or
 indirect functions. Bazel can build their ELFs without running either tool.
 
