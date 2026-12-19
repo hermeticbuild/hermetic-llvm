@@ -1,0 +1,450 @@
+diff --git a/clang/BUILD.bazel b/clang/BUILD.bazel
+--- a/clang/BUILD.bazel
++++ b/clang/BUILD.bazel
+@@ -2593,10 +2593,9 @@
+     ],
+ )
+
+-cc_binary(
+-    name = "clang-offload-bundler",
++cc_library(
++    name = "clang-offload-bundler-lib",
+     srcs = glob(["tools/clang-offload-bundler/*.cpp"]),
+-    stamp = 0,
+     deps = [
+         ":basic",
+         ":driver",
+@@ -2607,6 +2606,12 @@
+         "//llvm:Support",
+         "//llvm:TargetParser",
+     ],
++)
++
++llvm_driver_cc_binary(
++    name = "clang-offload-bundler",
++    stamp = 0,
++    deps = [":clang-offload-bundler-lib"],
+ )
+
+ gentbl_cc_library(
+@@ -2618,15 +2623,14 @@
+     deps = ["//llvm:OptParserTdFiles"],
+ )
+
+-cc_binary(
+-    name = "clang-linker-wrapper",
++cc_library(
++    name = "clang-linker-wrapper-lib",
+     srcs = [
+         "tools/clang-linker-wrapper/ClangLinkerWrapper.cpp",
+     ],
+     copts = [
+         "-I$(GENDIR)/$(WORKSPACE_ROOT)/clang/tools/clang-linker-wrapper",
+     ],
+-    stamp = 0,
+     toolchains = [":workspace_root"],
+     deps = [
+         ":basic",
+@@ -2653,6 +2657,12 @@
+     ],
+ )
+
++llvm_driver_cc_binary(
++    name = "clang-linker-wrapper",
++    stamp = 0,
++    deps = [":clang-linker-wrapper-lib"],
++)
++
+ cc_binary(
+     name = "clang-refactor",
+     srcs = glob([
+diff --git a/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp b/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp
+--- a/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp
++++ b/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp
+@@ -39,12 +39,11 @@
+ #include "llvm/Support/CommandLine.h"
+ #include "llvm/Support/FileOutputBuffer.h"
+ #include "llvm/Support/FileSystem.h"
+-#include "llvm/Support/InitLLVM.h"
++#include "llvm/Support/LLVMDriver.h"
+ #include "llvm/Support/MemoryBuffer.h"
+ #include "llvm/Support/Parallel.h"
+ #include "llvm/Support/Path.h"
+ #include "llvm/Support/Program.h"
+-#include "llvm/Support/Signals.h"
+ #include "llvm/Support/SourceMgr.h"
+ #include "llvm/Support/StringSaver.h"
+ #include "llvm/Support/TargetSelect.h"
+@@ -59,54 +58,6 @@
+ using namespace llvm::opt;
+ using namespace llvm::object;
+
+-// Various tools (e.g., llc and opt) duplicate this series of declarations for
+-// options related to passes and remarks.
+-
+-static cl::opt<bool> RemarksWithHotness(
+-    "pass-remarks-with-hotness",
+-    cl::desc("With PGO, include profile count in optimization remarks"),
+-    cl::Hidden);
+-
+-static cl::opt<std::optional<uint64_t>, false, remarks::HotnessThresholdParser>
+-    RemarksHotnessThreshold(
+-        "pass-remarks-hotness-threshold",
+-        cl::desc("Minimum profile count required for "
+-                 "an optimization remark to be output. "
+-                 "Use 'auto' to apply the threshold from profile summary."),
+-        cl::value_desc("N or 'auto'"), cl::init(0), cl::Hidden);
+-
+-static cl::opt<std::string>
+-    RemarksFilename("pass-remarks-output",
+-                    cl::desc("Output filename for pass remarks"),
+-                    cl::value_desc("filename"));
+-
+-static cl::opt<std::string>
+-    RemarksPasses("pass-remarks-filter",
+-                  cl::desc("Only record optimization remarks from passes whose "
+-                           "names match the given regular expression"),
+-                  cl::value_desc("regex"));
+-
+-static cl::opt<std::string> RemarksFormat(
+-    "pass-remarks-format",
+-    cl::desc("The format used for serializing remarks (default: YAML)"),
+-    cl::value_desc("format"), cl::init("yaml"));
+-
+-static cl::list<std::string>
+-    PassPlugins("load-pass-plugin",
+-                cl::desc("Load passes from plugin library"));
+-
+-static cl::opt<std::string> PassPipeline(
+-    "passes",
+-    cl::desc(
+-        "A textual description of the pass pipeline. To have analysis passes "
+-        "available before a certain pass, add 'require<foo-analysis>'. "
+-        "'-passes' overrides the pass pipeline (but not all effects) from "
+-        "specifying '--opt-level=O?' (O2 is the default) to "
+-        "clang-linker-wrapper.  Be sure to include the corresponding "
+-        "'default<O?>' in '-passes'."));
+-static cl::alias PassPipeline2("p", cl::aliasopt(PassPipeline),
+-                               cl::desc("Alias for -passes"));
+-
+ /// Path of the current binary.
+ static const char *LinkerExecutable;
+
+@@ -130,9 +81,6 @@
+
+ /// Temporary files created by the linker wrapper.
+ static std::list<SmallString<128>> TempFiles;
+-
+-/// Codegen flags for LTO backend.
+-static codegen::RegisterCodeGenFlags CodeGenFlags;
+
+ /// Whether or not to look through symlinks when resolving binaries.
+ static bool CanonicalPrefixes = true;
+@@ -1474,16 +1422,64 @@
+
+ } // namespace
+
+-int main(int Argc, char **Argv) {
+-  InitLLVM X(Argc, Argv);
++int clang_linker_wrapper_main(int Argc, char **Argv,
++                              const llvm::ToolContext &ToolContext) {
++  // Register these options only when the LLVM driver selects this tool.
++  codegen::RegisterCodeGenFlags CodeGenFlags;
++
++  // Various tools (e.g., llc and opt) duplicate this series of declarations for
++  // options related to passes and remarks.
++
++  cl::opt<bool> RemarksWithHotness(
++      "pass-remarks-with-hotness",
++      cl::desc("With PGO, include profile count in optimization remarks"),
++      cl::Hidden);
++
++  cl::opt<std::optional<uint64_t>, false, remarks::HotnessThresholdParser>
++      RemarksHotnessThreshold(
++          "pass-remarks-hotness-threshold",
++          cl::desc("Minimum profile count required for "
++                   "an optimization remark to be output. "
++                   "Use 'auto' to apply the threshold from profile summary."),
++          cl::value_desc("N or 'auto'"), cl::init(0), cl::Hidden);
++
++  cl::opt<std::string> RemarksFilename(
++      "pass-remarks-output", cl::desc("Output filename for pass remarks"),
++      cl::value_desc("filename"));
++
++  cl::opt<std::string> RemarksPasses(
++      "pass-remarks-filter",
++      cl::desc("Only record optimization remarks from passes whose "
++               "names match the given regular expression"),
++      cl::value_desc("regex"));
++
++  cl::opt<std::string> RemarksFormat(
++      "pass-remarks-format",
++      cl::desc("The format used for serializing remarks (default: YAML)"),
++      cl::value_desc("format"), cl::init("yaml"));
++
++  cl::list<std::string> PassPlugins(
++      "load-pass-plugin", cl::desc("Load passes from plugin library"));
++
++  cl::opt<std::string> PassPipeline(
++      "passes",
++      cl::desc(
++          "A textual description of the pass pipeline. To have analysis passes "
++          "available before a certain pass, add 'require<foo-analysis>'. "
++          "'-passes' overrides the pass pipeline (but not all effects) from "
++          "specifying '--opt-level=O?' (O2 is the default) to "
++          "clang-linker-wrapper.  Be sure to include the corresponding "
++          "'default<O?>' in '-passes'."));
++  cl::alias PassPipeline2("p", cl::aliasopt(PassPipeline),
++                          cl::desc("Alias for -passes"));
++
+   InitializeAllTargetInfos();
+   InitializeAllTargets();
+   InitializeAllTargetMCs();
+   InitializeAllAsmParsers();
+   InitializeAllAsmPrinters();
+
+-  LinkerExecutable = Argv[0];
+-  sys::PrintStackTraceOnErrorSignal(Argv[0]);
++  LinkerExecutable = ToolContext.Path;
+
+   const OptTable &Tbl = getOptTable();
+   BumpPtrAllocator Alloc;
+diff --git a/clang/tools/clang-offload-bundler/ClangOffloadBundler.cpp b/clang/tools/clang-offload-bundler/ClangOffloadBundler.cpp
+--- a/clang/tools/clang-offload-bundler/ClangOffloadBundler.cpp
++++ b/clang/tools/clang-offload-bundler/ClangOffloadBundler.cpp
+@@ -31,10 +31,10 @@
+ #include "llvm/Support/Error.h"
+ #include "llvm/Support/ErrorOr.h"
+ #include "llvm/Support/FileSystem.h"
++#include "llvm/Support/LLVMDriver.h"
+ #include "llvm/Support/MemoryBuffer.h"
+ #include "llvm/Support/Path.h"
+ #include "llvm/Support/Program.h"
+-#include "llvm/Support/Signals.h"
+ #include "llvm/Support/StringSaver.h"
+ #include "llvm/Support/WithColor.h"
+ #include "llvm/Support/raw_ostream.h"
+@@ -60,8 +60,8 @@
+   OS << clang::getClangToolFullVersion("clang-offload-bundler") << '\n';
+ }
+
+-int main(int argc, const char **argv) {
+-
++int clang_offload_bundler_main(int argc, char **argv,
++                               const llvm::ToolContext &ToolContext) {
+   cl::opt<bool> Help("h", cl::desc("Alias for -help"), cl::Hidden);
+
+   // Mark all our options with this category, everything else (except for
+@@ -149,9 +149,6 @@
+       "compression-level", cl::desc("Specify the compression level (integer)"),
+       cl::value_desc("n"), cl::Optional, cl::cat(ClangOffloadBundlerCategory));
+
+-  // Process commandline options and report errors
+-  sys::PrintStackTraceOnErrorSignal(argv[0]);
+-
+   cl::HideUnrelatedOptions(ClangOffloadBundlerCategory);
+   cl::SetVersionPrinter(PrintVersion);
+   cl::ParseCommandLineOptions(
+@@ -213,11 +210,11 @@
+   };
+
+   /// Path to the current binary.
+-  std::string BundlerExecutable = argv[0];
++  std::string BundlerExecutable = ToolContext.Path;
+
+   if (!llvm::sys::fs::exists(BundlerExecutable))
+     BundlerExecutable =
+-      sys::fs::getMainExecutable(argv[0], &BundlerExecutable);
++        sys::fs::getMainExecutable(ToolContext.Path, &BundlerExecutable);
+
+   // Find llvm-objcopy in order to create the bundle binary.
+   ErrorOr<std::string> Objcopy = sys::findProgramByName(
+diff --git a/llvm/BUILD.bazel b/llvm/BUILD.bazel
+--- a/llvm/BUILD.bazel
++++ b/llvm/BUILD.bazel
+@@ -6167,15 +6167,20 @@
+     ],
+ )
+
+-cc_binary(
+-    name = "llvm-offload-binary",
++cc_library(
++    name = "llvm-offload-binary-lib",
+     srcs = glob(["tools/llvm-offload-binary/*.cpp"]),
+-    stamp = 0,
+     deps = [
+         "//llvm:BinaryFormat",
+         "//llvm:Object",
+         "//llvm:Support",
+     ],
++)
++
++llvm_driver_cc_binary(
++    name = "llvm-offload-binary",
++    stamp = 0,
++    deps = [":llvm-offload-binary-lib"],
+ )
+
+ cc_binary(
+diff --git a/llvm/driver.bzl b/llvm/driver.bzl
+--- a/llvm/driver.bzl
++++ b/llvm/driver.bzl
+@@ -11,6 +11,8 @@
+ # Mapping from every tool to the cc_library that implements the tool's entrypoint.
+ _TOOLS = {
+     "clang-format": "//clang:clang-format-lib",
++    "clang-linker-wrapper": "//clang:clang-linker-wrapper-lib",
++    "clang-offload-bundler": "//clang:clang-offload-bundler-lib",
+     "clang-tidy": "//clang-tools-extra/clang-tidy:tool",
+     "clangd": "//clang-tools-extra/clangd:tool",
+     "clang-scan-deps": "//clang:clang-scan-deps-lib",
+@@ -33,6 +35,7 @@
+     "llvm-nm": "//llvm:llvm-nm-lib",
+     "llvm-objcopy": "//llvm:llvm-objcopy-lib",
+     "llvm-objdump": "//llvm:llvm-objdump-lib",
++    "llvm-offload-binary": "//llvm:llvm-offload-binary-lib",
+     "llvm-profdata": "//llvm:llvm-profdata-lib",
+     "llvm-rc": "//llvm:llvm-rc-lib",
+     "llvm-readobj": "//llvm:llvm-readobj-lib",
+diff --git a/llvm/tools/llvm-offload-binary/llvm-offload-binary.cpp b/llvm/tools/llvm-offload-binary/llvm-offload-binary.cpp
+--- a/llvm/tools/llvm-offload-binary/llvm-offload-binary.cpp
++++ b/llvm/tools/llvm-offload-binary/llvm-offload-binary.cpp
+@@ -13,6 +13,7 @@
+ //
+ //===----------------------------------------------------------------------===//
+
++#include "llvm/ADT/ArrayRef.h"
+ #include "llvm/ADT/StringExtras.h"
+ #include "llvm/BinaryFormat/Magic.h"
+ #include "llvm/Object/ArchiveWriter.h"
+@@ -22,42 +23,14 @@
+ #include "llvm/Support/CommandLine.h"
+ #include "llvm/Support/FileOutputBuffer.h"
+ #include "llvm/Support/FileSystem.h"
++#include "llvm/Support/LLVMDriver.h"
+ #include "llvm/Support/MemoryBuffer.h"
+ #include "llvm/Support/Path.h"
+-#include "llvm/Support/Signals.h"
+ #include "llvm/Support/StringSaver.h"
+ #include "llvm/Support/WithColor.h"
+
+ using namespace llvm;
+ using namespace llvm::object;
+-
+-static cl::opt<bool> Help("h", cl::desc("Alias for -help"), cl::Hidden);
+-
+-static cl::OptionCategory OffloadBinaryCategory("llvm-offload-binary options");
+-
+-static cl::opt<std::string> OutputFile("o", cl::desc("Write output to <file>."),
+-                                       cl::value_desc("file"),
+-                                       cl::cat(OffloadBinaryCategory));
+-
+-static cl::opt<std::string> InputFile(cl::Positional,
+-                                      cl::desc("Extract from <file>."),
+-                                      cl::value_desc("file"),
+-                                      cl::cat(OffloadBinaryCategory));
+-
+-static cl::list<std::string>
+-    DeviceImages("image",
+-                 cl::desc("List of key and value arguments. Required keywords "
+-                          "are 'file' and 'triple'."),
+-                 cl::value_desc("<key>=<value>,..."),
+-                 cl::cat(OffloadBinaryCategory));
+-
+-static cl::opt<bool>
+-    CreateArchive("archive",
+-                  cl::desc("Write extracted files to a static archive"),
+-                  cl::cat(OffloadBinaryCategory));
+-
+-/// Path of the current binary.
+-static const char *PackagerExecutable;
+
+ // Get a map containing all the arguments for the image. Repeated arguments will
+ // be placed in a comma separated list.
+@@ -86,7 +59,8 @@
+   return Error::success();
+ }
+
+-static Error bundleImages() {
++static Error bundleImages(StringRef OutputFile,
++                          ArrayRef<std::string> DeviceImages) {
+   SmallVector<OffloadBinary::OffloadingImage> AllImages;
+   for (StringRef Image : DeviceImages) {
+     BumpPtrAllocator Alloc;
+@@ -174,7 +148,9 @@
+   return Error::success();
+ }
+
+-static Error unbundleImages() {
++static Error unbundleImages(StringRef InputFile,
++                            ArrayRef<std::string> DeviceImages,
++                            bool CreateArchive, StringRef PackagerExecutable) {
+   ErrorOr<std::unique_ptr<MemoryBuffer>> BufferOrErr =
+       MemoryBuffer::getFileOrSTDIN(InputFile);
+   if (std::error_code EC = BufferOrErr.getError())
+@@ -266,8 +242,30 @@
+   return Error::success();
+ }
+
+-int main(int argc, const char **argv) {
+-  sys::PrintStackTraceOnErrorSignal(argv[0]);
++int llvm_offload_binary_main(int argc, char **argv, const llvm::ToolContext &) {
++  // Register these options only when the LLVM driver selects this tool.
++  cl::opt<bool> Help("h", cl::desc("Alias for -help"), cl::Hidden);
++
++  cl::OptionCategory OffloadBinaryCategory("llvm-offload-binary options");
++
++  cl::opt<std::string> OutputFile("o", cl::desc("Write output to <file>."),
++                                  cl::value_desc("file"),
++                                  cl::cat(OffloadBinaryCategory));
++
++  cl::opt<std::string> InputFile(
++      cl::Positional, cl::desc("Extract from <file>."), cl::value_desc("file"),
++      cl::cat(OffloadBinaryCategory));
++
++  cl::list<std::string> DeviceImages(
++      "image",
++      cl::desc("List of key and value arguments. Required keywords "
++               "are 'file' and 'triple'."),
++      cl::value_desc("<key>=<value>,..."), cl::cat(OffloadBinaryCategory));
++
++  cl::opt<bool> CreateArchive(
++      "archive", cl::desc("Write extracted files to a static archive"),
++      cl::cat(OffloadBinaryCategory));
++
+   cl::HideUnrelatedOptions(OffloadBinaryCategory);
+   cl::ParseCommandLineOptions(
+       argc, argv,
+@@ -276,7 +274,7 @@
+       "to create a fatbinary containing offloading code.\n");
+
+   if (sys::path::stem(argv[0]).ends_with("clang-offload-packager"))
+-    WithColor::warning(errs(), PackagerExecutable)
++    WithColor::warning(errs(), argv[0])
+         << "'clang-offload-packager' is deprecated. Use 'llvm-offload-binary' "
+            "instead.\n";
+
+@@ -285,7 +283,6 @@
+     return EXIT_SUCCESS;
+   }
+
+-  PackagerExecutable = argv[0];
+   auto reportError = [argv](Error E) {
+     logAllUnhandledErrors(std::move(E), WithColor::error(errs(), argv[0]));
+     return EXIT_FAILURE;
+@@ -298,12 +295,13 @@
+                           "input file are mutually exclusive."));
+
+   if (!OutputFile.empty()) {
+-    if (Error Err = bundleImages())
++    if (Error Err = bundleImages(OutputFile, DeviceImages))
+       return reportError(std::move(Err));
+   } else if (!InputFile.empty()) {
+-    if (Error Err = unbundleImages())
++    if (Error Err =
++            unbundleImages(InputFile, DeviceImages, CreateArchive, argv[0]))
+       return reportError(std::move(Err));
+   }
+
+   return EXIT_SUCCESS;
+ }

@@ -450,6 +450,17 @@ llvm.configure(targets = ["RISCV"])
 
 Requests from all modules are combined. Prebuilt compilers are unaffected.
 
+### GPU offload tools
+
+LLVM 23 source builds provide `@llvm//tools:clang-offload-bundler`,
+`@llvm//tools:clang-linker-wrapper`, and `@llvm//tools:llvm-offload-binary`.
+Clang can also invoke these tools inside sandboxed compilation actions.
+Prebuilt toolchains require an archive that includes the three executables.
+
+For HIP on AMD GPUs, enable the AMDGPU backend with
+`llvm.configure(targets = ["AMDGPU"])` when building from source.
+Supply the HIP headers, device libraries, and runtime separately.
+
 ### Starlark LLVM version variables
 
 The `@llvm-project` repository exposes LLVM version variables:

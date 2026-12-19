@@ -1,3 +1,16 @@
+load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
+
+# These tools have multicall entry points in the LLVM 23 overlay.
+OFFLOAD_TOOLS = [
+    "clang-linker-wrapper",
+    "clang-offload-bundler",
+    "llvm-offload-binary",
+] if int(LLVM_VERSION_MAJOR) == 23 else []
+
+# Clang invokes the wrapper during compilation. The wrapper itself runs Clang
+# and the bundler, which also looks for llvm-objcopy beside the driver.
+OFFLOAD_BINARIES = OFFLOAD_TOOLS + ["clang", "ld.lld", "lld", "llvm-objcopy"] if OFFLOAD_TOOLS else []
+
 TOOLCHAIN_BINARIES = [
     "c++filt",
     "clang",
@@ -48,4 +61,4 @@ TOOLCHAIN_BINARIES = [
     "llvm-symbolizer",
     "llvm-windres",
     "sancov",
-]
+] + OFFLOAD_TOOLS
