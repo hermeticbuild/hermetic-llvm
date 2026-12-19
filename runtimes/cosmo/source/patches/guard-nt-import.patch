@@ -1,0 +1,17 @@
+Keep the Windows import load after the IsMetal() check. Otherwise
+Clang hoists the load out of the signal lock loop and faults because
+the BIOS program headers omit the import address table.
+
+diff --git a/libc/intrin/terminatethisprocess.c b/libc/intrin/terminatethisprocess.c
+--- a/libc/intrin/terminatethisprocess.c
++++ b/libc/intrin/terminatethisprocess.c
+@@ -52,7 +52,8 @@
+   unsigned tid;
+   if (IsMetal())
+     return (tid = __get_tls()->tib_ptid) ? tid : 1;  // 0 means unlocked
+-  return __imp_GetCurrentThreadId();
++  typeof(__imp_GetCurrentThreadId) volatile *slot = &__imp_GetCurrentThreadId;
++  return (*slot)();
+ }
+ 
+ textwindows static bool __sig_trylock(void) {

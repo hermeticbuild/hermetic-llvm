@@ -41,6 +41,7 @@ def _cosmopolitan_impl(ctx):
             "//runtimes/cosmo/source/patches:elfwriter-resize.patch",
             "//runtimes/cosmo/source/patches:fixupobj-section-bound.patch",
             "//runtimes/cosmo/source/patches:getnameinfo.patch",
+            "//runtimes/cosmo/source/patches:guard-nt-import.patch",
             "//runtimes/cosmo/source/patches:libcxx.patch",
             "//runtimes/cosmo/source/patches:tlscc-filter.patch",
             "//runtimes/cosmo/source/patches:xnu-thread.patch",
