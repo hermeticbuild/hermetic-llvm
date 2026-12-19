@@ -57,6 +57,7 @@ load(":fdo_optimize_test.bzl", "cs_fdo_optimize_test", "fdo_optimize_test")
 load(":module_map_flags_test.bzl", "module_map_flags_test")
 load(":musl_header_generation_tests.bzl", "musl_header_generation_tests")
 load(":runtime_library_search_directories_test.bzl", "runtime_library_search_directories_test")
+load(":runtime_path_mapping_test.bzl", "runtime_path_mapping_test", "staged_module_map_check", "toolchain_requirements")
 load(":save_temps.bzl", "save_temps_files")
 load(":thin_lto_features_test.bzl", "thin_lto_features_test")
 load(":windows_msvc_artifacts.bzl", "windows_msvc_artifacts", "windows_msvc_native_test")
@@ -207,6 +208,58 @@ module_map_flags_test(
         "//conditions:default": [],
     }),
 )
+
+[
+    toolchain_requirements(
+        name = "toolchain_requirements_" + stage,
+        stage = stage,
+    )
+    for stage in [
+        "stage0",
+        "stage1",
+        "stage1_hosted",
+        "complete",
+    ]
+]
+
+runtime_path_mapping_test(
+    name = "runtime_path_mapping_test",
+    stages = [
+        ":toolchain_requirements_stage0",
+        ":toolchain_requirements_stage1",
+        ":toolchain_requirements_stage1_hosted",
+        ":toolchain_requirements_complete",
+    ],
+    tags = ["analysis"],
+    target_compatible_with = select({
+        "windows_msvc_abi": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+cc_library(
+    name = "staged_module_map_probe",
+    srcs = ["staged_module_map_probe.c"],
+    tags = ["manual"],
+)
+
+# Building these under --experimental_output_paths=strip checks the module maps.
+[
+    staged_module_map_check(
+        name = "staged_module_map_check_" + stage,
+        library = ":staged_module_map_probe",
+        stage = stage,
+        target_compatible_with = select({
+            "@platforms//os:linux": [],
+            "//conditions:default": ["@platforms//:incompatible"],
+        }),
+    )
+    for stage in [
+        "stage0",
+        "stage1",
+        "stage1_hosted",
+    ]
+]
 
 # Only Linux and macOS links get rpaths. PE/COFF has none (the toolchain
 # replaces rules_cc's runtime_library_search_directories feature with an empty
