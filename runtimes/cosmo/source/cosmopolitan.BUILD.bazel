@@ -1,23 +1,29 @@
 load("@llvm//:directory.bzl", "headers_directory")
 load("@llvm//runtimes/cosmo/source:loaders.bzl", "cosmo_ape_loaders")
 load("@llvm//runtimes/cosmo/source:runtime.bzl", "cosmo_sdk_tool", "cosmo_static_library", "cosmo_zip_assets")
-load("@llvm//runtimes/cosmo/source:sources.bzl", "SDK_TOOL_SRCS", "libcosmo_sources", "libcxx_sources")
+load("@llvm//runtimes/cosmo/source:sources.bzl", "DEFLATE_COPTS", "SDK_TOOL_SRCS", "libcosmo_sources", "libcxx_sources")
 load("@llvm//runtimes/cosmo/source:startup.bzl", "cosmo_stage1_tool", "cosmo_startup_files")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
-exports_files([
-    "LICENSE",
-    "ape/ape-m1.c",
-])
+exports_files(["ape/ape-m1.c"])
 
 filegroup(
-    name = "source_headers",
+    name = "startup_headers",
     srcs = glob(
         [
             "ape/**/*.h",
             "libc/**/*.h",
             "libc/**/*.inc",
             "libc/**/*.s",
+        ],
+        exclude = ["**/test/**"],
+    ),
+)
+
+filegroup(
+    name = "source_headers",
+    srcs = [":startup_headers"] + glob(
+        [
             "ctl/**/*",
             "dsp/**/*.h",
             "net/**/*.h",
@@ -43,7 +49,7 @@ cc_library(
     textual_hdrs = [":source_headers"],
 )
 
-cosmo_startup_files(headers = ":source_headers")
+cosmo_startup_files(headers = ":startup_headers")
 
 cosmo_ape_loaders()
 
@@ -59,6 +65,10 @@ headers_directory(
     visibility = ["//visibility:public"],
 )
 
+cosmo_stage1_tool("stage1_clang", "clang")
+
+cosmo_stage1_tool("loader_objcopy", "llvm-objcopy")
+
 cosmo_stage1_tool("archive_llvm_ar", "llvm-ar")
 
 cosmo_zip_assets()
@@ -72,6 +82,21 @@ cosmo_static_library(
 cosmo_static_library(
     name = "cxx",
     groups = libcxx_sources(),
+)
+
+# Pin zlib's LZ77 hash so zipobj and apelink produce identical compressed
+# bytes on execution CPUs with and without CRC32C instructions.
+cc_library(
+    name = "sdk_deflate",
+    srcs = ["third_party/zlib/deflate.c"],
+    conlyopts = ["-std=gnu17"],
+    copts = select(DEFLATE_COPTS),
+    local_defines = [
+        "CHROMIUM_ZLIB_NO_CASTAGNOLI",
+        "_COSMO_SOURCE",
+    ],
+    target_compatible_with = ["@llvm//constraints/libc:cosmo"],
+    deps = [":headers"],
 )
 
 [

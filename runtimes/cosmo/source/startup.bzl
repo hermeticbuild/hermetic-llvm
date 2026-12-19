@@ -1,20 +1,10 @@
 """Builds Cosmopolitan's CRT objects and linker scripts with Stage 1 Clang."""
 
 def _startup_file_impl(ctx):
-    source_root = ctx.label.workspace_root or "."
     linker_script = ctx.file.src.extension == "lds"
     args = ctx.actions.args()
     args.add("--target=" + ctx.attr.triple)
-    args.add_all([
-        "-nostdinc",
-        "-D_COSMO_SOURCE",
-        "-DSYSDEBUG",
-        '-DMODE="opt"',
-        "-iquote",
-        source_root,
-        "-isystem",
-        source_root + "/libc/isystem",
-    ])
+    args.add_all(["-nostdinc", "-D_COSMO_SOURCE", "-iquote", ctx.label.workspace_root or "."])
     args.add("-include", ctx.file.normalize)
     if linker_script:
         args.add_all(["-E", "-P", "-x", "c", "-D__LINKER__"])
@@ -47,7 +37,7 @@ def cosmo_stage1_tool(name, command):
     native.alias(
         name = name,
         actual = select({
-            "@llvm//platforms/config:" + platform: "@llvm//toolchain:stage1_" + platform + "/bin/" + command
+            "@llvm//platforms/config:" + platform: "@llvm//toolchain/bootstrap:stage1_" + platform + "/bin/" + command
             for platform in ["linux_aarch64", "linux_x86_64", "macos_aarch64", "macos_x86_64"]
         }),
         visibility = ["//visibility:private"],
@@ -60,9 +50,6 @@ def cosmo_startup_files(headers):
         headers: Filegroup containing Cosmopolitan's source headers.
     """
 
-    # Resolve the compiler after transitioning to the execution configuration.
-    cosmo_stage1_tool("startup_clang", "clang")
-
     # Only the x86-64 linker consumes the APE object from ape/ape.S.
     for cpu, name, src, out in [
         ("aarch64", "crt", "libc/crt/crt.S", "crt.o"),
@@ -73,7 +60,7 @@ def cosmo_startup_files(headers):
     ]:
         _startup_file(
             name = cpu + "_" + name,
-            clang = ":startup_clang",
+            clang = ":stage1_clang",
             headers = headers,
             normalize = "libc/integral/normalize.inc",
             out = "startup/" + cpu + "/" + out,

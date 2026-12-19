@@ -1,0 +1,29 @@
+C11 atomic_compare_exchange requires the desired value to have the
+pointer type of the atomic in maps.c and third_party/nsync/common.c.
+
+diff --git a/libc/intrin/maps.c b/libc/intrin/maps.c
+--- a/libc/intrin/maps.c
++++ b/libc/intrin/maps.c
+@@ -46,7 +46,8 @@
+ #define MASQUE    0x00fffffffffffff8
+ #define PTR(x)    ((uintptr_t)(x) & MASQUE)
+ #define TAG(x)    ROL((uintptr_t)(x) & ~MASQUE, 8)
+-#define ABA(p, t) ((uintptr_t)(p) | (ROR((uintptr_t)(t), 8) & ~MASQUE))
++#define ABA(p, t) \
++  ((struct Map *)((uintptr_t)(p) | (ROR((uintptr_t)(t), 8) & ~MASQUE)))
+ #define ROL(x, n) (((x) << (n)) | ((x) >> (64 - (n))))
+ #define ROR(x, n) (((x) >> (n)) | ((x) << (64 - (n))))
+ 
+diff --git a/third_party/nsync/common.c b/third_party/nsync/common.c
+--- a/third_party/nsync/common.c
++++ b/third_party/nsync/common.c
+@@ -155,7 +155,8 @@
+ #define MASQUE 0x00fffffffffffff8
+ #define PTR(x) ((uintptr_t)(x) & MASQUE)
+ #define TAG(x) ROL((uintptr_t)(x) & ~MASQUE, 8)
+-#define ABA(p, t) ((uintptr_t)(p) | (ROR((uintptr_t)(t), 8) & ~MASQUE))
++#define ABA(p, t) \
++  ((waiter *)((uintptr_t)(p) | (ROR((uintptr_t)(t), 8) & ~MASQUE)))
+ #define ROL(x, n) (((x) << (n)) | ((x) >> (64 - (n))))
+ #define ROR(x, n) (((x) >> (n)) | ((x) << (64 - (n))))
+ 

@@ -1,7 +1,5 @@
 """Builds the APE loaders from Cosmopolitan's ape/BUILD.mk recipes."""
 
-load(":startup.bzl", "cosmo_stage1_tool")
-
 def _ape_loader_impl(ctx):
     x86_64 = ctx.attr.cpu == "x86_64"
     objects = []
@@ -110,15 +108,13 @@ _ape_loader = rule(
 
 def cosmo_ape_loaders():
     """Declares both ELF loaders and the x86-64 Mach-O loader."""
-    cosmo_stage1_tool("loader_clang", "clang")
-    cosmo_stage1_tool("loader_objcopy", "llvm-objcopy")
     srcs = ["ape/start.S", "ape/loader.c", "ape/launch.S", "ape/systemcall.S"]
     headers = ["ape/ape.h", "libc/dce.h", "libc/macros.h"]
     _ape_loader(
         name = "ape_aarch64",
         bfd = "@cosmopolitan_sdk//:aarch64_bfd",
-        clang = ":loader_clang",
-        converter = "@llvm//prebuilt/cosmo:bootstrap_fixupobj",
+        clang = ":stage1_clang",
+        converter = "@llvm//prebuilt/cosmo:exec_fixupobj",
         cpu = "aarch64",
         elf = "ape-aarch64.elf",
         headers = headers,
@@ -130,8 +126,8 @@ def cosmo_ape_loaders():
     _ape_loader(
         name = "ape_x86_64",
         bfd = "@cosmopolitan_sdk//:x86_64_bfd",
-        clang = ":loader_clang",
-        converter = "@llvm//prebuilt/cosmo:bootstrap_objbincopy",
+        clang = ":stage1_clang",
+        converter = "@llvm//prebuilt/cosmo:exec_objbincopy",
         cpu = "x86_64",
         elf = "ape-x86_64.elf",
         headers = headers + ["libc/macho.h", "libc/sysv/consts/prot.h"],

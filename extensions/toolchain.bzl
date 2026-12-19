@@ -23,7 +23,7 @@ load("@llvm//toolchain/bootstrap:declare_toolchains.bzl", "declare_cc_toolchains
 
 {platforms}
 declare_cc_toolchains(execs = _EXECS)
-declare_toolchains(execs = _EXECS, targets = _TARGETS)
+declare_toolchains(execs = _EXECS, targets = _TARGETS, cosmo_targets = {cosmo_targets})
 """
 
 def _toolchains_repository_impl(rctx):
@@ -71,6 +71,10 @@ def _toolchain_impl(mctx):
     if not targets and not cosmo_targets:
         targets = SUPPORTED_TARGETS
         cosmo_targets = COSMO_TARGET_CPUS
+    elif cosmo_targets:
+        # The APE loader and Stage 1 compiler use the execution platform.
+        native_targets = [(os, cpu) for os, cpu in execs if os != "windows"]
+        targets = {platform: None for platform in targets + native_targets}.keys()
 
     platforms = _PLATFORMS_TEMPLATE.format(
         execs = _format_platform_list(execs),
@@ -79,7 +83,7 @@ def _toolchain_impl(mctx):
     _toolchains_repository(
         name = "llvm_toolchains",
         build_file_content = _BUILD_TEMPLATE.format(platforms = platforms, cosmo_targets = repr(cosmo_targets)),
-        bootstrap_build_file_content = _BOOTSTRAP_BUILD_TEMPLATE.format(platforms = platforms),
+        bootstrap_build_file_content = _BOOTSTRAP_BUILD_TEMPLATE.format(platforms = platforms, cosmo_targets = repr(cosmo_targets)),
     )
 
     # Report llvm_toolchains the way the root module uses the extension, so

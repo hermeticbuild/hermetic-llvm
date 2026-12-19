@@ -676,8 +676,8 @@ bzl_library(
         ":merged_resource_directory",
         ":selects",
         "//platforms:common",
-        "//runtimes/cosmo:host_tools",
         "//toolchain/args:resource_directory_args",
+        "//toolchain/llvm:cosmo_tools",
         "@bazel_features//:features",
     ],
 )
@@ -685,7 +685,10 @@ bzl_library(
 bzl_library(
     name = "selects",
     srcs = ["selects.bzl"],
-    deps = ["//platforms:common"],
+    deps = [
+        "//platforms:common",
+        "//runtimes/cosmo:host_tools",
+    ],
 )
 
 # keep

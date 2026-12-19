@@ -1,4 +1,5 @@
 load("//platforms:common.bzl", "SUPPORTED_EXECS")
+load("//runtimes/cosmo:host_tools.bzl", "APE_LOADERS")
 
 def _tool_repo(exec_os, exec_cpu):
     os_part = "darwin" if exec_os == "macos" else exec_os
@@ -81,15 +82,21 @@ def platform_resource_dir(exec_os, exec_cpu):
 def platform_resource_include_dir(exec_os, exec_cpu):
     return Label(_tool_repo(exec_os, exec_cpu) + ":builtin_resource_include_dir")
 
+def platform_cosmo_intrinsic_args(exec_os, exec_cpu):
+    return Label(_tool_repo(exec_os, exec_cpu) + ":cosmo_intrinsic_args")
+
 def platform_cc_tool_map(exec_os, exec_cpu):
     tool_repo = _tool_repo(exec_os, exec_cpu)
+    cosmo = {
+        "@llvm//constraints/libc:cosmo_without_fixupobj": Label(tool_repo + ":cosmo_bootstrap_tools"),
+        "@llvm//constraints/libc:cosmo": Label(tool_repo + ":cosmo_tools"),
+    } if (exec_os, exec_cpu) in APE_LOADERS else {}
 
     # Even though `tool_map` is exec-configured, this `select` happens under the target configuration.
     # That's because Bazel resolves the select before applying the exec transition, but if these targets
     # point at further aliases that use `select`, those will resolve according to the exec platform.
     # See https://github.com/bazelbuild/bazel/issues/27623#issuecomment-3529439585 for more details.
-    return select({
-        "@llvm//constraints/libc:cosmo": Label(tool_repo + ":cosmo_tools"),
+    return select(cosmo | {
         "@llvm//platforms/config:wasi_components": Label(tool_repo + ":wasi_component_tools_for_runtime"),
         "@platforms//os:uefi": Label(tool_repo + ":uefi_tools"),
         "@llvm//platforms/config:windows_x86_64_msvc": Label(tool_repo + ":tools_for_msvc_for_runtime"),

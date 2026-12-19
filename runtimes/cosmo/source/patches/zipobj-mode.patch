@@ -1,0 +1,50 @@
+The SDK records all regular ZIP assets as mode 0644. Let remote
+workers supply that mode regardless of the input executable bit.
+
+diff --git a/tool/build/zipobj.c b/tool/build/zipobj.c
+--- a/tool/build/zipobj.c
++++ b/tool/build/zipobj.c
+@@ -50,6 +50,7 @@
+ char *symbol_;
+ char *outpath_;
+ bool nocompress_;
++bool noexec_;
+ bool basenamify_;
+ int strip_components_;
+ const char *path_prefix_;
+@@ -77,6 +78,7 @@
+   -h              show help\n\
+   -o PATH         output path\n\
+   -0              disable compression\n\
++  -X              clear executable permissions on regular files\n\
+   -B              basename-ify zip filename\n\
+   -a ARCH         microprocessor architecture\n\
+   -N ZIPPATH      zip filename (defaults to input arg)\n\
+@@ -109,7 +111,7 @@
+ void GetOpts(int *argc, char ***argv) {
+   int opt;
+   yoink_ = "__zip_eocd";
+-  while ((opt = getopt(*argc, *argv, "?0nhBN:C:P:o:s:y:a:")) != -1) {
++  while ((opt = getopt(*argc, *argv, "?0nhXBN:C:P:o:s:y:a:")) != -1) {
+     switch (opt) {
+       case 'o':
+         outpath_ = optarg;
+@@ -133,6 +135,9 @@
+         break;
+       case 'C':
+         strip_components_ = atoi(optarg);
++        break;
++      case 'X':
++        noexec_ = true;
+         break;
+       case 'B':
+         basenamify_ = true;
+@@ -201,6 +206,8 @@
+       name = gc(xstrcat(name, '/'));
+     }
+   }
++  if (noexec_ && S_ISREG(st.st_mode))
++    st.st_mode &= ~0111;
+   elfwriter_zip(elf, name, name, strlen(name), map, st.st_size, st.st_mode,
+                 timestamp, timestamp, timestamp, nocompress_);
+   if (st.st_size) {

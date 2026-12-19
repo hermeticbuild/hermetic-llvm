@@ -39,7 +39,7 @@ def cosmo_link_args(cpu):
         data = [bfd],
         env = {
             "COSMO_BFD": "{bfd}",
-            "COSMO_FIXUP_OUTPUT": "{output_execpath}",
+            "COSMO_OUTPUT": "{output_execpath}",
         } | select({
             "//config:nostdlibxx_enabled": {},
             "//conditions:default": {"COSMO_LIBCXX": "1"},

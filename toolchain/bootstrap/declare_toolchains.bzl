@@ -3,11 +3,13 @@ load("@bazel_skylib//rules/directory:subdirectory.bzl", "subdirectory")
 load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
 load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
-load("//platforms:common.bzl", "MSVC_TARGET_BOOTSTRAP_SUPPORTED_EXECS", "SUPPORTED_TARGETS")
+load("//platforms:common.bzl", "COSMO_TARGET_CPUS", "MSVC_TARGET_BOOTSTRAP_SUPPORTED_EXECS", "SUPPORTED_TARGETS")
+load("//runtimes/cosmo:host_tools.bzl", "APE_LOADERS")
 load("//toolchain:cc_toolchain.bzl", "cc_toolchain")
 load("//toolchain:merged_resource_directory.bzl", "merged_resource_directory")
 load("//toolchain/args:resource_directory_args.bzl", "resource_directory_args")
 load("//toolchain/llvm:component_tools.bzl", "component_tools")
+load("//toolchain/llvm:cosmo_tools.bzl", "cosmo_intrinsics", "cosmo_tool_map", "declare_cosmo_toolchains")
 load(":bootstrap_binary.bzl", "bootstrap_binary", "bootstrap_directory")
 
 def _validate_static_library_tool(prefix):
@@ -24,14 +26,17 @@ def _exec_prefix(exec_os, exec_cpu):
 def _exec_platform_name(exec_os, exec_cpu):
     return _exec_prefix(exec_os, exec_cpu) + "_platform"
 
-def _declare_exec_platform(exec_os, exec_cpu):
-    native.platform(
-        name = _exec_platform_name(exec_os, exec_cpu),
-        constraint_values = [
-            "@platforms//cpu:" + exec_cpu,
-            "@platforms//os:" + exec_os,
-        ] + (["@llvm//constraints/libc:musl"] if exec_os == "linux" else []),
-    )
+def declare_exec_platforms():
+    """Declares one platform per compiler for both @llvm and @llvm_toolchains."""
+    for exec_os, exec_cpu in _default_execs(SUPPORTED_TARGETS):
+        native.platform(
+            name = _exec_platform_name(exec_os, exec_cpu),
+            constraint_values = [
+                "@platforms//cpu:" + exec_cpu,
+                "@platforms//os:" + exec_os,
+            ] + (["@llvm//constraints/libc:musl"] if exec_os == "linux" else []),
+            visibility = ["//visibility:public"],
+        )
 
 def _bootstrap_cc_tool(prefix, tool, bootstrap_binary_kwargs, *, capabilities = [], data = [], env = {}, symlink = True, allowlist_include_directories = []):
     binary = prefix + "/bin/" + tool
@@ -66,14 +71,14 @@ def _declare_resource_directory(name, destination, platform = None):
         subdirectories = ["include"],
     )
 
-def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_instrumented = False):
+def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_instrumented = False, cosmo_loader = None):
     if not prefix:
         prefix = _exec_prefix(exec_os, exec_cpu)
 
-    platform_name = _exec_platform_name(exec_os, exec_cpu)
+    platform = Label(":" + _exec_platform_name(exec_os, exec_cpu))
     bootstrap_binary_kwargs = {
         "fdo_profile": fdo_profile,
-        "platform": platform_name,
+        "platform": platform,
         "fdo_instrumented": fdo_instrumented,
         "visibility": ["//visibility:public"],
     }
@@ -211,6 +216,16 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
             "@rules_cc//cc/toolchains/actions:ar_actions": prefix + "/llvm-ar",
         },
     )
+    if cosmo_loader:
+        cosmo_tool_map(
+            name = prefix + "/cosmo_tools",
+            loader = cosmo_loader,
+            clang = prefix + "/bin/clang",
+            clangxx = prefix + "/bin/clang++",
+            base_tools = TOOLS_WITHOUT_LINKER | {
+                "@rules_cc//cc/toolchains/actions:ar_actions": prefix + "/llvm-ar",
+            },
+        )
 
     cc_tool_map(
         name = prefix + "/staged_tools_with_libtool",
@@ -258,7 +273,7 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
     _declare_resource_directory(
         name = prefix + "/clang_resource_directory",
         # TODO(zbarsky): Probably shouldn't force platform here.
-        platform = platform_name,
+        platform = platform,
         destination = prefix + "/lib/clang/{}".format(LLVM_VERSION_MAJOR),
     )
 
@@ -612,6 +627,7 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
         parent = "clang_resource_directory",
         path = "include",
     )
+    cosmo_intrinsics(":clang_resource_directory")
 
     for (exec_os, exec_cpu) in execs:
         exec_prefix = _exec_prefix(exec_os, exec_cpu)
@@ -620,7 +636,6 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
         stage3_prefix = "stage3_" + exec_prefix
         msvc_case_overlays = [] if exec_os == "windows" else ["@llvm//toolchain/args/windows/msvc:case_overlays"]
 
-        _declare_exec_platform(exec_os, exec_cpu)
         declare_tool_map(
             exec_os,
             exec_cpu,
@@ -633,10 +648,12 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
             prefix = stage2_prefix,
             fdo_instrumented = True,
         )
+        loader = APE_LOADERS.get((exec_os, exec_cpu))
         declare_tool_map(
             exec_os,
             exec_cpu,
             prefix = stage1_prefix,
+            cosmo_loader = loader,
         )
 
         for stage_name, tool_prefix in [
@@ -659,6 +676,10 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
                 link_directory = cc_toolchain_name + "_resource_directory",
             )
 
+            cosmo = {
+                "@llvm//constraints/libc:cosmo": tool_prefix + "/cosmo_tools",
+            } if loader and stage_name == "stage1" else {}
+
             # Even though `tool_map` has an exec transition, Bazel doesn't properly handle
             # binding a single `cc_toolchain` to multiple toolchains with different `exec_compatible_with`.
             # See https://github.com/bazelbuild/rules_cc/issues/299#issuecomment-2660340534
@@ -667,6 +688,10 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
                 supports_gnu_param_file_quoting = exec_os in ["linux", "macos"],
                 requires_compiler_param_files = exec_os == "windows",
                 extra_args = select({
+                    "@llvm//constraints/libc:cosmo": [
+                        ":cosmo_intrinsic_args",
+                        cc_toolchain_name + "_resource_directory_args_compile",
+                    ],
                     # UEFI has no runtimes to merge into a link directory, but
                     # its compiles still name the shared resource directory.
                     "@platforms//os:uefi": [cc_toolchain_name + "_resource_directory_args_compile"],
@@ -682,7 +707,7 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
                     ] + msvc_case_overlays,
                     "//conditions:default": [],
                 }),
-                tool_map = select({
+                tool_map = select(cosmo | {
                     "@llvm//platforms/config:wasi_components": ":%s/wasi_component_tools_for_runtime" % tool_prefix,
                     "@platforms//os:uefi": ":%s/uefi_tools" % tool_prefix,
                     "@llvm//platforms/config:windows_x86_64_msvc": ":%s/tools_for_msvc_for_runtime" % tool_prefix,
@@ -697,18 +722,28 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
                 }),
             )
 
-def declare_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
+def declare_toolchains(*, execs = None, targets = SUPPORTED_TARGETS, cosmo_targets = COSMO_TARGET_CPUS):
     """Declares toolchain() targets for the bootstrap cc_toolchains in this package.
 
     Args:
         execs: List of (os, arch) tuples describing exec platforms.
         targets: List of (os, arch) tuples describing target platforms.
+        cosmo_targets: Cosmopolitan target CPUs for Stage 1.
     """
     if not execs:
         execs = _default_execs(targets)
 
     for (exec_os, exec_cpu) in execs:
         for stage_name, target_setting in _STAGE_SETTINGS:
+            if stage_name == "stage1":
+                declare_cosmo_toolchains(
+                    "stage1_" + _exec_prefix(exec_os, exec_cpu),
+                    exec_os = exec_os,
+                    exec_cpu = exec_cpu,
+                    target_cpus = cosmo_targets,
+                    toolchain = _cc_toolchain_name(stage_name, exec_os, exec_cpu),
+                    target_setting = target_setting,
+                )
             for (target_os, target_cpu) in targets:
                 target_settings = [target_setting]
                 if target_os == "windows":

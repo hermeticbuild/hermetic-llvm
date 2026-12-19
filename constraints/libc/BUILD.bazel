@@ -22,6 +22,20 @@ constraint_value(
 constraint_setting(name = "cosmo_sdk")
 
 constraint_value(
+    name = "cosmo_bootstrap",
+    constraint_setting = ":cosmo_sdk",
+    visibility = ["//prebuilt/cosmo:__pkg__"],
+)
+
+config_setting(
+    name = "cosmo_without_fixupobj",
+    constraint_values = [
+        ":cosmo",
+        ":cosmo_bootstrap",
+    ],
+)
+
+constraint_value(
     name = "cosmo_source",
     constraint_setting = ":cosmo_sdk",
 )

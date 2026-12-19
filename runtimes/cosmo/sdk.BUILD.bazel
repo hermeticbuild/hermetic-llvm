@@ -31,18 +31,17 @@ exports_files(glob([
 [
     filegroup(
         name = target,
-        srcs = [file],
+        srcs = glob([file]),
     )
     for target, file in {
-        "aarch64_bfd": "bin/aarch64-linux-cosmo-ld",
+        "aarch64_bfd": "libexec/gcc/aarch64-linux-cosmo/*/ld",
         "aarch64_crt": "aarch64-linux-cosmo/lib/crt.o",
         "aarch64_script": "aarch64-linux-cosmo/lib/aarch64.lds",
-        "fixupobj": "bin/fixupobj",
-        "linux_aarch64_loader": "bin/ape-aarch64.elf",
+        "linux_aarch64_loader": "bin/ape-arm64.elf",
         "linux_x86_64_loader": "bin/ape-x86_64.elf",
         "macos_x86_64_loader": "bin/ape-x86_64.macho",
         "x86_64_ape": "x86_64-linux-cosmo/lib/ape.o",
-        "x86_64_bfd": "bin/x86_64-linux-cosmo-ld",
+        "x86_64_bfd": "libexec/gcc/x86_64-linux-cosmo/*/ld",
         "x86_64_crt": "x86_64-linux-cosmo/lib/crt.o",
         "x86_64_script": "x86_64-linux-cosmo/lib/ape.lds",
     }.items()

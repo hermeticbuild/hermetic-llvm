@@ -1,0 +1,81 @@
+In ape.S, emit the low 16 bits of the sector offset as GNU as does.
+LLVM's assembler rejects .globl after .weak and requires a previous
+section for .previous. Clang also checks inline assembly constraints
+in unused functions, so select the architecture before parsing them.
+
+diff --git a/libc/macros.h b/libc/macros.h
+--- a/libc/macros.h
++++ b/libc/macros.h
+@@ -57,7 +57,13 @@
+  .size	"\name",.-"\name"
+  .type	"\name",@function
+  .ifnb	\bnd
++#ifdef __aarch64__
++  .ifndef "__imp_\name"
++   .\bnd	"\name"
++  .endif
++#else
+   .\bnd	"\name"
++#endif
+  .endif
+  .ifnb	\vis
+   .\vis	"\name"
+diff --git a/libc/runtime/pc.internal.h b/libc/runtime/pc.internal.h
+--- a/libc/runtime/pc.internal.h
++++ b/libc/runtime/pc.internal.h
+@@ -211,6 +211,7 @@
+   __invert_memory_area(mm, pml4t, ps, size, pte_flags | PAGE_REFC);
+ }
+ 
++#ifdef __x86_64__
+ forceinline unsigned char inb(unsigned short port) {
+   unsigned char al;
+   asm volatile("inb\t%1,%0" : "=a"(al) : "dN"(port));
+@@ -222,6 +223,8 @@
+                : /* no inputs */
+                : "a"(byte), "dN"(port));
+ }
++
++#endif
+ 
+ #define __clear_page(page)                               \
+   ({                                                     \
+diff --git a/libc/thread/pthread_getname_np.c b/libc/thread/pthread_getname_np.c
+--- a/libc/thread/pthread_getname_np.c
++++ b/libc/thread/pthread_getname_np.c
+@@ -97,6 +97,7 @@
+       return ERANGE;
+     return 0;
+ 
++#ifdef __x86_64__
+   } else if (IsNetbsd() || IsOpenbsd()) {
+     int ax;
+     char cf;
+@@ -125,6 +126,7 @@
+     } else {
+       return __errno_host2linux(ax);
+     }
++#endif
+ 
+   } else {
+     return ENOSYS;
+diff --git a/libc/intrin/sys_sched_yield.S b/libc/intrin/sys_sched_yield.S
+--- a/libc/intrin/sys_sched_yield.S
++++ b/libc/intrin/sys_sched_yield.S
+@@ -114,4 +114,3 @@
+ #endif
+ 	end
+ 	.endfn	sys_sched_yield,globl
+-	.previous
+diff --git a/ape/ape.S b/ape/ape.S
+--- a/ape/ape.S
++++ b/ape/ape.S
+@@ -254,7 +254,7 @@
+ 	.code16
+ #if USE_SYMBOL_HACK
+ 	.byte	0x0f,0x1f,0207			// nop rdi binbase
+-	.short	(0x7c00-IMAGE_BASE_VIRTUAL)/512
++	.short	((0x7c00-IMAGE_BASE_VIRTUAL)/512)&0xffff
+ #endif
+ 	mov	$0x70000>>4,%di			// we need a stack
+ 	xor	%cx,%cx				// 0x7f000-0x80000

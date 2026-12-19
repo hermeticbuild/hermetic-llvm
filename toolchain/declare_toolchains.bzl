@@ -1,9 +1,9 @@
 load("@bazel_features//:features.bzl", "bazel_features")
 load("//platforms:common.bzl", "COSMO_TARGET_CPUS", "MSVC_TARGET_STAGE0_SUPPORTED_EXECS", "SUPPORTED_EXECS", "SUPPORTED_TARGETS")
-load("//runtimes/cosmo:host_tools.bzl", "APE_LOADERS")
 load("//toolchain:merged_resource_directory.bzl", "merged_resource_directory")
-load("//toolchain:selects.bzl", "platform_cc_tool_map", "platform_module_map", "platform_resource_dir", "platform_resource_include_dir")
+load("//toolchain:selects.bzl", "platform_cc_tool_map", "platform_cosmo_intrinsic_args", "platform_module_map", "platform_resource_dir", "platform_resource_include_dir")
 load("//toolchain/args:resource_directory_args.bzl", "resource_directory_args")
+load("//toolchain/llvm:cosmo_tools.bzl", "declare_cosmo_toolchains")
 load(":cc_toolchain.bzl", "cc_toolchain")
 
 def _cc_toolchain_name(exec_os, exec_cpu):
@@ -48,7 +48,7 @@ def declare_cc_toolchains(*, execs = SUPPORTED_EXECS):
             # Paths below describe the concrete execution filesystem. Keep
             # target semantics in //toolchain's ordered argument composition.
             extra_args = select({
-                "@llvm//constraints/libc:cosmo": [],
+                "@llvm//constraints/libc:cosmo": [platform_cosmo_intrinsic_args(exec_os, exec_cpu)],
                 # UEFI has no runtimes to merge into a link directory, but its
                 # compiles still need the shared builtin headers: the driver's
                 # default directory beside the compiler is not an input.
@@ -118,23 +118,14 @@ def declare_toolchains(*, execs = SUPPORTED_EXECS, targets = SUPPORTED_TARGETS, 
                     visibility = ["//visibility:public"],
                 )
 
-        if (exec_os, exec_cpu) in APE_LOADERS:
-            for target_cpu in cosmo_targets:
-                native.toolchain(
-                    name = exec_os + "_" + exec_cpu + "_to_cosmo_" + target_cpu,
-                    exec_compatible_with = [
-                        "@platforms//cpu:" + exec_cpu,
-                        "@platforms//os:" + exec_os,
-                    ],
-                    target_compatible_with = [
-                        "@platforms//cpu:" + target_cpu,
-                        "@llvm//constraints/libc:cosmo",
-                    ],
-                    target_settings = ["@llvm//toolchain:bootstrap_stage0_prebuilt_seed"],
-                    toolchain = cc_toolchain_name,
-                    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
-                    visibility = ["//visibility:public"],
-                )
+        declare_cosmo_toolchains(
+            exec_os + "_" + exec_cpu,
+            exec_os = exec_os,
+            exec_cpu = exec_cpu,
+            target_cpus = cosmo_targets,
+            toolchain = cc_toolchain_name,
+            target_setting = "@llvm//toolchain:bootstrap_stage0_prebuilt_seed",
+        )
 
     # Attach libc++ to user targets through the runtime toolchain in Bazel 9+.
     # Runtime builds must not depend on this toolchain themselves. WASI and

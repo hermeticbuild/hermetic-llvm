@@ -1,4 +1,4 @@
-"""Source membership and compile options from Cosmopolitan 4.0.2 BUILD.mk."""
+"""Source membership and compile options from Cosmopolitan 5.1.0 BUILD.mk."""
 
 _ZLIB_AARCH64_FLAGS = [
     "-DADLER32_SIMD_NEON",
@@ -6,8 +6,6 @@ _ZLIB_AARCH64_FLAGS = [
     "-DDEFLATE_SLIDE_HASH_NEON",
     "-DINFLATE_CHUNK_SIMD_NEON",
     "-DINFLATE_CHUNK_READ_64LE",
-    "-ffunction-sections",
-    "-fdata-sections",
 ]
 
 _ZLIB_X86_64_FLAGS = [
@@ -17,23 +15,24 @@ _ZLIB_X86_64_FLAGS = [
     "-DDEFLATE_SLIDE_HASH_SSE2",
     "-DINFLATE_CHUNK_SIMD_SSE2",
     "-DINFLATE_CHUNK_READ_64LE",
-    "-ffunction-sections",
-    "-fdata-sections",
 ]
+
+_ZLIB_NEON_FLAGS = ["-O3", "-DBUILD_NEON", "-march=armv8-a+aes+crc"]
+
+DEFLATE_COPTS = {
+    "@platforms//cpu:aarch64": _ZLIB_AARCH64_FLAGS + _ZLIB_NEON_FLAGS,
+    "@platforms//cpu:x86_64": _ZLIB_X86_64_FLAGS,
+}
 
 _GENERAL_REGS_ONLY_FLAGS = [
     "-D__MGENERAL_REGS_ONLY__",
     "-mgeneral-regs-only",
     "-ffreestanding",
-    "-fno-stack-protector",
-    "-fno-optimize-sibling-calls",
     "-fwrapv",
 ]
 
 _LIBUNWIND_FLAGS = [
     "-fexceptions",
-    "-ffunction-sections",
-    "-fdata-sections",
     "-D_LIBUNWIND_USE_DLADDR=0",
     "-D_LIBUNWIND_IS_BAREMETAL=1",
 ]
@@ -46,12 +45,11 @@ _TINYMATH_FLAGS = [
     "-fno-reciprocal-math",
     "-fno-associative-math",
     "-fno-finite-math-only",
+    "-fno-cx-limited-range",
 ]
 
 _SHARED_NEXGEN32E_ASM = [
     "libc/nexgen32e/checkstackalign.S",
-    "libc/nexgen32e/gc.S",
-    "libc/nexgen32e/gclongjmp.S",
     "libc/nexgen32e/kcp437.S",
     "libc/nexgen32e/khalfcache3.S",
     "libc/nexgen32e/ksha256.S",
@@ -64,628 +62,289 @@ _SHARED_NEXGEN32E_ASM = [
 ]
 
 _X86_64_INTRIN_ASM = [
-    "libc/intrin/fds_init.S",
     "libc/intrin/getcpuidbrand.S",
     "libc/intrin/interrupts.S",
     "libc/intrin/kpollnames.S",
     "libc/intrin/leaky.S",
     "libc/intrin/maps_init.S",
+    "libc/intrin/nocolor_init.S",
     "libc/intrin/pagesize_init.S",
     "libc/intrin/restore.S",
-    "libc/intrin/stackchkguard.S",
-    "libc/intrin/sys_sched_yield.S",
     "libc/intrin/sys_set_tls.S",
 ]
 
-_SIZE_OPTIMIZED_SOURCES = [
-    "libc/str/getzipcdircomment.c",
-    "libc/str/getzipcdircommentsize.c",
-    "libc/str/getzipcdiroffset.c",
-    "libc/str/getzipcdirrecords.c",
-    "libc/str/getzipcfilecompressedsize.c",
-    "libc/str/getzipcfilemode.c",
-    "libc/str/getzipcfileoffset.c",
-    "libc/str/getzipcfiletimestamps.c",
-    "libc/str/getzipcfileuncompressedsize.c",
-    "libc/str/getzipeocd.c",
-    "libc/str/getziplfilecompressedsize.c",
-    "libc/str/getziplfileuncompressedsize.c",
-    "net/http/categorizeip.c",
-    "net/http/gethttpheadername.c",
-    "net/http/getipcategoryname.c",
-    "net/http/isafrinicip.c",
-    "net/http/isanonymousip.c",
-    "net/http/isapnicip.c",
-    "net/http/isarinip.c",
-    "net/http/isdodip.c",
-    "net/http/islacnicip.c",
-    "net/http/ismulticastip.c",
-    "net/http/isripeip.c",
-    "net/http/istestnetip.c",
-]
+def _assembly_sources(cpu):
+    exclude = [
+        "libc/crt/**",
+        "libc/sysv/errfuns/*.S",
+        "libc/nt/API-MS-Win-Core-Memory-l1-1-6/**",
+        "libc/testlib/**",
+    ]
+    if cpu == "aarch64":
+        # The Clang port defines systemfive in libc/sysv/systemfive.S.
+        # Omit the other files that BUILD.mk replaces with libc/empty.s.
+        exclude += _X86_64_INTRIN_ASM + [
+            "libc/calls/*.S",
+            "libc/irq/*.S",
+            "libc/log/*.S",
+            "libc/nexgen32e/*.S",
+            "libc/proc/vforkjmp.S",
+            "libc/runtime/*.S",
+            "libc/vga/*.S",
+            "third_party/compiler_rt/nexgen32e/*.S",
+        ]
+        extra = _SHARED_NEXGEN32E_ASM + [
+            "libc/runtime/clone-linux.S",
+            "libc/runtime/ftrace-hook.S",
+            "libc/runtime/init.S",
+            "libc/runtime/sigsetjmp.S",
+            "libc/runtime/zipos.S",
+        ]
+    else:
+        exclude += [
+            "libc/intrin/aarch64/**",
+            "third_party/compiler_rt/sme-abi.S",
+        ]
+        extra = []
+    return native.glob([
+        "libc/**/*.S",
+        "third_party/compiler_rt/**/*.S",
+        "third_party/libunwind/*.S",
+        "third_party/openmp/util2.S",
+    ], exclude = exclude) + extra
 
-def libcosmo_sources():
-    return [
-        (
-            [],
-            native.glob([
-                "ctl/*.cc",
-                "dsp/audio/*.c",
-                "libc/calls/*.c",
-                "libc/dlopen/*.c",
-                "libc/elf/*.c",
-                "libc/irq/*.c",
-                "libc/log/*.c",
-                "libc/nexgen32e/*.c",
-                "libc/nt/*.S",
-                "libc/nt/API-MS-Win-Core-Realtime-l1-1-1/*.S",
-                "libc/nt/API-MS-Win-Core-Synch-l1-2-0/*.S",
-                "libc/nt/advapi32/*.S",
-                "libc/nt/comdlg32/*.S",
-                "libc/nt/gdi32/*.S",
-                "libc/nt/iphlpapi/*.S",
-                "libc/nt/kernel32/*.S",
-                "libc/nt/ntdll/*.S",
-                "libc/nt/pdh/*.S",
-                "libc/nt/psapi/*.S",
-                "libc/nt/shell32/*.S",
-                "libc/nt/user32/*.S",
-                "libc/nt/ws2_32/*.S",
-                "libc/proc/*.c",
-                "libc/runtime/*.c",
-                "libc/sock/*.S",
-                "libc/sock/*.c",
-                "libc/stdio/*.c",
-                "libc/str/*.c",
-                "libc/system/*.c",
-                "libc/sysv/*.S",
-                "libc/sysv/calls/*.S",
-                "libc/sysv/consts/*.S",
-                "libc/sysv/dos2errno/*.S",
-                "libc/sysv/errfuns/*.S",
-                "libc/thread/*.c",
-                "libc/x/*.c",
-                "net/http/*.c",
-                "third_party/compiler_rt/*.c",
-                "third_party/compiler_rt/nexgen32e/*.c",
-                "third_party/getopt/*.c",
-                "third_party/musl/*.c",
-                "third_party/regex/*.c",
-                "third_party/sed/*.c",
-                "third_party/tz/*.c",
-                "tool/args/*.c",
-            ], exclude = [
-                "**/*.greg.c",
-                "libc/calls/getloadavg-nt.c",
-                "libc/calls/gettimeofday.c",
-                "libc/calls/pledge-linux.c",
-                "libc/calls/sigaction.c",
-                "libc/calls/sigenter-freebsd.c",
-                "libc/calls/sigenter-netbsd.c",
-                "libc/calls/sigenter-openbsd.c",
-                "libc/calls/sigenter-xnu.c",
-                "libc/calls/siginfo2cosmo.c",
-                "libc/calls/termios2host.c",
-                "libc/log/checkfail.c",
-                "libc/log/watch.c",
-                "libc/runtime/cosmo2.c",
-                "libc/runtime/enable_tls.c",
-                "libc/stdio/dirstream.c",
-                "libc/stdio/fputc.c",
-                "libc/stdio/mt19937.c",
-                "libc/str/bcmp.c",
-                "libc/str/dosdatetimetounix.c",
-                "libc/str/iso8601.c",
-                "libc/str/iso8601us.c",
-                "libc/str/memset16.c",
-                "libc/str/wmemset.c",
-                "libc/sysv/errfun.S",
-                "net/http/formathttpdatetime.c",
-                "third_party/tz/localtime.c",
-            ] + _SIZE_OPTIMIZED_SOURCES) + [
-                "libc/dlopen/foreign_tramp.S",
-            ] + _SHARED_NEXGEN32E_ASM + [
-                "libc/nt/BCryptPrimitives/ProcessPrng.S",
-                "libc/nt/PowrProf/SetSuspendState.S",
-                "libc/proc/vfork.S",
-                "libc/runtime/clone-linux.S",
-                "libc/runtime/ftrace-hook.S",
-                "libc/runtime/init.S",
-                "libc/runtime/sigsetjmp.S",
-                "libc/runtime/zipos.S",
-                "libc/vga/readv-vga.c",
-                "libc/vga/tty-graph.c",
-                "libc/vga/vga-font-default.c",
-                "libc/vga/writev-vga.c",
-                "third_party/compiler_rt/comprt.S",
-            ] + select({
-                "@platforms//cpu:x86_64": native.glob([
-                    "libc/calls/*.S",
-                    "libc/irq/*.S",
-                    "libc/log/*.S",
-                    "libc/nexgen32e/*.S",
-                    "libc/vga/*.S",
-                    "third_party/compiler_rt/nexgen32e/*.S",
-                ], exclude = _SHARED_NEXGEN32E_ASM) + [
-                    "libc/calls/getloadavg-nt.c",
-                    "libc/calls/sigaction.c",
-                    "libc/runtime/clone-openbsd.S",
-                    "libc/runtime/clone-xnu.S",
-                    "libc/runtime/cosmo.S",
-                    "libc/runtime/efipostboot.S",
-                    "libc/runtime/fpreset.S",
-                    "libc/runtime/progname.S",
-                    "libc/runtime/enable_tls.c",
-                    "libc/sysv/errfun.S",
-                ],
-                "@platforms//cpu:aarch64": [],
-            }),
-        ),
-    ] + _zlib_source_groups() + [
-        (
-            _GENERAL_REGS_ONLY_FLAGS,
-            native.glob(["libc/**/*.greg.c"], exclude = [
-                "libc/fmt/itoa64fixed16.greg.c",
-                "libc/fmt/itoa64radix16.greg.c",
-                "libc/intrin/mman.greg.c",
+def _zlib_groups(cpu):
+    if cpu == "aarch64":
+        base = _ZLIB_AARCH64_FLAGS
+        variants = [
+            (_ZLIB_NEON_FLAGS, [
+                "third_party/zlib/crc32_simd_neon.c",
+                "third_party/zlib/deflate.c",
             ]),
-        ),
-        (
-            _GENERAL_REGS_ONLY_FLAGS + [
-                "-O3",
-            ],
-            [
-                "third_party/xed/x86ild.greg.c",
-            ],
-        ),
-        (
-            _GENERAL_REGS_ONLY_FLAGS + [
-                "-Os",
-            ],
-            [
-                "libc/intrin/mman.greg.c",
-            ],
-        ),
-        (
-            _GENERAL_REGS_ONLY_FLAGS + [
-                "-fno-jump-tables",
-            ],
-            [
-                "libc/fmt/itoa64fixed16.greg.c",
-                "libc/fmt/itoa64radix16.greg.c",
-            ],
-        ),
-        (
-            [
-                "-O0",
-            ],
-            [
-                "libc/runtime/cosmo2.c",
-            ],
-        ),
-        (
-            [
-                "-O2",
-            ],
-            [
-                "libc/calls/gettimeofday.c",
-                "libc/str/bcmp.c",
-            ],
-        ),
-        (
-            [
-                "-O2",
-                "-ffreestanding",
-                "-fno-stack-protector",
-            ],
-            [
-                "libc/intrin/timespectowindowstime.c",
-                "libc/intrin/timevaltowindowstime.c",
-                "libc/intrin/windowsdurationtotimespec.c",
-                "libc/intrin/windowsdurationtotimeval.c",
-                "libc/intrin/windowstimetotimespec.c",
-                "libc/intrin/windowstimetotimeval.c",
-            ],
-        ),
-        (
-            [
-                "-O3",
-            ],
-            [
-                "libc/stdio/fputc.c",
-                "libc/str/dosdatetimetounix.c",
-                "libc/str/iso8601.c",
-                "libc/str/iso8601us.c",
-                "libc/str/memset16.c",
-                "libc/str/wmemset.c",
-                "net/http/formathttpdatetime.c",
-            ],
-        ),
-        (
-            [
-                "-O3",
-                "-ffreestanding",
-            ],
-            [
-                "libc/calls/sigenter-freebsd.c",
-                "libc/calls/sigenter-netbsd.c",
-                "libc/calls/sigenter-openbsd.c",
-                "libc/calls/sigenter-xnu.c",
-                "libc/calls/siginfo2cosmo.c",
-                "libc/calls/termios2host.c",
-            ],
-        ),
-        (
-            [
-                "-O3",
-                "-ffreestanding",
-                "-fdata-sections",
-                "-ffunction-sections",
-            ],
-            [
-                "third_party/dlmalloc/dlmalloc.c",
-            ],
-        ),
-        (
-            [
-                "-Os",
-            ],
-            _SIZE_OPTIMIZED_SOURCES,
-        ),
-        (
-            [
-                "-Os",
-                "-fPIC",
-                "-ffreestanding",
-            ],
-            [
-                "libc/calls/pledge-linux.c",
-            ],
-        ),
-        (
-            [
-                "-fdata-sections",
-                "-ffunction-sections",
-            ],
-            [
-                "third_party/tz/localtime.c",
-            ],
-        ),
-        (
-            [
-                "-fdata-sections",
-                "-ffunction-sections",
-                "-fno-strict-aliasing",
-            ],
-            native.glob([
-                "third_party/openmp/*.cpp",
-            ]) + [
-                "third_party/openmp/util2.S",
-            ],
-        ),
-        (
-            [
-                "-fexceptions",
-            ],
-            native.glob([
-                "libc/mem/*.c",
+        ]
+    else:
+        base = _ZLIB_X86_64_FLAGS
+        variants = [
+            (["-O3", "-mpclmul", "-mavx512f", "-mvpclmulqdq", "-UCRC32_SIMD_SSE42_PCLMUL", "-DBUILD_AVX512"], [
+                "third_party/zlib/crc32_simd_avx512.c",
             ]),
-        ),
-        (
-            _LIBUNWIND_FLAGS,
-            native.glob([
-                "third_party/libunwind/*.S",
-                "third_party/libunwind/*.c",
+            (["-O3", "-msse4.2", "-mpclmul", "-UCRC32_SIMD_AVX512_PCLMUL", "-DBUILD_SSE42"], [
+                "third_party/zlib/crc32_simd_sse42.c",
+                "third_party/zlib/crc_folding.c",
             ]),
-        ),
-        (
-            _LIBUNWIND_FLAGS + [
-                "-fno-rtti",
-            ],
-            [
-                "third_party/libunwind/libunwind.cc",
-            ],
-        ),
-        (
-            [
-                "-ffreestanding",
-            ],
-            native.glob([
-                "third_party/xed/*.c",
-            ], exclude = [
-                "**/*.greg.c",
-            ]) + [
-                "libc/log/watch.c",
-                "third_party/puff/puff.c",
-            ] + select({
-                "@platforms//cpu:x86_64": [],
-                "@platforms//cpu:aarch64": [
-                    "libc/calls/getloadavg-nt.c",
-                ],
-            }),
-        ),
-        (
-            [
-                "-ffreestanding",
-                "-fdata-sections",
-                "-ffunction-sections",
-            ],
-            native.glob([
-                "third_party/nsync/*.c",
-                "third_party/nsync/mem/*.c",
-            ]) + [
-                "third_party/dlmalloc/dlmalloc_abort.c",
-                "third_party/dlmalloc/vespene.c",
-                "third_party/nsync/compat.S",
-            ],
-        ),
-        (
-            [
-                "-ffreestanding",
-                "-fno-jump-tables",
-                "-fpatchable-function-entry=0",
-                "-Os",
-                "-fno-stack-protector",
-            ],
-            [
-                "libc/intrin/x86.c",
-            ],
-        ),
-        (
-            [
-                "-ffreestanding",
-                "-fno-stack-protector",
-            ],
-            native.glob([
-                "libc/intrin/*.S",
-                "libc/intrin/*.c",
-            ], exclude = [
-                "**/*.greg.c",
-            ] + _X86_64_INTRIN_ASM + [
-                "libc/intrin/bzero.c",
-                "libc/intrin/cursor.c",
-                "libc/intrin/memcmp.c",
-                "libc/intrin/memmove.c",
-                "libc/intrin/mmap.c",
-                "libc/intrin/timespectowindowstime.c",
-                "libc/intrin/timevaltowindowstime.c",
-                "libc/intrin/tree.c",
-                "libc/intrin/windowsdurationtotimespec.c",
-                "libc/intrin/windowsdurationtotimeval.c",
-                "libc/intrin/windowstimetotimespec.c",
-                "libc/intrin/windowstimetotimeval.c",
-                "libc/intrin/x86.c",
-            ]) + select({
-                "@platforms//cpu:x86_64": _X86_64_INTRIN_ASM,
-                "@platforms//cpu:aarch64": native.glob([
-                    "libc/intrin/aarch64/*.S",
-                ]),
-            }),
-        ),
-        (
-            [
-                "-ffreestanding",
-                "-fno-stack-protector",
-                "-mgeneral-regs-only",
-            ],
-            native.glob([
-                "libc/sysv/*.c",
-            ], exclude = [
-                "**/*.greg.c",
-            ]),
-        ),
-        (
-            [
-                "-ffunction-sections",
-            ],
-            [
-                "libc/stdio/dirstream.c",
-                "libc/stdio/mt19937.c",
-            ],
-        ),
-        (
-            [
-                "-ffunction-sections",
-                "-fdata-sections",
-            ],
-            native.glob([
-                "third_party/double-conversion/*.cc",
-                "third_party/gdtoa/*.c",
-            ]) + [
-                "third_party/double-conversion/dubble.c",
-            ],
-        ),
-        _libcxx_source_group(),
-        (
-            [
-                "-ffunction-sections",
-                "-fdata-sections",
-                "-fexceptions",
-                "-frtti",
-                "-D_LIBCXXABI_BUILDING_LIBRARY",
-                "-D_LIBCPP_BUILDING_LIBRARY",
-            ],
-            native.glob([
-                "third_party/libcxxabi/*.cc",
-            ]),
-        ),
-        (
-            [
-                "-ffunction-sections",
-                "-ffreestanding",
-                "-fno-stack-protector",
-            ],
-            [
-                "libc/intrin/cursor.c",
-                "libc/intrin/mmap.c",
-                "libc/intrin/tree.c",
-            ],
-        ),
-        (
-            [
-                "-ffunction-sections",
-            ] + _TINYMATH_FLAGS,
-            [
-                "libc/tinymath/expl.c",
-                "libc/tinymath/loglq.c",
-            ],
-        ),
-        (
-            _TINYMATH_FLAGS,
-            native.glob([
-                "libc/tinymath/*.c",
-            ], exclude = [
-                "libc/tinymath/expl.c",
-                "libc/tinymath/loglq.c",
-                "libc/tinymath/lround.c",
-                "libc/tinymath/lroundf.c",
-                "libc/tinymath/lroundl.c",
-            ]),
-        ),
-        (
-            [
-                "-fno-builtin",
-            ] + _TINYMATH_FLAGS,
-            [
-                "libc/tinymath/lround.c",
-                "libc/tinymath/lroundf.c",
-                "libc/tinymath/lroundl.c",
-            ],
-        ),
-        (
-            [
-                "-fno-jump-tables",
-            ],
-            native.glob([
-                "libc/fmt/*.c",
-                "libc/str/*.cc",
-            ], exclude = [
-                "**/*.greg.c",
-                "libc/fmt/atoi.c",
-                "libc/fmt/formatint64thousands.c",
-                "libc/fmt/wcstol.c",
-                "libc/fmt/wcstoul.c",
-            ]),
-        ),
-        (
-            [
-                "-fno-jump-tables",
-                "-O3",
-            ],
-            [
-                "libc/fmt/formatint64thousands.c",
-            ],
-        ),
-        (
-            [
-                "-fno-jump-tables",
-                "-Os",
-            ],
-            [
-                "libc/fmt/atoi.c",
-                "libc/fmt/wcstol.c",
-                "libc/fmt/wcstoul.c",
-            ],
-        ),
-        (
-            [
-                "-fpie",
-                "-ffreestanding",
-                "-fno-stack-protector",
-            ],
-            [
-                "libc/intrin/bzero.c",
-                "libc/intrin/memcmp.c",
-                "libc/intrin/memmove.c",
-            ],
-        ),
-        (
-            [
-                "-mcmodel=large",
-            ],
-            select({
-                "@platforms//cpu:x86_64": [],
-                "@platforms//cpu:aarch64": [
-                    "libc/calls/sigaction.c",
-                    "libc/runtime/enable_tls.c",
-                ],
-            }),
-        ),
-        (
-            [
-                "-mgeneral-regs-only",
-            ],
-            [
-                "libc/log/checkfail.c",
-            ],
-        ),
-        (
-            [
-                "-std=gnu17",
-            ],
-            native.glob([
-                "third_party/tr/*.c",
-                "third_party/zlib/gz/*.c",
-            ]),
-        ),
+            (["-O3", "-mssse3"], ["third_party/zlib/adler32_simd.c"]),
+        ]
+    base = base + ["-std=gnu17"]
+    return [(base, ["third_party/zlib/*.c"])] + [
+        (base + flags, srcs)
+        for flags, srcs in variants
     ]
 
-def _zlib_source_groups():
-    groups = []
-    for cpu, flags, variants in [
-        ("aarch64", _ZLIB_AARCH64_FLAGS, [
-            (
-                ["-O3", "-DBUILD_NEON", "-march=armv8-a+aes+crc"],
-                ["third_party/zlib/crc32_simd_neon.c", "third_party/zlib/deflate.c"],
-            ),
-        ]),
-        ("x86_64", _ZLIB_X86_64_FLAGS, [
-            (
-                ["-O3", "-mpclmul", "-mavx512f", "-mvpclmulqdq", "-UCRC32_SIMD_SSE42_PCLMUL", "-DBUILD_AVX512"],
-                ["third_party/zlib/crc32_simd_avx512.c"],
-            ),
-            (
-                ["-O3", "-msse4.2", "-mpclmul", "-UCRC32_SIMD_AVX512_PCLMUL", "-DBUILD_SSE42"],
-                ["third_party/zlib/crc32_simd_sse42.c", "third_party/zlib/crc_folding.c"],
-            ),
-            (
-                ["-O3", "-mssse3"],
-                ["third_party/zlib/adler32_simd.c"],
-            ),
-        ]),
-    ]:
-        platform = "@platforms//cpu:" + cpu
-        other_platform = "@platforms//cpu:" + ("x86_64" if cpu == "aarch64" else "aarch64")
-        for extra_flags, srcs in variants:
-            groups.append((flags + extra_flags + ["-std=gnu17"], select({platform: srcs, other_platform: []})))
-        excluded = [src for _, srcs in variants for src in srcs]
-        groups.append((flags + ["-std=gnu17"], select({
-            platform: native.glob(["third_party/zlib/*.c"], exclude = excluded),
-            other_platform: [],
-        })))
-    return groups
-
-def _libcxx_source_group():
-    return (
-        [
-            "-ffunction-sections",
-            "-fdata-sections",
-            "-fexceptions",
-            "-frtti",
-            "-DLIBCXX_BUILDING_LIBCXXABI",
-            "-D_LIBCPP_BUILDING_LIBRARY",
-        ],
-        native.glob(["third_party/libcxx/**/*.cpp"]),
-    )
-
 def libcxx_sources():
-    return [_libcxx_source_group()]
+    flags = [
+        "-fexceptions",
+        "-frtti",
+        "-DLIBCXX_BUILDING_LIBCXXABI",
+        "-D_LIBCPP_BUILDING_LIBRARY",
+    ]
+
+    # Preserve libcxx/BUILD.mk's member order across the locale.cpp override.
+    errc = ["third_party/libcxx/errc.cpp"]
+    sources = native.glob(["third_party/libcxx/*.cpp"], exclude = errc) + native.glob([
+        "third_party/libcxx/fs/*.cpp",
+        "third_party/libcxx/ryu/*.cpp",
+    ]) + errc
+    locale = sources.index("third_party/libcxx/locale.cpp")
+    return [
+        (flags, sources[:locale]),
+        (flags + ["-O", "-g0"], [sources[locale]]),
+        (flags, sources[locale + 1:]),
+    ]
+
+def _compile_groups(cpu):
+    """Pairs of compile flags and file patterns. The last match wins."""
+    arm = cpu == "aarch64"
+    old_code = ["-fno-strict-aliasing", "-fno-strict-overflow"]
+    syscall = ["-ffreestanding", "-mgeneral-regs-only"]
+    tail_calls = ["-foptimize-sibling-calls"]
+    crc32c = ["-march=armv8.1-a+crc+aes"] if arm else ["-msse4.1", "-mcrc32", "-mpclmul"]
+    return [
+        ([], [
+            "dsp/audio/*.c",
+            "libc/**/*.c",
+            "libc/**/*.cc",
+            "net/http/*.c",
+            "third_party/double-conversion/*.cc",
+            "third_party/double-conversion/dubble.c",
+            "third_party/gdtoa/*.c",
+            "third_party/getopt/*.c",
+            "third_party/musl/*.c",
+            "third_party/regex/regerror.c",
+            "third_party/sed/*.c",
+            "third_party/tz/*.c",
+            "tool/args/*.c",
+        ]),
+        (old_code, ["third_party/regex/regcomp.c", "third_party/regex/regexec.c", "third_party/regex/tre-mem.c"]),
+        (old_code + ["-DCRT_HAS_128BIT"], ["third_party/compiler_rt/**/*.c"]),
+        (["-ffreestanding", "-fwrapv"], ["libc/nexgen32e/*.c"]),
+        (["-fexceptions", "-frtti", "-D_LIBCXXABI_BUILDING_LIBRARY", "-D_LIBCPP_BUILDING_LIBRARY", "-DHAVE___CXA_THREAD_ATEXIT_IMPL"], [
+            "third_party/libcxxabi/*.cc",
+        ]),
+        (["-fexceptions"], ["ctl/*.cc", "libc/mem/*.c"]),
+        (tail_calls + ["-fexceptions"], [
+            "libc/mem/_gc_free.c",
+            "libc/mem/aligned_alloc.c",
+            "libc/mem/free.c",
+            "libc/mem/malloc.c",
+            "libc/mem/malloc_usable_size.c",
+            "libc/mem/memalign.c",
+            "libc/mem/pvalloc.c",
+            "libc/mem/realloc.c",
+            "libc/mem/realloc_in_place.c",
+            "libc/mem/valloc.c",
+        ]),
+        (tail_calls + ["-fexceptions", "-ffreestanding"], ["libc/mem/calloc.c"]),
+        (_LIBUNWIND_FLAGS, ["third_party/libunwind/*.c"]),
+        (_LIBUNWIND_FLAGS + ["-fno-rtti"], ["third_party/libunwind/libunwind.cc"]),
+        # tr and zlib use K&R function definitions.
+        (["-std=gnu17"], ["third_party/tr/*.c", "third_party/zlib/gz/*.c"]),
+        (["-ffreestanding"], [
+            "libc/calls/mkunixpath.c",
+            "libc/intrin/ffs.c",
+            "libc/intrin/memset.c",
+            "libc/intrin/strcmp.c",
+            "libc/intrin/strlen.c",
+            "third_party/nsync/mem/*.c",
+            "third_party/puff/puff.c",
+            "third_party/xed/*.c",
+        ] + (["libc/calls/getloadavg-nt.c"] if arm else [])),
+        (["-ffreestanding", "-O"], ["third_party/nsync/*.c"]),
+        (["-ffreestanding", "-O3"], [
+            "libc/calls/sigenter-freebsd.c",
+            "libc/calls/sigenter-netbsd.c",
+            "libc/calls/sigenter-openbsd.c",
+            "libc/calls/sigenter-xnu.c",
+            "libc/calls/siginfo2cosmo.c",
+            "libc/calls/termios2host.c",
+        ]),
+        (tail_calls + ["-ffreestanding"], ["third_party/dlmalloc/dlmalloc_abort.c"]),
+        (tail_calls + ["-ffreestanding", "-O3"], ["third_party/dlmalloc/dlmalloc.c"]),
+        (["-ffreestanding", "-fPIC", "-Os"], ["libc/calls/pledge-linux.c"]),
+        (syscall, [
+            "libc/sysv/enosys.c",
+            "libc/sysv/errfun.c",
+            "libc/sysv/errloc.c",
+            "libc/sysv/linret.c",
+            "libc/sysv/sysret.c",
+        ]),
+        (syscall + (tail_calls + ["-Os", "-fomit-frame-pointer"] if arm else []), ["libc/sysv/sysv.c"]),
+        (["-ffreestanding", "-fno-jump-tables", "-Os"], ["libc/intrin/x86.c"]),
+        (["-ffreestanding", "-fpie"], ["libc/intrin/memmove.c"]),
+        (["-fpie"], [
+            "libc/intrin/bzero.c",
+            "libc/intrin/memcmp.c",
+            "libc/stdio/vcscanf.c",
+        ]),
+        (["-fpie", "-Os"], [
+            "libc/intrin/strerdoc.c",
+            "libc/intrin/strerrno.c",
+            "libc/sysv/errno-freebsd.c",
+            "libc/sysv/errno-netbsd.c",
+            "libc/sysv/errno-openbsd.c",
+            "libc/sysv/errno-windows.c",
+            "libc/sysv/errno-xnu.c",
+            "libc/sysv/errno.c",
+        ]),
+        (["-O0"], ["libc/runtime/cosmo2.c"]),
+        (["-O3"], [
+            "libc/stdio/fputc.c",
+            "libc/str/dosdatetimetounix.c",
+            "libc/str/iso8601*.c",
+            "libc/str/memset16.c",
+            "libc/str/wmemset.c",
+            "net/http/formathttpdatetime.c",
+        ]),
+        (["-Os"], [
+            "libc/str/getzipcdircomment*.c",
+            "libc/str/getzipcdiroffset.c",
+            "libc/str/getzipcdirrecords.c",
+            "libc/str/getzipcfile*.c",
+            "libc/str/getzipeocd.c",
+            "libc/str/getziplfile*.c",
+            "net/http/categorizeip.c",
+            "net/http/gethttpheadername.c",
+            "net/http/getipcategoryname.c",
+            "net/http/is*ip.c",
+        ]),
+        (_TINYMATH_FLAGS, ["libc/tinymath/*.c"]),
+        (_TINYMATH_FLAGS + ["-fno-builtin"], ["libc/tinymath/lround*.c"]),
+        (["-fno-jump-tables"], ["libc/fmt/*.c"]),
+        (tail_calls + ["-fno-jump-tables"], ["libc/fmt/zleb64.c"]),
+        (["-fno-jump-tables", "-O3"], ["libc/fmt/formatint64thousands.c"]),
+        (["-fno-jump-tables", "-Os"], ["libc/fmt/atoi.c", "libc/fmt/wcstol.c", "libc/fmt/wcstoul.c"]),
+        (["-mgeneral-regs-only"], ["libc/log/checkfail.c"]),
+        (_GENERAL_REGS_ONLY_FLAGS, ["libc/**/*.greg.c"]),
+        (_GENERAL_REGS_ONLY_FLAGS + ["-O3"], ["third_party/xed/x86ild.greg.c"]),
+        (_GENERAL_REGS_ONLY_FLAGS + ["-Os"], ["libc/intrin/mman.greg.c"]),
+        (_GENERAL_REGS_ONLY_FLAGS + ["-fno-jump-tables"], [
+            "libc/fmt/itoa64fixed16.greg.c",
+            "libc/fmt/itoa64radix16.greg.c",
+        ]),
+        (crc32c, ["libc/str/crc32c.cc"]),
+        (["-mcmodel=large"] if arm else [], ["libc/calls/sigaction.c", "libc/runtime/enable_tls.c"]),
+    ] + _zlib_groups(cpu)
+
+def libcosmo_sources():
+    """Assigns each source its final options from _compile_groups.
+
+    Returns:
+        (flags, srcs) pairs for cosmo_static_library.
+    """
+    cpus = ["aarch64", "x86_64"]
+    grouped = {}
+    intrin = {}
+    for cpu in cpus:
+        options = {src: () for src in _assembly_sources(cpu)}
+        for flags, patterns in _compile_groups(cpu):
+            flags = tuple(flags)
+            for src in native.glob(patterns, exclude = [
+                # threaded.c only defines __tls_index on AArch64.
+                # hostos.S already defines __tls_index on both CPUs.
+                "libc/nexgen32e/threaded.c",
+                "libc/testlib/**",
+                "third_party/sed/cmd.c",
+                "third_party/tr/cmd.c",
+            ]):
+                options[src] = flags
+
+        platform = "@platforms//cpu:" + cpu
+        for src, flags in options.items():
+            groups = intrin if src.startswith("libc/intrin/") else grouped
+            if flags not in groups:
+                groups[flags] = {"@platforms//cpu:" + arch: [] for arch in cpus}
+            groups[flags][platform].append(src)
+
+    # BFD uses the first definition indexed in libcosmo.a. Preserve package
+    # order for duplicate symbols such as operator new (libcxx before ctl)
+    # and __gxx_personality_v0 (libcxxabi before libc/intrin).
+    openmp = [(["-fno-strict-aliasing"], native.glob(["third_party/openmp/*.cpp"]))]
+    errfuns = [([], native.glob(["libc/sysv/errfuns/*.S"]))]
+    return openmp + libcxx_sources() + [
+        (list(flags), select(srcs))
+        for groups in [grouped, intrin]
+        for flags, srcs in groups.items()
+    ] + errfuns
 
 SDK_TOOL_SRCS = {
-    "apelink": ["tool/build/lib/parsesupportvector.c"],
+    "apelink": [
+        "third_party/haclstar/blake2b.c",
+        "third_party/haclstar/notice.c",
+        "tool/build/lib/parsesupportvector.c",
+    ],
     "fixupobj": [],
     "objbincopy": [],
     "pecheck": [],
+    "tlscc": [],
     "zipobj": [
         "tool/build/lib/elfwriter.c",
         "tool/build/lib/elfwriter_cargoculting.c",

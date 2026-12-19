@@ -1,4 +1,5 @@
 load("@llvm//:directory.bzl", "headers_directory")
+load("@llvm//toolchain/llvm:cosmo_tools.bzl", "cosmo_intrinsics")
 
 # Clang's builtin resource directory, identical in every minimal prebuilt.
 # Each installed compiler aliases these targets, so compile actions record the
@@ -21,3 +22,5 @@ headers_directory(
     )[0],
     visibility = ["//visibility:public"],
 )
+
+cosmo_intrinsics(src = ":builtin_resource_include_dir")

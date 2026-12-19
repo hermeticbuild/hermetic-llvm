@@ -558,6 +558,19 @@ jobs:
             //tools/case_insensitive_vfs:test \
             //tools/def_file_generator:test
 
+      - name: Test the source-built Cosmopolitan SDK and build the APE loaders and tools
+        if: matrix.os == 'ubuntu-latest' && matrix.bazel_version == '9.x'
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
+        run: |
+          bazel \
+            --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
+            --bazelrc=.bazelrc \
+            test \
+            --extra_toolchains=//toolchain:all,//toolchain/bootstrap:all \
+            //tests/cosmo:smoke_source_test \
+            //prebuilt/cosmo
+
       - name: Stop Bazel before saving repository cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bazel-repository-cache.outputs.cache-hit != 'true'
         env:

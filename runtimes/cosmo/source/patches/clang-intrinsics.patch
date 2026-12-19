@@ -1,0 +1,186 @@
+Select Clang intrinsic headers for direct internal includes. Use
+_Microarchitecture on the AVX2 string functions because Clang ignores
+#pragma GCC target.
+
+diff --git a/libc/intrin/pthread_pause_np.c b/libc/intrin/pthread_pause_np.c
+--- a/libc/intrin/pthread_pause_np.c
++++ b/libc/intrin/pthread_pause_np.c
+@@ -19,5 +19,5 @@
+ #ifdef _MSC_VER
+ #include <intrin.h>
+-#else
++#elif defined(__x86_64__) || defined(__i386__)
+ #include <xmmintrin.h>
+ #endif
+diff --git a/libc/intrin/tprecode8to16.c b/libc/intrin/tprecode8to16.c
+--- a/libc/intrin/tprecode8to16.c
++++ b/libc/intrin/tprecode8to16.c
+@@ -16,7 +16,6 @@
+ │ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR             │
+ │ PERFORMANCE OF THIS SOFTWARE.                                                │
+ ╚─────────────────────────────────────────────────────────────────────────────*/
+-#include <arm_neon.h>
+ #include <stdint.h>
+ #include <string.h>
+ #include "libc/dce.h"
+diff --git a/libc/str/memmem.c b/libc/str/memmem.c
+--- a/libc/str/memmem.c
++++ b/libc/str/memmem.c
+@@ -30,4 +30,3 @@
+ #if defined(__x86_64__) && !defined(__chibicc__)
+-#pragma GCC push_options
+-#pragma GCC target("avx2")
++_Microarchitecture("avx2")
+ static bool memmem_avx2(const unsigned char **h, const unsigned char *e,
+@@ -56,3 +55,2 @@
+ }
+-#pragma GCC pop_options
+ dontinline relegated static bool memmem_sse2(const unsigned char **h,
+diff --git a/libc/str/strcasestr.c b/libc/str/strcasestr.c
+--- a/libc/str/strcasestr.c
++++ b/libc/str/strcasestr.c
+@@ -29,4 +29,3 @@
+ #if defined(__x86_64__) && !defined(__chibicc__)
+-#pragma GCC push_options
+-#pragma GCC target("avx2")
++_Microarchitecture("avx2")
+ static bool strcasestr_avx2(const unsigned char **h, const unsigned char *n,
+@@ -67,3 +66,2 @@
+ }
+-#pragma GCC pop_options
+ dontinline relegated static bool strcasestr_sse2(const unsigned char **h,
+diff --git a/libc/str/strstr.c b/libc/str/strstr.c
+--- a/libc/str/strstr.c
++++ b/libc/str/strstr.c
+@@ -27,4 +27,3 @@
+ #if defined(__x86_64__) && !defined(__chibicc__)
+-#pragma GCC push_options
+-#pragma GCC target("avx2")
++_Microarchitecture("avx2")
+ static bool strstr_avx2(const unsigned char **h, const unsigned char *n,
+@@ -57,3 +56,2 @@
+ }
+-#pragma GCC pop_options
+ dontinline relegated static bool strstr_sse2(const unsigned char **h,
+diff --git a/libc/str/strstr16.c b/libc/str/strstr16.c
+--- a/libc/str/strstr16.c
++++ b/libc/str/strstr16.c
+@@ -27,4 +27,3 @@
+ #if defined(__x86_64__) && !defined(__chibicc__)
+-#pragma GCC push_options
+-#pragma GCC target("avx2")
++_Microarchitecture("avx2")
+ static bool strstr16_avx2(const char16_t **h, const char16_t *n, size_t l,
+@@ -57,3 +56,2 @@
+ }
+-#pragma GCC pop_options
+ dontinline relegated static bool strstr16_sse2(const char16_t **h,
+diff --git a/libc/str/wcsstr.c b/libc/str/wcsstr.c
+--- a/libc/str/wcsstr.c
++++ b/libc/str/wcsstr.c
+@@ -27,4 +27,3 @@
+ #if defined(__x86_64__) && !defined(__chibicc__)
+-#pragma GCC push_options
+-#pragma GCC target("avx2")
++_Microarchitecture("avx2")
+ static bool wcsstr_avx2(const wchar_t **h, const wchar_t *n, size_t l,
+@@ -57,3 +56,2 @@
+ }
+-#pragma GCC pop_options
+ dontinline relegated static bool wcsstr_sse2(const wchar_t **h,
+diff --git a/third_party/aarch64/arm_acle.internal.h b/third_party/aarch64/arm_acle.internal.h
+--- a/third_party/aarch64/arm_acle.internal.h
++++ b/third_party/aarch64/arm_acle.internal.h
+@@ -1,5 +1,7 @@
+ #if defined(__aarch64__) && !(__ASSEMBLER__ + __LINKER__ + 0)
+-#ifndef _GCC_ARM_ACLE_H
++#ifdef __clang__
++#include <arm_acle.h>
++#elif !defined(_GCC_ARM_ACLE_H)
+ #define _GCC_ARM_ACLE_H
+ #pragma GCC aarch64 "arm_acle.h"
+ #ifdef __cplusplus
+diff --git a/third_party/aarch64/arm_neon.internal.h b/third_party/aarch64/arm_neon.internal.h
+--- a/third_party/aarch64/arm_neon.internal.h
++++ b/third_party/aarch64/arm_neon.internal.h
+@@ -1,5 +1,7 @@
+ #if defined(__aarch64__) && !(__ASSEMBLER__ + __LINKER__ + 0)
+-#ifndef _AARCH64_NEON_H_
++#ifdef __clang__
++#include <arm_neon.h>
++#elif !defined(_AARCH64_NEON_H_)
+ #define _AARCH64_NEON_H_
+ #pragma GCC push_options
+ #pragma GCC target ("+nothing+simd")
+diff --git a/third_party/intel/emmintrin.internal.h b/third_party/intel/emmintrin.internal.h
+--- a/third_party/intel/emmintrin.internal.h
++++ b/third_party/intel/emmintrin.internal.h
+@@ -1,5 +1,7 @@
+ #if defined(__x86_64__) && !(__ASSEMBLER__ + __LINKER__ + 0)
+-#ifndef _EMMINTRIN_H_INCLUDED
++#ifdef __clang__
++#include <emmintrin.h>
++#elif !defined(_EMMINTRIN_H_INCLUDED)
+ #define _EMMINTRIN_H_INCLUDED
+ #include "third_party/intel/xmmintrin.internal.h"
+ #ifndef __SSE2__
+diff --git a/third_party/intel/immintrin.internal.h b/third_party/intel/immintrin.internal.h
+--- a/third_party/intel/immintrin.internal.h
++++ b/third_party/intel/immintrin.internal.h
+@@ -1,5 +1,7 @@
+ #if defined(__x86_64__) && !(__ASSEMBLER__ + __LINKER__ + 0)
+-#ifndef _IMMINTRIN_H_INCLUDED
++#ifdef __clang__
++#include <immintrin.h>
++#elif !defined(_IMMINTRIN_H_INCLUDED)
+ #define _IMMINTRIN_H_INCLUDED
+ #include "third_party/intel/x86gprintrin.internal.h"
+ #include "third_party/intel/mmintrin.internal.h"
+diff --git a/third_party/intel/smmintrin.internal.h b/third_party/intel/smmintrin.internal.h
+--- a/third_party/intel/smmintrin.internal.h
++++ b/third_party/intel/smmintrin.internal.h
+@@ -1,5 +1,7 @@
+ #if defined(__x86_64__) && !(__ASSEMBLER__ + __LINKER__ + 0)
+-#ifndef _SMMINTRIN_H_INCLUDED
++#ifdef __clang__
++#include <smmintrin.h>
++#elif !defined(_SMMINTRIN_H_INCLUDED)
+ #define _SMMINTRIN_H_INCLUDED
+ #include "third_party/intel/tmmintrin.internal.h"
+ #ifndef __SSE4_1__
+diff --git a/third_party/intel/tmmintrin.internal.h b/third_party/intel/tmmintrin.internal.h
+--- a/third_party/intel/tmmintrin.internal.h
++++ b/third_party/intel/tmmintrin.internal.h
+@@ -1,5 +1,7 @@
+ #if defined(__x86_64__) && !(__ASSEMBLER__ + __LINKER__ + 0)
+-#ifndef _TMMINTRIN_H_INCLUDED
++#ifdef __clang__
++#include <tmmintrin.h>
++#elif !defined(_TMMINTRIN_H_INCLUDED)
+ #define _TMMINTRIN_H_INCLUDED
+ #include "third_party/intel/pmmintrin.internal.h"
+ #ifndef __SSSE3__
+diff --git a/third_party/intel/wmmintrin.internal.h b/third_party/intel/wmmintrin.internal.h
+--- a/third_party/intel/wmmintrin.internal.h
++++ b/third_party/intel/wmmintrin.internal.h
+@@ -1,5 +1,7 @@
+ #if defined(__x86_64__) && !(__ASSEMBLER__ + __LINKER__ + 0)
+-#ifndef _WMMINTRIN_H_INCLUDED
++#ifdef __clang__
++#include <wmmintrin.h>
++#elif !defined(_WMMINTRIN_H_INCLUDED)
+ #define _WMMINTRIN_H_INCLUDED
+ #include "third_party/intel/emmintrin.internal.h"
+ #if !defined(__AES__) || !defined(__SSE2__)
+diff --git a/third_party/intel/x86gprintrin.internal.h b/third_party/intel/x86gprintrin.internal.h
+--- a/third_party/intel/x86gprintrin.internal.h
++++ b/third_party/intel/x86gprintrin.internal.h
+@@ -1,5 +1,7 @@
+ #if defined(__x86_64__) && !(__ASSEMBLER__ + __LINKER__ + 0)
+-#ifndef _X86GPRINTRIN_H_INCLUDED
++#ifdef __clang__
++#include <x86gprintrin.h>
++#elif !defined(_X86GPRINTRIN_H_INCLUDED)
+ #define _X86GPRINTRIN_H_INCLUDED
+ #if !defined _SOFT_FLOAT || defined __MMX__ || defined __SSE__
+ #pragma GCC push_options

@@ -1,7 +1,7 @@
-#include <stdio.h>
+#include <cosmo.h>
 
-#if __COSMOPOLITAN__ != 400000002
-#error Expected the Cosmopolitan 4.0.2 headers
+#if __COSMOPOLITAN__ != 501000000
+#error Expected the Cosmopolitan 5.1.0 headers
 #endif
 
 int exchange_c_tls(int next) {

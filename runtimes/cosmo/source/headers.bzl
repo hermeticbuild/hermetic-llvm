@@ -15,14 +15,8 @@ def _copy_sdk_headers(ctx):
                 directories.append((entry, destination + "/"))
                 continue
 
-            # tool/cosmocc/package.sh installs libc/isystem at the include
-            # root and libc/integral under libc before copying COSMOCC_HDRS.
-            source = destination
-            if not ctx.path(source).exists:
-                if destination.startswith("libc/"):
-                    source = "libc/integral/" + destination.removeprefix("libc/")
-                if not ctx.path(source).exists:
-                    source = "libc/isystem/" + destination
+            # package.sh installs libc/isystem at the include root.
+            source = destination if ctx.path(destination).exists else "libc/isystem/" + destination
             ctx.template("include/" + destination, source, executable = False)
         if not directories:
             return

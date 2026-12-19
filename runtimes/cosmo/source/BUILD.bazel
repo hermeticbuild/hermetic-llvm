@@ -7,6 +7,7 @@ bzl_library(
     srcs = ["runtime.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        "//toolchain/bootstrap:transition_settings",
         "//toolchain/runtimes:with_cfg_runtimes_common",
         "@rules_cc//cc:cc_binary",
         "@rules_cc//cc:cc_library",
@@ -29,7 +30,6 @@ bzl_library(
     name = "loaders",
     srcs = ["loaders.bzl"],
     visibility = ["//visibility:public"],
-    deps = [":startup"],
 )
 
 bzl_library(

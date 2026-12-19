@@ -22,7 +22,7 @@ exports_files(
 
 cc_runtime_stage1_hosted_binary(
     name = "ape-macos-arm64",
-    srcs = ["@cosmopolitan_sdk//:bin/ape-m1.c"],
+    srcs = ["@cosmopolitan_source//:ape/ape-m1.c"],
     copts = ["-O2"],
     target_compatible_with = [
         "@platforms//cpu:aarch64",
@@ -50,9 +50,10 @@ bzl_library(
     bootstrap_binary(
         name = "llvm_" + cpu,
         actual = "@llvm-project//llvm:llvm",
-        cosmopolitan = True,
         platform = "//platforms:cosmo_" + cpu + "_source",
+        source_backed = True,
         tags = ["manual"],
+        thin_lto = False,
     )
     for cpu in COSMO_TARGET_CPUS
 ]
@@ -60,7 +61,6 @@ bzl_library(
 apify_with_source_loaders(
     name = "llvm",
     aarch64 = ":llvm_aarch64",
-    apelink = "//prebuilt/cosmo:apelink",
     tags = ["manual"],
     visibility = ["//visibility:public"],
     x86_64 = ":llvm_x86_64",
@@ -131,7 +131,7 @@ COMPANION_LIBRARIES = [
             "@cosmopolitan_source//:cxx",
         ],
         tags = ["manual"],
-        target_platform = "//platforms:linux_" + cpu + "_musl",
+        target_platform = "//platforms:cosmo_" + cpu + "_source",
     )
     for cpu in COSMO_TARGET_CPUS
 ]

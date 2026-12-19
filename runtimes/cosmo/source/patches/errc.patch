@@ -1,0 +1,26 @@
+Restore libc++'s conversion from errc to error_condition. The additional
+error_code constructor makes C++17 comparisons ambiguous, and the errc
+equality overload ignores the error category.
+
+diff --git include/third_party/libcxx/__system_error/error_code.h include/third_party/libcxx/__system_error/error_code.h
+--- include/third_party/libcxx/__system_error/error_code.h
++++ include/third_party/libcxx/__system_error/error_code.h
+@@ -46,7 +46,6 @@
+ 
+ public:
+   _LIBCPP_HIDE_FROM_ABI error_code() _NOEXCEPT : __val_(0), __cat_(&system_category()) {}
+-  _LIBCPP_HIDE_FROM_ABI error_code(errc __val) _NOEXCEPT : __val_(__errc_to_err(__val)), __cat_(&system_category()) {}
+   _LIBCPP_HIDE_FROM_ABI error_code(int __val, const error_category& __cat) _NOEXCEPT : __val_(__errc_to_err((errc)__val)), __cat_(&__cat) {}
+   _LIBCPP_HIDE_FROM_ABI error_code(errc __val, const error_category& __cat) _NOEXCEPT : __val_(__errc_to_err(__val)), __cat_(&__cat) {}
+ 
+@@ -92,10 +91,6 @@
+ 
+ inline _LIBCPP_HIDE_FROM_ABI bool operator==(const error_code& __x, const error_code& __y) _NOEXCEPT {
+   return __x.category() == __y.category() && __x.value() == __y.value();
+-}
+-
+-inline _LIBCPP_HIDE_FROM_ABI bool operator==(const error_code& __x, errc __y) _NOEXCEPT {
+-  return __x == error_code(__y, __x.category());
+ }
+ 
+ inline _LIBCPP_HIDE_FROM_ABI bool operator==(const error_code& __x, const error_condition& __y) _NOEXCEPT {

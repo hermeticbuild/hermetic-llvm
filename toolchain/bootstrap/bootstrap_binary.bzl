@@ -26,12 +26,10 @@ def _bootstrap_transition_impl(settings, attr):
         fail("fdo_profile and fdo_instrumented are mutually exclusive")
 
     features = settings["//command_line_option:features"]
-    cxxopt = settings["//command_line_option:cxxopt"]
-    if getattr(attr, "cosmopolitan", False):
-        # The 4.0.2 SDK libc++ needs rewritten comparisons for std::errc.
-        cxxopt = cxxopt + ["-std=c++20"]
 
     if source_backed:
+        lto = ["thin_lto"] if getattr(attr, "thin_lto", True) else []
+        features = _append_unique(features, _LLVM_TOOL_FEATURES + lto)
         bootstrap_stage = "stage1_from_source"
     else:
         bootstrap_stage = "stage0_prebuilt_seed"
@@ -41,8 +39,7 @@ def _bootstrap_transition_impl(settings, attr):
         "//toolchain:runtime_stage": "complete",
         "//toolchain:bootstrap_stage": bootstrap_stage,
         "//command_line_option:compilation_mode": "opt",
-        "//command_line_option:cxxopt": cxxopt,
-        "//command_line_option:features": _append_unique(features, _LLVM_TOOL_FEATURES + ["thin_lto"]) if source_backed else features,
+        "//command_line_option:features": features,
         "//command_line_option:fdo_instrument": "." if fdo_instrumented else None,
         "//command_line_option:cs_fdo_instrument": None,
         "//config:fdo_instrumentation": "frontend" if fdo_instrumented else "ir",
@@ -62,7 +59,6 @@ def _bootstrap_transition_impl(settings, attr):
 bootstrap_transition = transition(
     implementation = _bootstrap_transition_impl,
     inputs = [
-        "//command_line_option:cxxopt",
         "//command_line_option:features",
         "//command_line_option:platforms",
     ],
@@ -71,7 +67,6 @@ bootstrap_transition = transition(
         "//command_line_option:fdo_instrument",
         "//command_line_option:cs_fdo_instrument",
         "//config:fdo_instrumentation",
-        "//command_line_option:cxxopt",
         "//command_line_option:fdo_profile",
         "//command_line_option:features",
         "//command_line_option:platforms",
@@ -122,12 +117,13 @@ bootstrap_binary = rule(
             default = None,
             doc = "If set, build the actual binary for this platform instead of the incoming target platform.",
         ),
-        "cosmopolitan": attr.bool(
-            doc = "Build LLVM with the C++ standard required by Cosmopolitan's libc++.",
+        "thin_lto": attr.bool(
+            default = True,
+            doc = "Add the thin_lto feature when building with the Stage 1 compiler.",
         ),
         "source_backed": attr.bool(
             default = False,
-            doc = "If set, build with the source-built Stage 1 toolchain and ThinLTO even without FDO.",
+            doc = "If set, build with the Stage 1 toolchain even without FDO.",
         ),
         "symlink": attr.bool(
             default = True,

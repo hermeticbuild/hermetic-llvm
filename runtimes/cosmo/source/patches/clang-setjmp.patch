@@ -1,0 +1,109 @@
+Clang requires void ** for __builtin_setjmp on x86-64 and does not
+implement it on AArch64. Use libc's jump buffer for pthread exit.
+demangle.c runs in .privileged and needs its longjmp entry there too.
+
+diff --git a/libc/thread/posixthread.internal.h b/libc/thread/posixthread.internal.h
+--- a/libc/thread/posixthread.internal.h
++++ b/libc/thread/posixthread.internal.h
+@@ -85,7 +85,7 @@
+   uint64_t pt_blkmask;
+   int64_t pt_event;
+   locale_t pt_locale;
+-  intptr_t pt_exiter[5];
++  jmp_buf pt_exiter;
+   pthread_attr_t pt_attr;
+   atomic_bool pt_intoff;
+ };
+diff --git a/libc/thread/pthread_create.c b/libc/thread/pthread_create.c
+--- a/libc/thread/pthread_create.c
++++ b/libc/thread/pthread_create.c
+@@ -176,7 +176,7 @@
+   }
+ 
+   // set long jump handler so pthread_exit can bring control back here
+-  if (!__builtin_setjmp(pt->pt_exiter)) {
++  if (!setjmp(pt->pt_exiter)) {
+     // setup signals for new thread
+     pt->pt_attr.__sigmask &= ~(1ull << (SIGTHR - 1));
+     if (IsWindows() || IsMetal()) {
+diff --git a/libc/thread/pthread_exit.c b/libc/thread/pthread_exit.c
+--- a/libc/thread/pthread_exit.c
++++ b/libc/thread/pthread_exit.c
+@@ -158,7 +158,7 @@
+   }
+ 
+   // this is a child thread
+-  __builtin_longjmp(pt->pt_exiter, 1);
++  longjmp(pt->pt_exiter, 1);
+ }
+ 
+ __weak_reference(pthread_exit, thrd_exit);
+diff --git a/libc/runtime/winmain.greg.c b/libc/runtime/winmain.greg.c
+--- a/libc/runtime/winmain.greg.c
++++ b/libc/runtime/winmain.greg.c
+@@ -97,7 +97,7 @@
+                   void *) wontreturn;
+ 
+ bool __winmain_isfork;
+-intptr_t __winmain_jmpbuf[5];
++void *__winmain_jmpbuf[5];
+ struct CosmoTib *__winmain_tib;
+ extern atomic_ulong __fake_process_signals;
+ 
+diff --git a/libc/proc/fork-nt.c b/libc/proc/fork-nt.c
+--- a/libc/proc/fork-nt.c
++++ b/libc/proc/fork-nt.c
+@@ -68,7 +68,7 @@
+ 
+ extern long __klog_handle;
+ extern bool __winmain_isfork;
+-extern intptr_t __winmain_jmpbuf[5];
++extern void *__winmain_jmpbuf[5];
+ extern struct CosmoTib *__winmain_tib;
+ 
+ __msabi extern typeof(MapViewOfFileEx) *const __imp_MapViewOfFileEx;
+diff --git a/libc/intrin/demangle.c b/libc/intrin/demangle.c
+--- a/libc/intrin/demangle.c
++++ b/libc/intrin/demangle.c
+@@ -97,9 +97,15 @@
+ 
+ #define DEMANGLE_NO_FLOATING_POINT
+ 
+-typedef intptr_t jmp_buf[5];
++#if defined(__clang__) && defined(__aarch64__)
++#include "libc/runtime/runtime.h"
++#define longjmp _longjmp
++#define setjmp _setjmp
++#else
++typedef void *jmp_buf[5];
+ #define longjmp __builtin_longjmp
+ #define setjmp __builtin_setjmp
++#endif
+ 
+ #define ASSERT(x)	    (void)0
+ 
+diff --git a/libc/nexgen32e/longjmp.S b/libc/nexgen32e/longjmp.S
+--- a/libc/nexgen32e/longjmp.S
++++ b/libc/nexgen32e/longjmp.S
+@@ -25,9 +25,13 @@
+ //	@noreturn
+ //	@see	siglongjmp()
+ 	.ftrace1
+-longjmp:beg
++longjmp:
+ 	.ftrace2
+-_longjmp:
++	jmp	_longjmp
++	.endfn	longjmp,globl
++
++	.privileged
++_longjmp:beg
+ #ifdef __x86_64__
+ 	mov	%esi,%eax
+ 	test	%eax,%eax
+@@ -61,5 +65,4 @@
+ #error "unsupported architecture"
+ #endif
+ 	end
+-	.endfn	longjmp,globl
+ 	.endfn	_longjmp,globl

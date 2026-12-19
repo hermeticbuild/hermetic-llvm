@@ -15,6 +15,7 @@ bzl_library(
         ":cosmo_tools",
         "//:directory",
         "//runtimes:module_map",
+        "//runtimes/cosmo:host_tools",
         "//toolchain:selects",
         "@bazel_lib//lib:copy_file",
         "@bazel_skylib//rules:native_binary",
@@ -40,7 +41,10 @@ bzl_library(
     srcs = ["cosmo_tools.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        "//:directory",
+        "//runtimes:module_map",
         "//runtimes/cosmo:host_tools",
+        "@bazel_lib//lib:copy_to_directory",
         "@rules_cc//cc/toolchains:toolchain_rules",
     ],
 )

@@ -1,14 +1,14 @@
+AF_INET6 varies by host in Cosmopolitan and cannot be a case label.
+
 diff --git a/third_party/musl/getnameinfo.c b/third_party/musl/getnameinfo.c
 --- a/third_party/musl/getnameinfo.c
 +++ b/third_party/musl/getnameinfo.c
-@@ -175,14 +175,14 @@
+@@ -175,14 +175,12 @@
  	unsigned char *a;
  	unsigned scopeid;
  
 -	switch (af) {
 -	case AF_INET:
-+	/* AF_* values are resolved from runtime syscons in cosmo; keep the
-+	 * comparisons dynamic rather than relying on switch case constants. */
 +	if (af == AF_INET) {
  		a = (void *)&((struct sockaddr_in *)sa)->sin_addr;
  		if (sl < sizeof(struct sockaddr_in)) return EAI_FAMILY;
@@ -20,7 +20,7 @@ diff --git a/third_party/musl/getnameinfo.c b/third_party/musl/getnameinfo.c
  		a = (void *)&((struct sockaddr_in6 *)sa)->sin6_addr;
  		if (sl < sizeof(struct sockaddr_in6)) return EAI_FAMILY;
  		if (memcmp(a, "\0\0\0\0\0\0\0\0\0\0\xff\xff", 12))
-@@ -190,8 +190,7 @@
+@@ -190,8 +188,7 @@
  		else
  			mkptr4(ptr, a+12);
  		scopeid = ((struct sockaddr_in6 *)sa)->sin6_scope_id;
