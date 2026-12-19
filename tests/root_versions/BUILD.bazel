@@ -1,0 +1,13 @@
+load(
+    ":root_versions_test.bzl",
+    "keeps_every_version_without_a_tag_test",
+    "keeps_requested_versions_in_supported_order_test",
+)
+
+keeps_every_version_without_a_tag_test(
+    name = "keeps_every_version_without_a_tag_test",
+)
+
+keeps_requested_versions_in_supported_order_test(
+    name = "keeps_requested_versions_in_supported_order_test",
+)

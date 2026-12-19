@@ -38,3 +38,9 @@ bzl_library(
     visibility = ["//extensions:__pkg__"],
     deps = [":llvm_project_common"],
 )
+
+bzl_library(
+    name = "root_versions",
+    srcs = ["root_versions.bzl"],
+    visibility = ["//:__subpackages__"],
+)
