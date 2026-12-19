@@ -1,0 +1,12 @@
+load("@llvm//:defs.bzl", "exec_test")
+load("@llvm//tools:defs.bzl", "OFFLOAD_BINARIES")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+exec_test(
+    name = "hip_test",
+    srcs = ["hip_test.sh"],
+    args = ["$(rootpath //tools:clang++)"],
+    rule = sh_test,
+    target_compatible_with = [] if OFFLOAD_BINARIES else ["@platforms//:incompatible"],
+    tools = ["//tools:clang++"] + ["//tools:" + tool for tool in OFFLOAD_BINARIES],
+)

@@ -8,6 +8,7 @@ load("//toolchain:cc_toolchain.bzl", "cc_toolchain")
 load("//toolchain:merged_resource_directory.bzl", "merged_resource_directory")
 load("//toolchain/args:resource_directory_args.bzl", "resource_directory_args")
 load("//toolchain/llvm:component_tools.bzl", "component_tools")
+load("//tools:defs.bzl", "OFFLOAD_BINARIES", "OFFLOAD_TOOLS")
 load(":bootstrap_binary.bzl", "bootstrap_binary", "bootstrap_directory")
 
 def _validate_static_library_tool(prefix):
@@ -262,13 +263,19 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
         destination = prefix + "/lib/clang/{}".format(LLVM_VERSION_MAJOR),
     )
 
+    for tool in OFFLOAD_TOOLS:
+        bootstrap_binary(
+            name = prefix + "/bin/" + tool,
+            actual = "@llvm-project//llvm:llvm.stripped",
+            **bootstrap_binary_kwargs
+        )
+    offload_files = [prefix + "/bin/" + tool for tool in OFFLOAD_BINARIES]
+
     _bootstrap_cc_tool(
         prefix,
         "clang",
         bootstrap_binary_kwargs,
-        data = [
-            prefix + "/clang_resource_directory",
-        ],
+        data = [prefix + "/clang_resource_directory"] + offload_files,
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
     )
 
@@ -279,9 +286,7 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
         # Copy instead of symlink so clang's InstalledDir matches the packaged tree.
         # This is crucial for properly locating the various linkers, since we don't use `-ld-path`.
         symlink = False,
-        data = [
-            prefix + "/clang_resource_directory",
-        ],
+        data = [prefix + "/clang_resource_directory"] + offload_files,
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
     )
 

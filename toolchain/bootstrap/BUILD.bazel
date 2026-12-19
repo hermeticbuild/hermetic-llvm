@@ -40,7 +40,10 @@ bzl_library(
     name = "transition_settings",
     srcs = ["transition_settings.bzl"],
     visibility = ["//visibility:public"],
-    deps = ["@llvm_version//:version"],
+    deps = [
+        "//tools:defs",
+        "@llvm_version//:version",
+    ],
 )
 
 bzl_library(
@@ -54,6 +57,7 @@ bzl_library(
         "//toolchain:merged_resource_directory",
         "//toolchain/args:resource_directory_args",
         "//toolchain/llvm:component_tools",
+        "//tools:defs",
         "@bazel_skylib//rules/directory:subdirectory",
         "@llvm_version//:version",
         "@rules_cc//cc/toolchains:toolchain_rules",

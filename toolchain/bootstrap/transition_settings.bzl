@@ -1,6 +1,7 @@
 """Shared settings for LLVM bootstrap transitions."""
 
 load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
+load("//tools:defs.bzl", "OFFLOAD_TOOLS")
 
 # Enable the same set of tools we provide with prebuilts.
 LLVM_TOOLS = ([
@@ -35,7 +36,7 @@ LLVM_TOOLS = ([
     "llvm-size",
     "llvm-symbolizer",
     "sancov",
-]
+] + OFFLOAD_TOOLS
 
 SANITIZER_FLAGS = [
     "//config:ubsan",
