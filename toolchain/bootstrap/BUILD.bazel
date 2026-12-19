@@ -3,6 +3,7 @@ load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "string_setting")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
+load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
 load(":declare_toolchains.bzl", "declare_cc_toolchains", "declare_toolchains")
 load(":transition_settings.bzl", "TRAINING_CPUS")
 
@@ -78,6 +79,14 @@ cc_feature(
         "training_link_env",
     ],
     feature_name = "llvm_bootstrap_training",
+)
+
+cc_feature_set(
+    name = "training_features",
+    all_of = select({
+        "training_" + cpu: ["llvm_bootstrap_training"]
+        for cpu in TRAINING_CPUS
+    } | {"//conditions:default": []}),
 )
 
 # The bootstrap stage toolchains stay out of //toolchain:all. Builds that select
