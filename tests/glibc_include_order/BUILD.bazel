@@ -1,0 +1,24 @@
+load(
+    ":glibc_include_order_test.bzl",
+    "glibc_include_order_aarch64_test",
+    "glibc_include_order_x86_64_gnu_2_17_test",
+    "glibc_include_order_x86_64_test",
+)
+
+glibc_include_order_x86_64_test(
+    name = "glibc_include_order_x86_64_test",
+    size = "small",
+    target_under_test = "@glibc//:glibc_c_nonshared.static",
+)
+
+glibc_include_order_aarch64_test(
+    name = "glibc_include_order_aarch64_test",
+    size = "small",
+    target_under_test = "@glibc//:glibc_c_nonshared.static",
+)
+
+glibc_include_order_x86_64_gnu_2_17_test(
+    name = "glibc_init_include_order_x86_64_gnu_2_17_test",
+    size = "small",
+    target_under_test = "@glibc//:glibc_Scrt1.object",
+)
