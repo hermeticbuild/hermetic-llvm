@@ -1,6 +1,12 @@
+load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@llvm//runtimes/glibc/extension:make_select_glibc_repository_target.bzl", "declare_glibc_repository_target")
 
 package(default_visibility = ["//visibility:public"])
+
+bzl_library(
+    name = "glibc_versions",
+    srcs = ["glibc_versions.bzl"],
+)
 
 declare_glibc_repository_target(
     name = "gnu_libc_headers",

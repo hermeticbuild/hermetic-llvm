@@ -7,6 +7,7 @@ bzl_library(
     deps = [
         "//:http_bsdtar_archive",
         "//3rd_party/gcc:version",
+        "//private:root_versions",
         "@bazel_features//:features",
         "@bazel_tools//tools/build_defs/repo:local.bzl",
     ],
@@ -16,7 +17,10 @@ bzl_library(
     name = "make_select_gcc_repository_target",
     srcs = ["make_select_gcc_repository_target.bzl"],
     visibility = ["//visibility:public"],
-    deps = ["//3rd_party/gcc:version"],
+    deps = [
+        "//3rd_party/gcc:version",
+        "@gcc//:gcc_versions",
+    ],
 )
 
 exports_files(["trampoline.BUILD.bazel"])
