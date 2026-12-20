@@ -78,6 +78,7 @@ _MERGED_LIBS = ("pthread", "dl")
         out = "compat/" + lib + ".s",
         substitutions = {
             ".globl ": ".weak ",
+            # buildifier: disable=canonical-repository
             "@@GLIBC_": "@GLIBC_",
         },
         template = ":lib" + lib + ".s",
@@ -164,6 +165,8 @@ alias(
     visibility = ["//visibility:public"],
 )
 
+# Match the private visibility of glibc_compat.bzl.
+# keep
 bzl_library(
     name = "glibc_compat",
     srcs = ["glibc_compat.bzl"],

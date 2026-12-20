@@ -202,7 +202,11 @@ copy_file(
     )
     for stage, shared_library, libraries in [
         ("stage0", cc_runtime_stage0_cxxstdlib_shared_library, []),
-        ("stage1", cc_runtime_stage1_cxxstdlib_shared_library, ["-lpthread"]),
+        (
+            "stage1",
+            cc_runtime_stage1_cxxstdlib_shared_library,
+            ["-lpthread"],
+        ),
     ]
 ]
 
