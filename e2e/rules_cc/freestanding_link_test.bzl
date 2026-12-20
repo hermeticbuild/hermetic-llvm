@@ -1,26 +1,27 @@
-"""Check the real freestanding link even when empty archives satisfy unwanted -l flags."""
+"""Empty archives can hide unwanted library requests on a freestanding link."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
+
+def _is_library(arg):
+    if arg.startswith("-"):
+        return arg.startswith(("-l", "--library=")) or arg == "--library"
+    name = arg.rsplit("/", 1)[-1]
+    return name.endswith((".a", ".so")) or ".so." in name
 
 def _freestanding_link_test_impl(ctx):
     env = analysistest.begin(ctx)
     [link] = [a for a in analysistest.target_actions(env) if a.mnemonic == "CppLink"]
-    for flag in ["-lpthread", "-ldl"]:
-        if flag in link.argv:
-            fail("{}: unexpected {} on a freestanding link".format(ctx.label, flag))
-
-    # Explicit -l options still need the staged libc directory.
-    directory = ctx.attr.libc + "_library_search_directory"
-    if not any([f.basename == directory and "-L" + f.path in link.argv for f in link.inputs.to_list()]):
-        fail("{}: missing link input or -L for {}".format(ctx.label, directory))
+    for arg in link.argv:
+        flags = arg[4:].split(",") if arg.startswith("-Wl,") else [arg]
+        if any([_is_library(flag) for flag in flags]):
+            fail("{}: unexpected library on a freestanding link: {}".format(ctx.label, arg))
     return analysistest.end(env)
 
-def _freestanding_link_test(libc, platform):
+def _freestanding_link_test(platform):
     return analysistest.make(
         _freestanding_link_test_impl,
-        attrs = {"libc": attr.string(default = libc)},
         config_settings = {"//command_line_option:platforms": [str(Label(platform))]},
     )
 
-gnu_freestanding_link_test = _freestanding_link_test("glibc", "@llvm//platforms:linux_x86_64_gnu.2.17")
-musl_freestanding_link_test = _freestanding_link_test("musl", "@llvm//platforms:linux_x86_64_musl")
+gnu_freestanding_link_test = _freestanding_link_test("@llvm//platforms:linux_x86_64_gnu.2.17")
+musl_freestanding_link_test = _freestanding_link_test("@llvm//platforms:linux_x86_64_musl")

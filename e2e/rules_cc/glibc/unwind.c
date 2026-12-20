@@ -1,4 +1,4 @@
-// Force extraction of the unwinder when linking with static runtimes.
+// Use the shared unwinder without calling pthread or dl directly.
 #include <unwind.h>
 
 _Unwind_Reason_Code trace(_Unwind_Trace_Fn callback, void *arg) {

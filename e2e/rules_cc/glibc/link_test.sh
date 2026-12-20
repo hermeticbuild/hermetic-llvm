@@ -37,10 +37,7 @@ check_needed "$LIBUNWIND" libpthread.so.0
 check_needed "$LIBUNWIND" libdl.so.2
 check_needed "$LIBCXXABI" libpthread.so.0
 
-# Unversioned imports are still unresolved. Only extracting the unwinder
-# or explicitly requesting the libraries resolves the application's calls.
+# Unversioned imports are still unresolved.
 check_imports "$LIBC_ONLY" getpid@GLIBC_2.2.5 pthread_create dlopen
 check_imports "$THREADS" pthread_create dlopen
-check_imports "$UNWIND_SHARED" pthread_create dlopen
-check_imports "$UNWIND_STATIC" pthread_create@GLIBC_2.2.5 dlopen@GLIBC_2.2.5
 check_imports "$EXPLICIT" pthread_create@GLIBC_2.2.5 dlopen@GLIBC_2.2.5

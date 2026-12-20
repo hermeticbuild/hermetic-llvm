@@ -30,10 +30,12 @@ load(
     "fission_cc_binary",
     "fuzzer_asan_cc_binary",
     "fuzzer_cc_binary",
+    "glibc_2_17_cc_test",
     "glibc_2_17_opt_cc_test",
     "lsan_cc_binary",
     "lsan_cc_test",
     "msan_cc_binary",
+    "musl_cc_test",
     "nsan_cc_binary",
     "opt_binary",
     "profile_cc_binary",
@@ -930,46 +932,28 @@ musl_freestanding_link_test(
     target_under_test = ":freestanding_test",
 )
 
-_LINUX_RUNTIME_PLATFORMS = {
-    "gnu": "@llvm//platforms:linux_x86_64_gnu.2.17",
-    "musl": "@llvm//platforms:linux_x86_64_musl",
-}
-
-_RUNTIME_ARCHIVES = [
-    "libunwind",
-    "libcxxabi",
-    "libcxx",
-]
-
+# Link each consumer separately, with no application flags for pthread, dl or rt.
 [
-    platform_transition_filegroup(
-        name = libc + "_" + runtime,
-        testonly = True,
-        srcs = ["@llvm-project//{0}:{0}.static.gnu_link_name".format(runtime)],
-        tags = ["manual"],
-        target_platform = platform,
-    )
-    for libc, platform in _LINUX_RUNTIME_PLATFORMS.items()
-    for runtime in _RUNTIME_ARCHIVES
-]
-
-[
-    exec_test(
-        sh_test,
-        name = libc + "_runtime_deplibs_test",
-        srcs = ["runtime_deplibs_test.sh"],
-        data = [libc + "_" + runtime for runtime in _RUNTIME_ARCHIVES],
-        env = {
-            runtime.upper(): "$(rootpath :{}_{})".format(libc, runtime)
-            for runtime in _RUNTIME_ARCHIVES
-        } | {"READELF": "$(rootpath @llvm//tools:llvm-readelf)"},
-        target_compatible_with = select({
-            "@platforms//os:windows": ["@platforms//:incompatible"],
-            "//conditions:default": [],
+    runtime_test(
+        name = libc + "_" + runtime + "_test",
+        size = "small",
+        srcs = [src],
+        linkstatic = True,
+        target_compatible_with = ["@platforms//os:linux"] + select({
+            "@platforms//cpu:aarch64": [],
+            "@platforms//cpu:x86_64": [],
+            "//conditions:default": ["@platforms//:incompatible"],
         }),
-        tools = ["@llvm//tools:llvm-readelf"],
     )
-    for libc in _LINUX_RUNTIME_PLATFORMS
+    for libc, runtime_test in [
+        ("gnu", glibc_2_17_cc_test),
+        ("musl", musl_cc_test),
+    ]
+    for runtime, src in [
+        ("libunwind", "libunwind_test.c"),
+        ("libcxxabi", "libcxxabi_test.cc"),
+        ("libcxx", "libcxx_test.cc"),
+    ]
 ]
 
 # dynamic linker + static runtime libs (even tho -static)

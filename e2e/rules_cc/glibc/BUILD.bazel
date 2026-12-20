@@ -32,24 +32,15 @@ cc_binary(
     tags = ["manual"],
 )
 
-# Only the static link extracts libunwind.cpp.o and its library requests.
-[
-    cc_binary(
-        name = "unwind_" + mode + ".so",
-        srcs = [
-            "threads.c",
-            "unwind.c",
-        ],
-        linkopts = ["-Wl,-z,defs"] if mode == "static" else [],
-        linkshared = True,
-        linkstatic = mode == "static",
-        tags = ["manual"],
-    )
-    for mode in [
-        "static",
-        "shared",
-    ]
-]
+# The shared unwinder owns its dependencies on pthread and dl.
+cc_binary(
+    name = "unwind_shared.so",
+    srcs = ["unwind.c"],
+    linkopts = ["-Wl,-z,defs"],
+    linkshared = True,
+    linkstatic = False,
+    tags = ["manual"],
+)
 
 # With only -lc, getpid resolves but pthread_create and dlopen must not.
 cc_binary(
@@ -106,7 +97,6 @@ _TESTS = {
         _COMMON | {
             "io": ":io.so",
             "threads": ":threads.so",
-            "unwind_static": ":unwind_static.so",
             "unwind_shared": ":unwind_shared.so",
             "libc_only": ":libc_only.so",
         },
