@@ -10,7 +10,8 @@ cc_binary(
     tags = ["manual"],
 )
 
-# libc must not win over the user's getpid, even under --as-needed.
+# An unused libomp archive must not bind open/close to libpthread. The
+# user's getpid must still win over libc, even under --as-needed.
 cc_binary(
     name = "io.so",
     srcs = ["io.c"],
@@ -20,7 +21,9 @@ cc_binary(
         "-Wl,--push-state,--as-needed,$(location :liboverride.so),--pop-state",
     ],
     linkshared = True,
+    linkstatic = True,
     tags = ["manual"],
+    deps = ["@llvm-project//openmp:libomp"],
 )
 
 # An unused archive provides no libraries for the application's own calls.

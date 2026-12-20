@@ -214,6 +214,16 @@ cc_runtime_stage0_library(
         "@platforms//cpu:x86_64": ["-mrtm"],
         "//conditions:default": [],
     }),
+    # Carry omp's CMake link dependencies on the archive members. Transitive
+    # linkopts let even a serial caller's open/close bind to libpthread before
+    # Clang adds libc, including under --as-needed on older glibc.
+    cxxopts = select({
+        "@platforms//os:linux": [
+            "-Xclang=--dependent-lib=pthread",
+            "-Xclang=--dependent-lib=dl",
+        ],
+        "//conditions:default": [],
+    }),
     implementation_deps = select({
         "@platforms//os:linux": [
             # TODO(cerisier): Provide only a subset of linux UAPI headers for musl.
@@ -243,15 +253,6 @@ cc_runtime_stage0_library(
         "runtime/src/include",
         "runtime/src/thirdparty/ittnotify",
     ],
-    # Match omp's target_link_libraries in openmp/runtime/src/CMakeLists.txt.
-    # A libomp consumer need not extract anything from the C++ runtimes.
-    linkopts = select({
-        "@platforms//os:linux": [
-            "-lpthread",
-            "-ldl",
-        ],
-        "//conditions:default": [],
-    }),
     local_defines = select({
         "@platforms//os:windows": [
             "_CRT_SECURE_NO_WARNINGS",
