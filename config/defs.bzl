@@ -196,7 +196,10 @@ def config_settings():
     # be a macro name starting with _LIBCPP_ABI_, for example
     # _LIBCPP_ABI_BOUNDED_ITERATORS. These macros change the layout of standard
     # library types, so libc++ and every C++ target of a configuration see the
-    # same list. Execution tools keep the default, an empty list.
+    # same list. On Bazel 9+, execution tools keep the default, an empty list.
+    # Bazel 8 passes the list to them too, unless
+    # --experimental_exclude_starlark_flags_from_exec_config resets all
+    # Starlark flags.
     string_list_flag(
         name = "libcxx_abi_defines",
         build_setting_default = [],

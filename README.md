@@ -100,7 +100,10 @@ between static and shared runtimes.
 `__config_site` header that libc++ is built from and that every C++ target
 includes, like libc++'s `LIBCXX_ABI_DEFINES` CMake option. Each entry must be a
 macro name starting with `_LIBCPP_ABI_`. The list defaults to empty and
-declares `scope = "target"`, so execution tools keep the default ABI.
+declares `scope = "target"`, so on Bazel 9 and later execution tools keep the
+default ABI. Bazel 8 applies the list to execution tools as well, unless
+`--experimental_exclude_starlark_flags_from_exec_config` resets all Starlark
+flags.
 
 For example, libc++'s [hardening modes](https://libcxx.llvm.org/Hardening.html#abi)
 check iterators only when its bounded-iterator ABI macros are defined:
