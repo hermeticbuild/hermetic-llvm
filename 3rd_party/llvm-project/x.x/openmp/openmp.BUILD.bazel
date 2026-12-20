@@ -243,6 +243,15 @@ cc_runtime_stage0_library(
         "runtime/src/include",
         "runtime/src/thirdparty/ittnotify",
     ],
+    # Match omp's target_link_libraries in openmp/runtime/src/CMakeLists.txt.
+    # A libomp consumer need not extract anything from the C++ runtimes.
+    linkopts = select({
+        "@platforms//os:linux": [
+            "-lpthread",
+            "-ldl",
+        ],
+        "//conditions:default": [],
+    }),
     local_defines = select({
         "@platforms//os:windows": [
             "_CRT_SECURE_NO_WARNINGS",
