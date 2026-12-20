@@ -1,3 +1,43 @@
+# The BUILD overlay and http_bsdtar_archive use these same directories.
+# Both handle sysdeps separately to cover ports/sysdeps in older releases.
+GLIBC_HEADER_DIRS = [
+    "bits",
+    "debug",
+    "elf",
+    "include",
+    "io",
+    "locale",
+    "misc",
+    "posix",
+    "signal",
+    "stdlib",
+    "string",
+    "time",
+]
+
+# Before glibc 2.33, libc_nonshared.a provided these stat and mknod
+# wrappers listed in io/Makefile.
+GLIBC_IO_COMPAT_SRCS = [
+    "io/stat.c",
+    "io/fstat.c",
+    "io/lstat.c",
+    "io/stat64.c",
+    "io/fstat64.c",
+    "io/lstat64.c",
+    "io/fstatat.c",
+    "io/fstatat64.c",
+    "io/mknodat.c",
+    "io/mknod.c",
+]
+
+# bsdtar's * matches slashes, so *sysdeps also matches ports/sysdeps.
+GLIBC_ARCHIVE_INCLUDES = [directory + "/*.h" for directory in GLIBC_HEADER_DIRS] + GLIBC_IO_COMPAT_SRCS + [
+    "*sysdeps/*.h",
+    "*sysdeps/*/start.S",
+    "csu/*",
+    "debug/stack_chk_fail_local.c",
+]
+
 # A good starting point for this is https://codeberg.org/ziglang/zig/src/branch/master/src/libs/glibc.zig add_include_dirs function
 def glibc_includes(cpu):
     os_abi_variant = []

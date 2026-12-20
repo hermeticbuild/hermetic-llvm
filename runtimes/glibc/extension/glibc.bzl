@@ -1,5 +1,7 @@
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+load("//:http_bsdtar_archive.bzl", "http_bsdtar_archive")
+load("//3rd_party/libc/glibc:helpers.bzl", "GLIBC_ARCHIVE_INCLUDES")
 load("//constraints/libc:libc_versions.bzl", "GLIBC_VERSIONS", "glibc_supported")
 load("//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS")
 
@@ -128,12 +130,13 @@ def _glibc_impl(module_ctx):
             index = json.decode(file_content, default = None)
 
     for version in GLIBC_VERSIONS:
-        http_archive(
+        http_bsdtar_archive(
             name = "glibc_%s" % version,
             urls = _glibc_release_urls(version),
             strip_prefix = _glibc_release_strip_prefix(version),
             sha256 = GLIBC_RELEASE_INTEGRITY[version],
             build_file = "//3rd_party/libc/glibc:glibc.BUILD.bazel",
+            includes = GLIBC_ARCHIVE_INCLUDES,
             patches = [
                 # This file is generated when compiling the glibc.
                 #
