@@ -329,6 +329,40 @@ cc_shared_library(
     ],
 )
 
+# The order generator uses the ordered tool itself in exec configuration.
+# Following its src there would produce an analysis cycle.
+genrule(
+    name = "generated_order",
+    srcs = ["startup.order"],
+    outs = ["generated.order"],
+    cmd = "$(execpath :order_tool) && cp $< $@",
+    target_compatible_with = _COMPATIBLE,
+    tools = [":order_tool"],
+)
+
+llvm_order_file(
+    name = "tool_layout",
+    src = ":generated_order",
+    target_compatible_with = _COMPATIBLE,
+)
+
+cc_binary(
+    name = "order_tool",
+    srcs = ["main.cc"],
+    target_compatible_with = _COMPATIBLE,
+    deps = [
+        ":math",
+        ":tool_layout",
+    ],
+)
+
+# A connected executable and DSO must have distinct order-file owners.
+llvm_order_file(
+    name = "driver_layout",
+    src = "startup.order",
+    target_compatible_with = _SHARED_COMPATIBLE,
+)
+
 cc_test(
     name = "ordered_driver_test",
     size = "small",
@@ -336,7 +370,10 @@ cc_test(
     dynamic_deps = [":ordered_shared"],
     linkstatic = True,
     target_compatible_with = _SHARED_COMPATIBLE,
-    deps = [":math"],
+    deps = [
+        ":driver_layout",
+        ":math",
+    ],
 )
 
 temporal_profile(
@@ -428,6 +465,7 @@ llvm_fdo_binary(
         tools = ["@llvm//tools:llvm-nm"],
     )
     for name, expected, compatible in [
+        ("order_tool", "second,first,twice", _COMPATIBLE),
         ("ordered", "second,first,twice", _ORDER_COMPATIBLE),
         ("ordered_shared", "second,first,twice", _SHARED_COMPATIBLE),
         ("startup", "twice,first,second", _COMPATIBLE),
