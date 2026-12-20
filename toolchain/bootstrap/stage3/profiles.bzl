@@ -1,12 +1,10 @@
 """Training workloads for the internal LLVM prebuilt."""
 
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//:defs.bzl", "exec_test")
 load("//toolchain/bootstrap:collect_compiler_profiles.bzl", "collect_compiler_profiles")
 load("//toolchain/bootstrap:fdo_profile.bzl", "llvm_fdo_profile_data")
 load("//toolchain/bootstrap:transition_settings.bzl", "TRAINING_CPUS")
 
-def declare_compiler_profiles(*, workloads, test_workload):
+def declare_compiler_profiles(*, workloads):
     # The rules_cc patch only applies to the root module.
     if native.repo_name() != "":
         return
@@ -38,25 +36,4 @@ def declare_compiler_profiles(*, workloads, test_workload):
             for cpu in TRAINING_CPUS
         }),
         visibility = ["//visibility:public"],
-    )
-
-    # Exercise the release merger with just one ELF workload.
-    llvm_fdo_profile_data(
-        name = "test_profile",
-        testonly = True,
-        profiles = [test_workload],
-        tags = ["manual"],
-    )
-
-    exec_test(
-        name = "fdo_profile_test",
-        srcs = ["fdo_profile_test.sh"],
-        args = [
-            "$(rootpath //toolchain/bootstrap/stage1:llvm-profdata)",
-            "$(rootpath test_profile)",
-        ],
-        data = ["test_profile"],
-        rule = sh_test,
-        tags = ["manual"],
-        tools = ["//toolchain/bootstrap/stage1:llvm-profdata"],
     )

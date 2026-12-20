@@ -4,7 +4,6 @@ load(":profiles.bzl", "declare_compiler_profiles")
 
 # libxml2 links with -pthread, so use a threaded WASI platform.
 declare_compiler_profiles(
-    test_workload = "train_xmllint_linux_x86_64_to_linux_x86_64",
     workloads = {
         "xmllint": (
             "@llvm_libxml2//:xmllint",
