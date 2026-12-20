@@ -1,12 +1,15 @@
 """Exercise both wrappers through the public profile output groups."""
 
 load("@bazel_features//:features.bzl", "bazel_features")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@llvm//rules/experimental:llvm_fdo_binary.bzl", "llvm_fdo_binary")
 load("@llvm//rules/experimental:llvm_fdo_profile.bzl", "llvm_fdo_profile")
 load("@llvm//rules/experimental:llvm_fdo_shared_library.bzl", "llvm_fdo_shared_library")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@with_cfg.bzl", "with_cfg")
+load(":failure_test.bzl", "failure_test")
 
 visibility("private")
 
@@ -17,16 +20,53 @@ temporal_sh_test, _temporal_sh_test_internal = with_cfg(sh_test).set(
     "ir_temporal",
 ).build()
 
+leaf_library, _leaf_library = with_cfg(cc_library).set(Label("//fdo:leaf_setting"), True).build()
+
 def cs_fdo_tests(*, compatible, shared_compatible):
     # Bazel 8 cannot run the native CS profile merger with this toolchain.
     if not bazel_features.cc.supports_starlarkified_toolchains:
         return
+
+    # A transition on one leaf must not silently reconfigure training.
+    bool_flag(name = "leaf_setting", build_setting_default = False)
+    leaf_library(
+        name = "leaf",
+        srcs = ["math.cc"],
+        tags = ["manual"],
+    )
+    cc_binary(
+        name = "transitioned",
+        srcs = ["main.cc"],
+        deps = ["leaf"],
+        tags = ["manual"],
+    )
+    llvm_fdo_binary(
+        name = "drifting",
+        target = "transitioned",
+        workloads = ["one"],
+        tags = ["manual"],
+        target_compatible_with = compatible,
+    )
+    failure_test(
+        name = "drifting_test",
+        message = "selects a different FDO profile",
+        target_under_test = "drifting",
+        target_compatible_with = compatible,
+    )
 
     llvm_fdo_binary(
         name = "cs_app",
         target = "app",
         context_sensitive = True,
         workloads = ["one", "two_%m"],
+        target_compatible_with = compatible,
+    )
+
+    # A product with this name used to collide with cs_app's second round.
+    llvm_fdo_binary(
+        name = "cs_app_cs",
+        target = "app",
+        workloads = ["one"],
         target_compatible_with = compatible,
     )
     llvm_fdo_shared_library(
@@ -68,6 +108,21 @@ def cs_fdo_tests(*, compatible, shared_compatible):
         profile = "startup_profile",
         cs_profile = "inlined_profile",
         target_compatible_with = compatible,
+    )
+
+    llvm_fdo_binary(
+        name = "wrong_base",
+        target = "app",
+        profile = "driver_profile",
+        cs_profile = "inlined_profile",
+        tags = ["manual"],
+        target_compatible_with = shared_compatible,
+    )
+    failure_test(
+        name = "wrong_base_test",
+        message = "cs_profile must have been trained with the supplied base profile",
+        target_under_test = "wrong_base",
+        target_compatible_with = shared_compatible,
     )
 
     for suffix in ["", "_reused"]:

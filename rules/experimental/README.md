@@ -205,6 +205,14 @@ functions whose control flow has changed. The `fdo_profile` output group
 exposes the supplied file. A `filegroup` with `output_group = "fdo_profile"`
 can also pass a training wrapper's profile to another target.
 
+Use the same profile labels on connected products that share a library.
+Configuration transitions in dependencies can retrain a profile with
+different inputs. If this happens, supply a fixed indexed file. For local
+functions in generated sources, keep compilation paths identical across
+rounds. With Bazel 9, use `--experimental_output_paths=strip` and
+`--config=cpp_path_mapping` from this repository's Bazel configuration
+for both training and use. Check the actual paths if an action opts out.
+
 ## Context-sensitive FDO (Bazel 9+)
 
 Suppose two callers use the same parser. One almost always sees plain
@@ -247,6 +255,11 @@ keeps the context-sensitive counts from reaching the compiler when using
 ThinLTO (link-time optimization across modules).
 
 Both wrappers can reuse a profile pair under any instrumentation mode.
+Direct `llvm_fdo_profile` dependencies let the wrapper check which base
+produced the CS counts. For imported files and filegroups, keep the pair
+together yourself. To select ordinary or CS training, use an alias with
+`actual = select(...)` pointing to two complete profile targets. Supplying
+`base_profile` selects CS training before Bazel resolves a `select()`.
 The base file must contain IR counts and may also contain temporal traces.
 If you [generate the files](#train-once-for-compiler-counts-and-startup-order)
 in the same build, `--@llvm//config:fdo_instrumentation` still applies to

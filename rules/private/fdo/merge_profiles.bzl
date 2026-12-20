@@ -1,5 +1,7 @@
 """Index each workload independently and combine the resulting profiles."""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+load(":profile_input.bzl", "ProfileInfo")
 load(":providers.bzl", "RawProfilesInfo")
 load(":transitions.bzl", "train")
 
@@ -23,6 +25,9 @@ def _merge(ctx, inputs, output, *, raw):
     )
 
 def _merge_profiles_impl(ctx):
+    base = ctx.attr.base_profdata
+    if base and ProfileInfo in base and (base[ProfileInfo].base or base[ProfileInfo].kind == "frontend"):
+        fail("base_profile must be an IR base profile")
     directories = ctx.attr.collection[RawProfilesInfo].directories
     if len(directories) == 1:
         _merge(ctx, directories, ctx.outputs.out, raw = True)
@@ -36,11 +41,14 @@ def _merge_profiles_impl(ctx):
             _merge(ctx, [directory], part, raw = True)
             parts.append(part)
         _merge(ctx, parts, ctx.outputs.out, raw = False)
+    return [ProfileInfo(base = ctx.file.base_profdata, kind = ctx.attr._mode[BuildSettingInfo].value)]
 
 merge_profiles = rule(
     implementation = _merge_profiles_impl,
     cfg = train,
     attrs = {
+        "base_profdata": attr.label(allow_single_file = [".profdata"]),
+        "_mode": attr.label(default = "//config:fdo_instrumentation"),
         "collection": attr.label(mandatory = True, providers = [RawProfilesInfo]),
         "instrumentation": attr.string(),
         "out": attr.output(mandatory = True),

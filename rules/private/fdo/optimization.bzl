@@ -1,16 +1,35 @@
 """Shared profile dependencies for optimized targets."""
 
 load(":collect_profiles.bzl", "fdo_target", "require_features")
-load(":profile_input.bzl", "declare_native_profile")
+load(":profile_identity.bzl", "check_profile_identity", "profile_identity")
+load(":profile_input.bzl", "ProfileInfo", "declare_native_profile")
 load(":training.bzl", "declare_training")
-load(":transitions.bzl", "optimize")
+load(":transitions.bzl", "optimize", "selected_inputs")
 
 visibility("private")
 
 def optimized_target(ctx):
-    """Check that the wrapped target can consume the selected profiles."""
+    """Check that the wrapped target can consume the selected profiles.
+
+    Returns:
+        The configured target to forward to the consumer.
+    """
+    if ctx.attr.workloads and not ctx.attr.native_profile:
+        fail("profile and workloads are mutually exclusive")
+    [profile] = ctx.attr.profdata
+    if ProfileInfo in profile:
+        base = profile[ProfileInfo]
+        if base.base:
+            fail("profile must be a base profile, not post-inlining counts")
+        if ctx.attr.cs_profdata and base.kind == "frontend":
+            fail("cs_profile requires an IR base profile")
+    if ctx.attr.cs_profdata:
+        [cs] = ctx.attr.cs_profdata
+        if ProfileInfo in cs and cs[ProfileInfo].base != ctx.file.profdata:
+            fail("cs_profile must have been trained with the supplied base profile")
     [target] = ctx.attr.target
-    require_features(target, ["fdo_optimize", "cs_fdo_optimize"] if ctx.attr.native_cs_profile else ["fdo_optimize"])
+    check_profile_identity(target, ctx.file.profdata, ctx.file.cs_profdata)
+    require_features(target, ["fdo_optimize", "cs_fdo_optimize"] if ctx.attr.cs_profdata else ["fdo_optimize"])
     return target
 
 def profile_output_groups(ctx):
@@ -50,14 +69,15 @@ def fdo_rule_attrs(**target_kwargs):
     """Attributes shared by the binary and shared library rules."""
     return {
         "context_sensitive": attr.bool(),
-        "cs_profdata": attr.label(allow_single_file = [".profdata"]),
+        "cs_profdata": attr.label(cfg = selected_inputs, allow_single_file = [".profdata"]),
         "native_cs_profile": attr.label(),
-        "native_profile": attr.label(mandatory = True),
-        "profdata": attr.label(mandatory = True, allow_single_file = [".profdata"]),
+        "native_profile": attr.label(),
+        "workloads": attr.label_list(),
+        "profdata": attr.label(cfg = selected_inputs, mandatory = True, allow_single_file = [".profdata"]),
         "target": attr.label(
             mandatory = True,
             cfg = optimize,
-            aspects = [fdo_target],
+            aspects = [fdo_target, profile_identity],
             doc = "The target to optimize. Configurable labels are selected in opt mode.",
             **target_kwargs
         ),
@@ -71,26 +91,25 @@ def _declare_profile(
         library,
         workloads,
         action_attrs,
-        native_base_profile = None):
-    # Keep the existing private label. Callers may already use <name>_profdata
-    # for a filegroup exporting the wrapper's fdo_profile output group.
-    profdata_name = name + "_index"
-    if profile == None:
-        declare_training(
-            name,
-            profdata_name = profdata_name,
-            program = program,
-            native_base_profile = native_base_profile,
-            library = library,
-            workloads = workloads,
-            **action_attrs
-        )
-
-    return declare_native_profile(
-        name = name + "_profile",
+        native_base_profile = None,
+        base_profdata = None):
+    if profile != None:
+        return struct(native_profile = None, profdata = profile)
+    suffix = "_cs" if native_base_profile else ""
+    profdata_name = name + "_index" + suffix
+    declare_training(
+        name,
         profdata_name = profdata_name,
-        src = profile,
+        program = program,
+        native_base_profile = native_base_profile,
+        base_profdata = base_profdata,
+        library = library,
         workloads = workloads,
+        **action_attrs
+    )
+    return declare_native_profile(
+        name = name + "_profile" + suffix,
+        profdata_name = profdata_name,
         target_compatible_with = action_attrs["target_compatible_with"],
     )
 
@@ -137,13 +156,14 @@ def declare_fdo_profile(
     cs = None
     if context_sensitive or cs_profile != None:
         cs = _declare_profile(
-            name + "_cs",
+            name,
             profile = cs_profile,
             program = program,
             library = library,
             workloads = workloads,
             action_attrs = action_attrs,
             native_base_profile = base.native_profile,
+            base_profdata = base.profdata,
         )
     return struct(
         native_profile = base.native_profile,
