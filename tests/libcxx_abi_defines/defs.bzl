@@ -31,13 +31,29 @@ def _written_content(env):
     asserts.equals(env, 1, len(writes))
     return writes[0].content if writes else None
 
+# The subject and these tests share a target platform: config_settings changes
+# only the ABI defines.
+_NEWLINE_ATTRS = {
+    "_windows_constraint": attr.label(default = "@platforms//os:windows"),
+}
+
+def _newline(ctx):
+    # The writer ends lines as skylib's write_file does: CRLF for Windows.
+    windows = ctx.attr._windows_constraint[platform_common.ConstraintValueInfo]
+    return "\r\n" if ctx.target_platform_has_constraint(windows) else "\n"
+
 def _no_abi_defines_test_impl(ctx):
     env = analysistest.begin(ctx)
-    asserts.equals(env, "// content\n// footer", _written_content(env))
+    asserts.equals(
+        env,
+        _newline(ctx).join(["// content", "// footer"]),
+        _written_content(env),
+    )
     return analysistest.end(env)
 
 no_abi_defines_test = analysistest.make(
     _no_abi_defines_test_impl,
+    attrs = _NEWLINE_ATTRS,
     config_settings = {_ABI_DEFINES: []},
 )
 
@@ -45,7 +61,7 @@ def _abi_defines_test_impl(ctx):
     env = analysistest.begin(ctx)
     asserts.equals(
         env,
-        "\n".join([
+        _newline(ctx).join([
             "// content",
             "#define _LIBCPP_ABI_BOUNDED_ITERATORS",
             "#define _LIBCPP_ABI_BOUNDED_UNIQUE_PTR",
@@ -57,6 +73,7 @@ def _abi_defines_test_impl(ctx):
 
 abi_defines_test = analysistest.make(
     _abi_defines_test_impl,
+    attrs = _NEWLINE_ATTRS,
     config_settings = {_ABI_DEFINES: [
         "_LIBCPP_ABI_BOUNDED_ITERATORS",
         "_LIBCPP_ABI_BOUNDED_UNIQUE_PTR",
