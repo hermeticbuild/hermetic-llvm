@@ -21,7 +21,6 @@ cc_args(
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
     args = [
-        "-Wl,-no-as-needed",
         "-Wl,-z,relro,-z,now",
         # Distribution GCC and Clang builds emit a build ID by default. The
         # content-derived ID is deterministic across identical links.
