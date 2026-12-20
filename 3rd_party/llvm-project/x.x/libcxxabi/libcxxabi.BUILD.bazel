@@ -1,7 +1,7 @@
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage0_cxxstdlib_shared_library", "cc_runtime_stage1_cxxstdlib_shared_library")
+load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_libcxxabi_shared_library")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_cxxstdlib_static_library")
 load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -191,30 +191,13 @@ copy_file(
     visibility = ["//visibility:public"],
 )
 
-# Linux needs the stage-1 libc search directory for pthread. Other targets
-# retain the stage-0 link without startup files or system libraries.
-[
-    shared_library(
-        name = "libcxxabi.shared." + stage,
-        shared_lib_name = "libc++abi.so.1",
-        user_link_flags = ["-Wl,-soname,libc++abi.so.1"] + libraries,
-        deps = [":libcxxabi"],
-    )
-    for stage, shared_library, libraries in [
-        ("stage0", cc_runtime_stage0_cxxstdlib_shared_library, []),
-        (
-            "stage1",
-            cc_runtime_stage1_cxxstdlib_shared_library,
-            ["-lpthread"],
-        ),
-    ]
-]
-
-alias(
+cc_runtime_libcxxabi_shared_library(
     name = "libcxxabi.shared",
-    actual = select({
-        "@platforms//os:linux": ":libcxxabi.shared.stage1",
-        "//conditions:default": ":libcxxabi.shared.stage0",
+    shared_lib_name = "libc++abi.so.1",
+    user_link_flags = ["-Wl,-soname,libc++abi.so.1"] + select({
+        "@platforms//os:linux": ["-lpthread"],
+        "//conditions:default": [],
     }),
     visibility = ["//visibility:public"],
+    deps = [":libcxxabi"],
 )
