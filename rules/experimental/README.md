@@ -152,6 +152,10 @@ and has its own platform and link requirements.
   Workload arguments apply only to training. Supply run arguments
   explicitly. For shared library lookup, see
   [Packaging optimized Linux executables](#packaging-optimized-linux-executables).
+* Use separate workloads for independent processes. A fork without an
+  exec can inherit a cached filename and lose temporal traces. Fresh
+  processes get separate files. ELF images need build IDs to distinguish
+  libraries with matching counter layouts.
 
 ### Train a shared library
 
@@ -167,6 +171,9 @@ To optimize a library independently, give
 original `cc_shared_library` as `target` and an executable as `driver`.
 The driver must list that library directly in `dynamic_deps`. The
 workloads run the driver, so choose inputs that exercise the library.
+On Linux, independent training requires an ELF build ID and indexes only
+the requested library. On other platforms matching driver and library
+functions can contribute to the same counters.
 
 An ordinary binary can put the optimized library in its `dynamic_deps`.
 Build that binary with `-c opt`. Mixing compilation modes can change

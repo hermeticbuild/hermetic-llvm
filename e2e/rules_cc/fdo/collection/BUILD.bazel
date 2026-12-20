@@ -1,0 +1,40 @@
+load("@llvm//rules/experimental:llvm_fdo_profile.bzl", "llvm_fdo_profile")
+load("@llvm//rules/experimental:llvm_workload.bzl", "llvm_workload")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+cc_binary(
+    name = "process",
+    srcs = ["process.c"],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+llvm_workload(name = "parent")
+
+llvm_fdo_profile(
+    name = "counts",
+    program = ":process",
+    tags = ["manual"],
+    workloads = [":parent"],
+)
+
+sh_test(
+    name = "chdir_test",
+    size = "small",
+    srcs = ["chdir_test.sh"],
+    args = [
+        "$(rootpath @llvm//tools:llvm-profdata)",
+        "$(rootpath :counts)",
+    ],
+    data = [
+        ":counts",
+        "@llvm//tools:llvm-profdata",
+    ],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)

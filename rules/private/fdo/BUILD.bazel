@@ -85,7 +85,7 @@ bzl_library(
     deps = [
         ":providers",
         ":transitions",
-        "@bazel_skylib//rules:common_settings",
+        "@rules_cc//cc/common:cc_shared_library_info",
     ],
 )
 
