@@ -1,11 +1,10 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
-load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
-load("//constraints/libc:libc_versions.bzl", "GLIBC_VERSIONS")
 load("//runtimes:defs.bzl", "stub_library")
 load("//toolchain:selects.bzl", "platform_extra_binary")
+load(":glibc_compat.bzl", "select_merged_pthread_dl")
 load(":glibc_dynamic_linker.bzl", "glibc_dynamic_linker", "glibc_dynamic_linker_as_needed", "glibc_dynamic_linker_soname_flags")
 load(":glibc_linker_script.bzl", "make_glibc_linker_script")
 load(":glibc_shared_library.bzl", "make_glibc_shared_library")
@@ -63,16 +62,6 @@ filegroup(
 # glibc 2.34 moved pthread and dl into libc. Keep the 2.33 DSOs for
 # consumers naming them directly, but make ordinary -l lookups find the
 # same empty archives that glibc installs.
-selects.config_setting_group(
-    name = "merged_pthread_dl",
-    match_any = [
-        "//constraints/libc:gnu." + version
-        for version in GLIBC_VERSIONS
-        if tuple([int(part) for part in version.split(".")]) >= (2, 34)
-    ],
-    visibility = ["//toolchain/args/linux:__pkg__"],
-)
-
 _MERGED_LIBS = ("pthread", "dl")
 
 [
@@ -111,10 +100,7 @@ LIBS = [
 ] + [
     make_glibc_shared_library(
         name = "libc_shared_library",
-        srcs = [":libc.s"] + select({
-            ":merged_pthread_dl": [lib + "_compat" for lib in _MERGED_LIBS],
-            "//conditions:default": [],
-        }),
+        srcs = [":libc.s"] + select_merged_pthread_dl([lib + "_compat" for lib in _MERGED_LIBS]),
         extra_link_flags = [
             # _IO_stdin_used is defined as a global symbol in .rodata
             # and needs to be relocated at runtime with values from the CRTs.
@@ -153,10 +139,10 @@ copy_to_directory(
         script
         for lib, script in LINKER_SCRIPTS.items()
         if lib not in _MERGED_LIBS
-    ] + select({
-        ":merged_pthread_dl": list(_MERGED_LIBS),
-        "//conditions:default": [LINKER_SCRIPTS[lib] for lib in _MERGED_LIBS],
-    }),
+    ] + select_merged_pthread_dl(
+        merged = list(_MERGED_LIBS),
+        separate = [LINKER_SCRIPTS[lib] for lib in _MERGED_LIBS],
+    ),
     visibility = ["//visibility:public"],
 )
 
@@ -179,6 +165,12 @@ alias(
 )
 
 bzl_library(
+    name = "glibc_compat",
+    srcs = ["glibc_compat.bzl"],
+    deps = ["//constraints/libc:libc_versions"],
+)
+
+bzl_library(
     name = "glibc_linker_script",
     srcs = ["glibc_linker_script.bzl"],
     visibility = ["//visibility:public"],
@@ -190,6 +182,7 @@ bzl_library(
     srcs = ["glibc_shared_library.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        ":glibc_compat",
         "//toolchain/runtimes:cc_runtime_shared_library",
         "@rules_cc//cc:core_rules",
     ],
@@ -209,7 +202,10 @@ bzl_library(
     name = "glibc_stubs_assembly_files",
     srcs = ["glibc_stubs_assembly_files.bzl"],
     visibility = ["//visibility:public"],
-    deps = ["//constraints/libc:libc_versions"],
+    deps = [
+        ":glibc_compat",
+        "//constraints/libc:libc_versions",
+    ],
 )
 
 bzl_library(
