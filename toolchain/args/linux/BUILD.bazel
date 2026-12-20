@@ -21,6 +21,8 @@ cc_args(
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
     args = [
+        # rustc enables --as-needed before rules_rust passes our flags. Reset it
+        # so native libraries used only for their constructors are still loaded.
         "-Wl,-no-as-needed",
         "-Wl,-z,relro,-z,now",
         # Distribution GCC and Clang builds emit a build ID by default. The

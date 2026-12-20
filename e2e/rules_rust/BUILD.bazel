@@ -1,6 +1,36 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_import.bzl", "cc_import")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//:rust_binary_cross_build_test_suite.bzl", "rust_binary_cross_build_test_suite")
 
 package(default_visibility = ["//visibility:public"])
+
+_GLIBC = select({
+    "@llvm//platforms/config:gnu": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+cc_binary(
+    name = "libregistration.so",
+    srcs = ["src/registration.c"],
+    linkshared = True,
+    target_compatible_with = _GLIBC,
+)
+
+cc_import(
+    name = "registration",
+    shared_library = ":libregistration.so",
+    target_compatible_with = _GLIBC,
+    alwayslink = True,
+)
+
+rust_test(
+    name = "registration_test",
+    size = "small",
+    srcs = ["src/registration_test.rs"],
+    link_deps = [":registration"],
+    target_compatible_with = _GLIBC,
+)
 
 filegroup(
     name = "proc_macros",
