@@ -45,7 +45,6 @@ bzl_library(
     srcs = ["llvm_order_file.bzl"],
     visibility = ["//visibility:public"],
     deps = [
-        "@bazel_features//:features",
         "@rules_cc//cc/common:cc_common",
         "@rules_cc//cc/common:cc_info",
     ],

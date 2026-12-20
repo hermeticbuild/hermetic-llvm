@@ -1,11 +1,21 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(":order_config.bzl", "is_tool")
 load(":profile_input.bzl", "declare_profile_adapters")
 load(":runner.bzl", "declare_runner")
 
 package(default_visibility = ["//visibility:private"])
 
 declare_profile_adapters()
+
+is_tool(name = "is_tool")
+
+config_setting(
+    name = "tool_configuration",
+    flag_values = {":is_tool": "True"},
+    visibility = ["//visibility:public"],
+)
 
 toolchain_type(name = "runner_type")
 
@@ -14,6 +24,14 @@ declare_runner(name = "training_runner")
 sh_binary(
     name = "profdata_order",
     srcs = ["profdata_order.sh"],
+)
+
+sh_test(
+    name = "profdata_order_test",
+    size = "small",
+    srcs = ["profdata_order_test.sh"],
+    args = ["$(rootpath :profdata_order)"],
+    data = [":profdata_order"],
 )
 
 bzl_library(
@@ -150,6 +168,12 @@ bzl_library(
 bzl_library(
     name = "transitions",
     srcs = ["transitions.bzl"],
+    deps = ["@bazel_features//:features"],
+)
+
+bzl_library(
+    name = "order_config",
+    srcs = ["order_config.bzl"],
     deps = ["@bazel_features//:features"],
 )
 

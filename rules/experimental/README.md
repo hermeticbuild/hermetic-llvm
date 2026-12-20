@@ -394,7 +394,9 @@ llvm_fdo_binary(
   on the profile target or use the corresponding
   [build setting](#collect-compiler-profiles-manually).
 * Link ordering supports Linux and macOS. Each executable or shared library
-  you want to order needs its own dependency on `llvm_order_file`. A merged
+  you want to order needs a distinct `llvm_order_file` label. Connected
+  links can share `src`, but `rules_cc` can drop a repeated dependency
+  when it is already linked into a shared library. A merged
   profile loses the association between each trace and the library that
   produced it. You cannot reconstruct independent orders per library or
   a single timeline across libraries from that file.

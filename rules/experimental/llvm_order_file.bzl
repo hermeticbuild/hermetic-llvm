@@ -1,13 +1,12 @@
 """Supply an order file to the selected product's link."""
 
-load("@bazel_features//:features.bzl", "bazel_features")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
 visibility("public")
 
 def _llvm_order_file_impl(ctx):
-    if bazel_features.rules.is_tool_configuration_public and ctx.configuration.is_tool_configuration():
+    if not ctx.file.src:
         return [CcInfo()]
     order = ctx.file.src
 
@@ -38,13 +37,45 @@ def _llvm_order_file_impl(ctx):
         linker_inputs = depset([linker_input]),
     ))]
 
-llvm_order_file = rule(
+_order_file = rule(
     implementation = _llvm_order_file_impl,
+    attrs = {
+        "src": attr.label(allow_single_file = True),
+        "_linux": attr.label(default = "@platforms//os:linux"),
+        "_macos": attr.label(default = "@platforms//os:macos"),
+    },
+    # rules_cc's graph aspect must see this owner when filtering dynamic_deps.
+    provides = [CcInfo],
+)
+
+def _order_file_macro(name, src, visibility, **kwargs):
+    # The producer may use the ordered binary itself as a build tool. Drop
+    # that dependency before analysis. The alias keeps src configurable.
+    native.alias(
+        name = name + "_source",
+        actual = src,
+        tags = ["manual"],
+        visibility = ["//visibility:private"],
+    )
+    _order_file(
+        name = name,
+        src = select({
+            Label("//rules/private/fdo:tool_configuration"): None,
+            "//conditions:default": ":" + name + "_source",
+        }),
+        visibility = visibility,
+        **kwargs
+    )
+
+llvm_order_file = macro(
+    implementation = _order_file_macro,
+    inherit_attrs = _order_file,
     doc = """Ask the linker to lay out functions in the order listed in a file.
 
 Add this target directly to the deps of a binary or shared library on
 Linux or macOS. A reusable library would propagate the order to every
-link that consumes it.
+link that consumes it. Give connected links distinct llvm_order_file
+targets even if they read the same source file.
 """,
     attrs = {
         "src": attr.label(
@@ -52,9 +83,5 @@ link that consumes it.
             allow_single_file = True,
             doc = "A linker order file or a target producing one, such as llvm_profdata_order.",
         ),
-        "_linux": attr.label(default = "@platforms//os:linux"),
-        "_macos": attr.label(default = "@platforms//os:macos"),
     },
-    # rules_cc's graph aspect must see this owner when filtering dynamic_deps.
-    provides = [CcInfo],
 )
