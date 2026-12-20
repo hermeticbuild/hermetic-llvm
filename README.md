@@ -105,6 +105,10 @@ default ABI. Bazel 8 applies the list to execution tools as well, unless
 `--experimental_exclude_starlark_flags_from_exec_config` resets all Starlark
 flags.
 
+The list applies wherever the toolchain builds libc++ from source. macOS
+targets compile against the SDK's libc++ headers and link the system's libc++,
+so the list does not change them.
+
 For example, libc++'s [hardening modes](https://libcxx.llvm.org/Hardening.html#abi)
 check iterators only when its bounded-iterator ABI macros are defined:
 

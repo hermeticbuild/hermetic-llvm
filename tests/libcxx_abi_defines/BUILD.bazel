@@ -38,14 +38,16 @@ not_a_macro_name_test(
     target_under_test = ":config_site",
 )
 
+# The setting reaches only the libc++ this module builds from source: macOS
+# targets use the SDK's headers and the system's libc++. The test also needs
+# POSIX fork().
 exec_test(
     bounded_cc_binary,
     name = "bounded_iterators_test",
     srcs = ["bounded_iterators.cc"],
     copts = ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"],
     target_compatible_with = select({
-        "@platforms//os:linux": [],
-        "@platforms//os:macos": [],
+        "//runtimes/cxxstdlib:libcxx_linux": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
 )
