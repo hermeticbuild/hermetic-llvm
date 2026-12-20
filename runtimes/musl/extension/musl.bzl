@@ -21,7 +21,7 @@ def _musl_extension_impl(module_ctx):
             "//3rd_party/libc/musl:patches/CVE-2026-40200.patch",  # qsort
             "//3rd_party/libc/musl:patches/CVE-2026-107891.patch",  # regcomp
         ],
-        patch_strip = 1,
+        patch_args = ["-p1"],
         build_file = "//3rd_party/libc/musl:musl.BUILD.bazel",
     )
 
