@@ -14,5 +14,8 @@ WorkloadInfo = provider(
 
 RawProfilesInfo = provider(
     doc = "Profile output of each training action.",
-    fields = {"directories": "Raw profile directories in workload label order."},
+    fields = {
+        "directories": "Raw profile directories in workload label order.",
+        "library": "ELF image to select before indexing, or None.",
+    },
 )

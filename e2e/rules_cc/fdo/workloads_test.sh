@@ -10,6 +10,12 @@ echo "$counts"
 # IR reports the only block of twice. Frontend instrumentation reports its entry count.
 [[ "$counts" == *"Block counts: [3]"* || "$counts" == *"Function count: 3"$'\n'* ]]
 
+# A library-only profile must exclude the training driver's entry point.
+if [[ "$(uname -s)" == Linux && "$1" == *consumer* ]]; then
+    functions="$("$2" show --counts --function main "$3")"
+    [[ "$functions" == *"Functions shown: 0"* ]]
+fi
+
 if [[ $# == 4 ]]; then
     # Both workloads pass positive inputs. The same branch is taken in
     # opposite directions in the two inlined copies of adjust.
