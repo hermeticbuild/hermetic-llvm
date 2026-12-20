@@ -36,6 +36,9 @@ _HOSTED_COMPILE_FLAGS = [
 ]
 
 _HOSTED_LINK_FLAGS = [
+    # Stage 2 has non-atomic counters. Parallel LLD workers otherwise lose
+    # updates while reading the training workload's bitcode.
+    "-Wl,--threads=1",
     "-O3",
     "-flto=thin",
     "-pthread",
