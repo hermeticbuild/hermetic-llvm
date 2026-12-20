@@ -126,31 +126,10 @@ cc_args(
     },
 )
 
-cc_args_list(
+# Clang selects libc. LLD resolves dependency requests from extracted
+# runtime objects in the same directory as explicit -l options.
+cc_args(
     name = "default_libs_gnu",
-    args = select({
-        "//runtimes/glibc:merged_pthread_dl": [],
-        "//conditions:default": [":runtime_libc_search_path"],
-    }) + [":glibc_library_search_path"],
-)
-
-# Let the driver decide whether and where to link libc. Only offer the
-# extra dependencies when rules_cc supplies the runtimes or we build them.
-cc_args(
-    name = "runtime_libc_search_path",
-    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-    args = ["-L{runtime_libc}"],
-    data = ["//runtimes/glibc:runtime_libc_search_directory"],
-    format = {"runtime_libc": "//runtimes/glibc:runtime_libc_search_directory"},
-    requires_any_of = select({
-        "//toolchain:runtimes_all": ["//toolchain/features:static_link_cpp_runtimes"],
-        "//conditions:default": [],
-    }),
-    visibility = ["//visibility:private"],
-)
-
-cc_args(
-    name = "glibc_library_search_path",
     actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
     args = ["-L{libc_library_search_path}"],
     data = [
@@ -159,7 +138,7 @@ cc_args(
     format = {
         "libc_library_search_path": "//runtimes/glibc:glibc_library_search_directory",
     },
-    visibility = ["//visibility:private"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 ###

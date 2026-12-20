@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Check which libraries resolved the probes' symbols, including unresolved calls.
 set -euo pipefail
 
 check_versions() {
@@ -21,7 +22,22 @@ check_unversioned() {
     }
 }
 
-for so in "$IO_OLD" "$IO_NEW" "$THREADS_NEW" "$EXPLICIT" "$MIXED" "$LIBC_ONLY" "$OBSOLETE"; do
+check_deplibs() {
+    local libraries
+    # Most members have no .deplibs section, which readelf warns about.
+    libraries="$("$READELF" --string-dump=.deplibs "$1" 2>/dev/null |
+        awk '/^\[/ {print $NF}' | LC_ALL=C sort -u)"
+    [[ "$libraries" == "$2" ]] || {
+        echo "$1 has unexpected dependent libraries: $libraries" >&2
+        exit 1
+    }
+}
+
+check_deplibs "$LIBUNWIND" $'dl\npthread'
+check_deplibs "$LIBCXXABI" pthread
+check_deplibs "$LIBCXX" $'pthread\nrt'
+
+for so in "$IO_OLD" "$IO_NEW" "$THREADS_OLD" "$THREADS_NEW" "$UNWIND_SHARED" "$EXPLICIT_NEW" "$MIXED" "$LIBC_ONLY" "$OBSOLETE"; do
     needed="$("$READELF" --dynamic "$so")"
     if grep -E 'NEEDED.*lib(pthread|dl)\.so' <<<"$needed"; then
         echo "$so unexpectedly depends on pthread or dl" >&2
@@ -37,11 +53,20 @@ for so in "$IO_OLD" "$IO_NEW"; do
     }
 done
 
-check_versions "$THREADS_OLD" 2.2.5
+for so in "$THREADS_OLD" "$UNWIND_SHARED" "$LIBC_ONLY"; do
+    check_unversioned "$so" pthread_create
+    check_unversioned "$so" dlopen
+done
+
+needed="$("$READELF" --dynamic "$UNWIND_SHARED")"
+grep -Fq 'Shared library: [libunwind.so.1]' <<<"$needed"
+needed="$("$READELF" --dynamic "$LIBUNWIND_SO")"
+grep -Fq 'Shared library: [libpthread.so.0]' <<<"$needed"
+grep -Fq 'Shared library: [libdl.so.2]' <<<"$needed"
+check_versions "$UNWIND_STATIC" 2.2.5
 check_versions "$THREADS_NEW" 2.34
-check_versions "$EXPLICIT" 2.34
+check_versions "$EXPLICIT_OLD" 2.2.5
+check_versions "$EXPLICIT_NEW" 2.34
 check_versions "$MIXED" 2.2.5
 check_versions "$MIXED" 2.34
-check_unversioned "$LIBC_ONLY" pthread_create
-check_unversioned "$LIBC_ONLY" dlopen
 check_unversioned "$OBSOLETE" pthread_yield

@@ -3,7 +3,6 @@ load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
-load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//constraints/libc:libc_versions.bzl", "GLIBC_VERSIONS")
 load("//runtimes:defs.bzl", "stub_library")
 load("//toolchain:selects.bzl", "platform_extra_binary")
@@ -129,27 +128,6 @@ LIBS = [
 
 # Preserve the input order from glibc's Makerules.
 _LIBC_INPUTS = ["libc_nonshared.a"] + glibc_dynamic_linker_as_needed()
-
-# Before 2.34, only links with toolchain runtimes need these dependencies.
-# Make them available when the driver reaches libc, after user libraries.
-write_file(
-    name = "runtime_libc_linker_script",
-    out = "runtime/libc.so",
-    content = [
-        "GROUP(",
-        "libc.so.6",
-    ] + _LIBC_INPUTS + [
-        "AS_NEEDED(libpthread.so.0 libdl.so.2)",
-        ")",
-    ],
-)
-
-copy_to_directory(
-    name = "runtime_libc_search_directory",
-    srcs = [":runtime_libc_linker_script"],
-    replace_prefixes = {"runtime": ""},
-    visibility = ["//toolchain/args/linux:__pkg__"],
-)
 
 LINKER_SCRIPTS = {
     lib: make_glibc_linker_script(

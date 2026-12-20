@@ -46,17 +46,39 @@ cc_binary(
     ]
 ]
 
+# Keep distinct runfiles paths for the two platform transitions. An unused
+# archive provides no libraries for the application's own calls on 2.17.
 [
     cc_binary(
         name = "threads_" + version + ".so",
         srcs = ["threads.c"],
-        linkopts = ["-Wl,-z,defs"],
+        linkopts = ["-Wl,-z,defs"] if version == "new" else [],
         linkshared = True,
+        linkstatic = True,
         tags = ["manual"],
     )
     for version in [
         "old",
         "new",
+    ]
+]
+
+# Only the static link extracts libunwind.cpp.o and its library requests.
+[
+    cc_binary(
+        name = "unwind_" + mode + ".so",
+        srcs = [
+            "threads.c",
+            "unwind.c",
+        ],
+        linkopts = ["-Wl,-z,defs"] if mode == "static" else [],
+        linkshared = True,
+        linkstatic = mode == "static",
+        tags = ["manual"],
+    )
+    for mode in [
+        "static",
+        "shared",
     ]
 ]
 
@@ -81,19 +103,25 @@ cc_binary(
 )
 
 # Ordinary -pthread and -ldl must not select pre-merge default versions.
-cc_binary(
-    name = "explicit.so",
-    srcs = ["threads.c"],
-    copts = ["-pthread"],
-    features = ["-static_link_cpp_runtimes"],
-    linkopts = [
-        "-pthread",
-        "-ldl",
-        "-Wl,-z,defs",
-    ],
-    linkshared = True,
-    tags = ["manual"],
-)
+[
+    cc_binary(
+        name = "explicit_" + version + ".so",
+        srcs = ["threads.c"],
+        copts = ["-pthread"],
+        features = ["-static_link_cpp_runtimes"],
+        linkopts = [
+            "-pthread",
+            "-ldl",
+            "-Wl,-z,defs",
+        ],
+        linkshared = True,
+        tags = ["manual"],
+    )
+    for version in [
+        "old",
+        "new",
+    ]
+]
 
 cc_binary(
     name = "mixed.so",
@@ -112,28 +140,43 @@ _PROBES = {
     "io_new": "2.34",
     "threads_old": "2.17",
     "threads_new": "2.34",
+    "unwind_static": "2.17",
+    "unwind_shared": "2.17",
     "libc_only": "2.17",
     "obsolete": "2.34",
-    "explicit": "2.34",
+    "explicit_old": "2.17",
+    "explicit_new": "2.34",
     "mixed": "2.34",
 }
+
+_RUNTIMES = {
+    "libunwind": "@llvm-project//libunwind:libunwind.static.gnu_link_name",
+    "libcxxabi": "@llvm-project//libcxxabi:libcxxabi.static.gnu_link_name",
+    "libcxx": "@llvm-project//libcxx:libcxx.static.gnu_link_name",
+    "libunwind_so": "@llvm-project//libunwind:libunwind.shared",
+}
+
+_INPUTS = _PROBES.keys() + _RUNTIMES.keys()
 
 [
     platform_transition_filegroup(
         name = name,
-        srcs = [name + ".so"],
-        target_platform = "@llvm//platforms:linux_x86_64_gnu." + version,
+        srcs = [_RUNTIMES.get(
+            name,
+            name + ".so",
+        )],
+        target_platform = "@llvm//platforms:linux_x86_64_gnu." + _PROBES.get(name, "2.17"),
     )
-    for name, version in _PROBES.items()
+    for name in _INPUTS
 ]
 
 exec_test(
     name = "link_test",
     srcs = ["link_test.sh"],
-    data = _PROBES.keys(),
+    data = _INPUTS,
     env = {
         name.upper(): "$(rootpath :{})".format(name)
-        for name in _PROBES
+        for name in _INPUTS
     } | {"READELF": "$(rootpath @llvm//tools:llvm-readelf)"},
     rule = sh_test,
     target_compatible_with = select({

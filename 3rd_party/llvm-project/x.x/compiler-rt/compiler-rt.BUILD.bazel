@@ -1545,7 +1545,13 @@ cc_internal_symbolizer_object(
     name = "sanitizer_common_symbolizer_internal_object",
     out = "sanitizer_common_symbolizer_internal.o",
     copts = _INTERNAL_SYMBOLIZER_COPTS,
-    cxxopts = _INTERNAL_SYMBOLIZER_CXXOPTS,
+    # This link only merges bitcode. Its private libc++ and libc++abi
+    # cannot request system libraries before a target sysroot is available.
+    cxxopts = _INTERNAL_SYMBOLIZER_CXXOPTS + [
+        "-U_LIBCPP_LINK_PTHREAD_LIB",
+        "-U_LIBCPP_LINK_RT_LIB",
+        "-U_LIBCXXABI_LINK_PTHREAD_LIB",
+    ],
     global_symbols = _INTERNAL_SYMBOLIZER_API,
     libcxx = "@llvm-project//libcxx:libcxx",
     libcxxabi = "@llvm-project//libcxxabi:libcxxabi",

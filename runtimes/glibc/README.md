@@ -20,10 +20,10 @@ The linker searches `libc.so.6`, then `libc_nonshared.a`, then the target
 loader under `AS_NEEDED`. Names resolve within the sandbox so the script
 doesn't embed the machine's installation paths.
 
-Before glibc 2.34, [links with toolchain runtimes](../../toolchain/README.md#linux-runtime-linking)
-use a private copy of this script that searches `libpthread.so.0` and
-`libdl.so.2` last under `AS_NEEDED`. Searching them first can bind `open` or
-`close` to pthread and add an unnecessary runtime dependency.
+The same script serves every `-lc` lookup. Before glibc 2.34, adding
+`pthread` and `dl` here would let an application omit `-ldl` just because
+the toolchain supplied an unused archive. The [runtime objects](../../toolchain/README.md#linux-runtime-linking)
+request their own dependencies.
 
 [glibc 2.34 merged pthread and dl into libc](https://sourceware.org/pipermail/libc-announce/2021/000032.html).
 Like upstream, we provide empty archives for `-lpthread` and `-ldl`. The stub

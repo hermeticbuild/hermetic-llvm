@@ -90,12 +90,20 @@ the selected C++ and unwind artifacts explicitly. Disabling
 `static_link_cpp_runtimes` omits both sets of artifacts in either linkage
 mode. The narrower `nostdlibxx` setting keeps the unwinder.
 
-On glibc before 2.34, [libunwind depends on pthread and dl](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/libunwind/src/CMakeLists.txt#L75-L83).
-When building the runtimes or linking with them, an earlier `-L` directory
-provides a [libc.so script](../runtimes/glibc/README.md#linker-inputs) that
-can satisfy those dependencies. Both Clang's implicit `-lc` and a user's
-explicit `-lc` select that script. A link that omits libc never reaches it.
-Stage 0 omits the entire group. On musl the implementations live in libc.
+The Linux libc search directory supplies `dl`, `pthread` and `rt`, including
+empty compatibility archives where libc provides the APIs. This satisfies
+the upstream checks for [libunwind](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/libunwind/CMakeLists.txt#L348-L355),
+[libc++abi](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/libcxxabi/CMakeLists.txt#L475-L479)
+and [libc++](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/libcxx/CMakeLists.txt#L600-L607).
+We enable their private `#pragma comment(lib, ...)` guards when building
+the runtimes. LLD reads the resulting ELF `.deplibs` entries when it extracts
+an archive member. Shared runtimes resolve their dependencies at their own link.
+
+For example, on glibc 2.17 an application calling `dlopen` needs `-ldl`
+even if the link includes an unused `libunwind.a` or uses `libunwind.so`.
+Extracting `libunwind.cpp.o` from the archive requests both `dl` and
+`pthread`. Driver options such as `-nodefaultlibs` still allow requests
+from explicitly linked objects.
 
 ### WASI semantic routing
 
