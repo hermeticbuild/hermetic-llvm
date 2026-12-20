@@ -33,8 +33,10 @@ done
 
 check_needed "$IO" liboverride.so
 check_needed "$UNWIND_SHARED" libunwind.so.1
-check_needed "$LIBUNWIND" libpthread.so.0
-check_needed "$LIBUNWIND" libdl.so.2
+for so in "$LIBUNWIND" "$ASAN" "$LSAN" "$UBSAN"; do
+    check_needed "$so" libpthread.so.0
+    check_needed "$so" libdl.so.2
+done
 check_needed "$LIBCXXABI" libpthread.so.0
 
 # Unversioned imports are still unresolved.
