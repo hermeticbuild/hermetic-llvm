@@ -392,6 +392,8 @@ _DEFAULT_LIBSTDCXX_CONSTRAINT = "@llvm//constraints/cxxstdlib:" + libstdcxx_cons
         name = "libstdcxx_runtime_{}".format(linkage),
         testonly = True,
         srcs = ["@llvm//runtimes/libstdcxx/tests:link_smoke_sources"],
+        copts = ["-pthread"],
+        linkopts = ["-pthread"],
         linkstatic = linkage == "static",
         tags = ["manual"],
         target_compatible_with = select({
