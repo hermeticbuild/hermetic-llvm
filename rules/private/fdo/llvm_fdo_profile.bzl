@@ -27,6 +27,7 @@ def _llvm_fdo_profile_impl(name, program, library, workloads, instrumentation, b
         workloads = workloads,
         instrumentation = instrumentation,
         native_base_profile = base.native_profile if base else None,
+        base_profdata = base.profdata if base else None,
         visibility = visibility,
         **kwargs
     )
@@ -54,6 +55,7 @@ the original base profile.
             allow_single_file = [".profdata"],
             doc = "Use an indexed IR profile to guide inlining and collect context-sensitive counts in this round.",
         ),
+        "base_profdata": None,
         "collection": None,
         "instrumentation": attr.string(
             configurable = False,

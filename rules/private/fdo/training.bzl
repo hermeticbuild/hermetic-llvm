@@ -14,11 +14,17 @@ def declare_training(
         workloads,
         native_base_profile,
         instrumentation = None,
+        base_profdata = None,
         **kwargs):
     """Declare one training round and the target that produces its .profdata file."""
     tags = kwargs.get("tags") or []
+
+    # Use distinct suffixes for the two rounds. Appending "_cs" to the
+    # product name itself would collide with a sibling named <product>_cs.
+    second_round = native_base_profile and name != profdata_name
+    collection = name + ("_collect_cs" if second_round else "_collect")
     collect_profiles(
-        name = name + "_collect",
+        name = collection,
         program = program,
         library = library,
         workloads = workloads,
@@ -32,10 +38,11 @@ def declare_training(
     )
     merge_profiles(
         name = profdata_name,
-        collection = name + "_collect",
+        collection = collection,
+        base_profdata = base_profdata,
         # CS instrumentation is independent of the base mode. Overriding it
         # here would reconfigure the base through the program's toolchain.
         instrumentation = None if native_base_profile else instrumentation,
-        out = name + ".profdata",
+        out = name + ".profiles/" + name.split("/")[-1] + "_cs.profdata" if second_round else name + ".profdata",
         **kwargs
     )

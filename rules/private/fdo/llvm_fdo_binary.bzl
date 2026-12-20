@@ -42,6 +42,7 @@ def _llvm_fdo_binary_impl(name, target, workloads, profile, context_sensitive, c
         name = name,
         target = target,
         context_sensitive = context_sensitive,
+        workloads = workloads,
         native_profile = labels.native_profile,
         profdata = labels.profdata,
         native_cs_profile = labels.native_cs_profile,
