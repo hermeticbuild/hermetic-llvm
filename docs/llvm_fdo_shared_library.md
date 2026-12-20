@@ -17,6 +17,9 @@ llvm_fdo_shared_library(*, <a href="#llvm_fdo_shared_library-name">name</a>, <a 
 
 Build an optimized variant of a shared library using LLVM profile data.
 
+Build the consuming program with -c opt so the library and its callers
+agree on the compilation mode.
+
 With workloads, Bazel instruments both target and its executable driver in
 opt mode, runs the driver once per workload, and rebuilds the library with
 the collected counts. Set context_sensitive = True to repeat training after
