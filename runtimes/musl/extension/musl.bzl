@@ -14,6 +14,14 @@ def _musl_extension_impl(module_ctx):
         ],
         strip_prefix = "musl-1.2.6",
         integrity = "sha256-1YX9O2E8ZhUfwySejtRPdwIMtebB5jWmFtP5+CRgUSo=",
+        # Security patches published at https://musl.libc.org/ for 1.2.6.
+        # Drop when updating to 1.2.7.
+        patches = [
+            "//3rd_party/libc/musl:patches/CVE-2026-6042.patch",  # iconv
+            "//3rd_party/libc/musl:patches/CVE-2026-40200.patch",  # qsort
+            "//3rd_party/libc/musl:patches/CVE-2026-107891.patch",  # regcomp
+        ],
+        patch_strip = 1,
         build_file = "//3rd_party/libc/musl:musl.BUILD.bazel",
     )
 
