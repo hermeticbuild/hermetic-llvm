@@ -18,14 +18,20 @@ BoltProfileInfo = provider(
     fields = {"executable": "Original executable File, before instrumentation."},
 )
 
-def _instrument(ctx, copy, part):
+def _instrument(ctx, copy):
     args = ctx.actions.args()
     args.add(ctx.executable.program)
     args.add("--instrument")
+
+    # fork returns twice. Inferring earlier calls from successor counts
+    # would charge pre-fork work once per child.
+    args.add("--conservative-instrumentation")
     args.add("--no-huge-pages")
     args.add(ctx.file._runtime, format = "--runtime-instrumentation-lib=%s")
     args.add("--instrumentation-binpath=/proc/self/exe")
-    args.add(part, format = "--instrumentation-file=%s")
+
+    # The worker opens each workload's output directory before launch.
+    args.add("--instrumentation-file=/proc/self/fd/9/profile")
     args.add("-o", copy)
     ctx.actions.run(
         executable = ctx.executable._bolt,
@@ -42,6 +48,12 @@ def _shared_library_dir(file):
         return file.short_path.rpartition("/")[0] or "."
     return None
 
+def _symlink_dir(link):
+    name = link.path.rpartition("/")[2]
+    if name.endswith(".so") or ".so." in name:
+        return link.path.rpartition("/")[0] or "."
+    return None
+
 def _train(ctx, target, copy, part):
     workload = target[WorkloadInfo]
     program = ctx.attr.program[DefaultInfo]
@@ -50,7 +62,7 @@ def _train(ctx, target, copy, part):
     # The copy runs from a different directory on a target-compatible worker.
     env = dict(workload.env, RUNFILES_DIR = program.files_to_run.executable.path + ".runfiles")
     args = ctx.actions.args()
-    args.add(part)
+    args.add(part.path)
 
     # The copy can have a different $ORIGIN, including after an FDO transition.
     # Load shared libraries from the original program's declared runfiles.
@@ -64,19 +76,41 @@ def _train(ctx, target, copy, part):
         omit_if_empty = False,
         uniquify = True,
     )
+    for links, root in [
+        (program.default_runfiles.symlinks, runfiles_root),
+        (program.default_runfiles.root_symlinks, env["RUNFILES_DIR"]),
+    ]:
+        args.add_joined(
+            links.to_list(),
+            map_each = _symlink_dir,
+            format_each = root.replace("%", "%%") + "/%s",
+            join_with = ":",
+            omit_if_empty = False,
+            uniquify = True,
+        )
     args.add(copy)
     args.add_all(workload.args, expand_directories = False)
 
     # merge-fdata silently skips empty inputs. Check every run before merging.
     ctx.actions.run_shell(
         command = """
+set -eu
 out="$1"
-if [ -n "$2" ]; then
-    export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$2"
-fi
-shift 2
-"$@" || exit $?
-test -s "$out" || { echo "Missing or empty BOLT profile: $out" >&2; exit 1; }
+shift
+for paths in "$1" "$2" "$3"; do
+    if [[ -n "$paths" ]]; then
+        export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$paths"
+    fi
+done
+shift 3
+exec 9<"$out"
+"$@"
+shopt -s nullglob
+parts=("$out"/*.fdata)
+(( ${#parts[@]} )) || { echo "Missing BOLT profile: $out" >&2; exit 1; }
+for file in "${parts[@]}"; do
+    test -s "$file" || { echo "Empty BOLT profile: $file" >&2; exit 1; }
+done
 """,
         arguments = [args],
         inputs = workload.inputs,
@@ -89,35 +123,47 @@ test -s "$out" || { echo "Missing or empty BOLT profile: $out" >&2; exit 1; }
     )
 
 def _bolt_profile_impl(ctx):
+    # Preserve argv[0] for multicall programs.
+    copy = ctx.actions.declare_file("%s.instr/%s" % (ctx.label.name, ctx.executable.program.basename))
+    _instrument(ctx, copy)
     parts = []
     for target in sorted(ctx.attr.workloads, key = lambda t: str(t.label)):
-        # BOLT embeds the filename and truncates it on exit. Give each run
-        # its own copy and keep paths unmapped across these two actions.
-        # Each copy keeps the program's file name, which multi-call tools
-        # read from argv[0].
         key = target[WorkloadInfo].key
-        copy = ctx.actions.declare_file("%s.instr/%s/%s" % (ctx.label.name, key, ctx.executable.program.basename))
-        part = ctx.actions.declare_file("%s.parts/%s.fdata" % (ctx.label.name, key))
-        _instrument(ctx, copy, part)
+        part = ctx.actions.declare_directory("%s.parts/%s" % (ctx.label.name, key))
         _train(ctx, target, copy, part)
         parts.append(part)
 
     profile = ctx.actions.declare_file(ctx.label.name + ".fdata")
-    if len(parts) == 1:
-        ctx.actions.symlink(output = profile, target_file = parts[0])
-    else:
-        args = ctx.actions.args()
-        args.add("-o", profile)
-        args.add_all(parts)
-        ctx.actions.run(
-            executable = ctx.executable._merge,
-            arguments = [args],
-            inputs = parts,
-            outputs = [profile],
-            mnemonic = "BoltMerge",
-            progress_message = "Merging BOLT profiles for %{label}",
-            toolchain = None,
-        )
+    args = ctx.actions.args()
+    args.add(ctx.executable._merge)
+    args.add(profile)
+    args.add_all(parts)
+
+    # The instrumentation runtime emits legacy edge records. Keep any
+    # format markers first and canonicalize only the generated records.
+    ctx.actions.run_shell(
+        command = """
+set -euo pipefail
+merge="$1"
+out="$2"
+shift 2
+"$merge" "$@" | {
+    while IFS= read -r line; do
+        case "$line" in
+            boltedcollection|no_lbr*) printf '%s\\n' "$line" ;;
+            *) { printf '%s\\n' "$line"; cat; } | LC_ALL=C sort; break ;;
+        esac
+    done
+} > "$out"
+test -s "$out"
+""",
+        arguments = [args],
+        tools = [ctx.executable._merge],
+        inputs = parts,
+        outputs = [profile],
+        mnemonic = "BoltMerge",
+        progress_message = "Merging BOLT profiles for %{label}",
+    )
 
     return [
         DefaultInfo(files = depset([profile])),
@@ -141,7 +187,7 @@ _bolt_profile = rule(
         ),
         "_bolt": attr.label(default = "@llvm-project//bolt:llvm-bolt", executable = True, cfg = "exec"),
         "_merge": attr.label(default = "@llvm-project//bolt:merge-fdata", executable = True, cfg = "exec"),
-        "_runtime": attr.label(default = "@llvm-project//bolt/runtime:bolt_rt_instr", allow_single_file = [".a"]),
+        "_runtime": attr.label(default = "@llvm-project//hermetic_llvm_bolt_runtime:bolt_rt_instr", allow_single_file = [".a"]),
     },
     exec_groups = {"train": exec_group(toolchains = ["//rules/private/fdo:runner_type"])},
     provides = [BoltProfileInfo],
@@ -161,8 +207,8 @@ llvm_bolt_profile = macro(
     implementation = _llvm_bolt_profile_impl,
     doc = """Collect one BOLT .fdata profile for an existing Linux executable.
 
-Bazel builds program in its current configuration, instruments a separate
-copy for each workload and runs the copies on workers compatible with the
+Bazel builds program in its current configuration, instruments a copy
+and runs each workload on a worker compatible with the
 target platform. Multiple runs are merged with merge-fdata. The original
 executable is unchanged.
 

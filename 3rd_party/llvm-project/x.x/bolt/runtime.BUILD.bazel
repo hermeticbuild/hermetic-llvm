@@ -9,6 +9,21 @@ expand_template(
     template = "config.h.in",
 )
 
+# A fork shares the original image's counters. Only that image's owner
+# should dump them after waiting for its children. Each exec initializes a
+# fresh owner. --instrumentation-file-append-pid would disable sharing.
+expand_template(
+    name = "training",
+    out = "training.cpp",
+    substitutions = {
+        "uint64_t TextBaseAddress = 0;": "static uint64_t ProfileOwner = 1;\nuint64_t TextBaseAddress = 0;",
+        "TextBaseAddress = getTextBaseAddress();": "ProfileOwner = __getpid();\n  TextBaseAddress = getTextBaseAddress();",
+        "if (__bolt_instr_use_pid) {": "{",
+        "if (__bolt_instr_sleep_time == 0) {": "if (__bolt_instr_sleep_time == 0 && __getpid() == ProfileOwner) {",
+    },
+    template = "instr.cpp",
+)
+
 # Match bolt/runtime/CMakeLists.txt. BOLT injects native machine code from
 # this archive directly into a linked executable, even for ThinLTO builds.
 cc_runtime_stage0_library(
@@ -16,7 +31,7 @@ cc_runtime_stage0_library(
     srcs = [
         "common.h",
         "config.h",
-        "instr.cpp",
+        "training.cpp",
     ] + select({
         "@platforms//cpu:aarch64": ["sys_aarch64.h"],
         "@platforms//cpu:x86_64": ["sys_x86_64.h"],

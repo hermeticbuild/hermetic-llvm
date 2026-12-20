@@ -1,7 +1,6 @@
 load(
     ":llvm_project_common.bzl",
     "LLVM_PROJECT_OVERLAY",
-    "add_bolt_runtime",
     "symlink_source_and_overlay",
     "write_llvm_project_files",
 )
@@ -9,7 +8,7 @@ load(
 def _materialize_overlay_directories(rctx, source_root, overlay_root):
     # Replace symlinked directories with directories of symlinks before
     # adding BUILD files. Never write into a local LLVM checkout.
-    directories = ["bolt", "bolt/runtime"]
+    directories = ["bolt"]
     if source_root.get_child("utils/bazel/third_party_build/pfm.BUILD").exists:
         directories.extend(["utils", "utils/bazel", "utils/bazel/third_party_build"])
     for directory in directories:
@@ -28,7 +27,6 @@ def _llvm_project_from_path_impl(rctx):
 
     symlink_source_and_overlay(rctx, source_root)
     _materialize_overlay_directories(rctx, source_root, overlay_root)
-    add_bolt_runtime(rctx)
     write_llvm_project_files(rctx)
     return rctx.repo_metadata(reproducible = False)
 

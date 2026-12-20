@@ -107,6 +107,10 @@ jobs:
             fi
           elif [[ "${{ matrix.folder }}" == "e2e/rules_cc" && "${{ matrix.bazel_version }}" == "9.x" ]]; then
             test_targets+=(//:windows_msvc_artifacts_matrix)
+            # Building the rewriter from source is expensive. Exercise it once.
+            if [[ "${{ matrix.os }}" == "ubuntu-latest" ]]; then
+              test_targets+=(//fdo:bolt_test)
+            fi
           fi
           if (( ${#test_targets[@]} > 1 )); then
             msvc_flags+=(

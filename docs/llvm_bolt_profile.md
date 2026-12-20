@@ -17,8 +17,8 @@ llvm_bolt_profile(*, <a href="#llvm_bolt_profile-name">name</a>, <a href="#llvm_
 
 Collect one BOLT .fdata profile for an existing Linux executable.
 
-Bazel builds program in its current configuration, instruments a separate
-copy for each workload and runs the copies on workers compatible with the
+Bazel builds program in its current configuration, instruments a copy
+and runs each workload on a worker compatible with the
 target platform. Multiple runs are merged with merge-fdata. The original
 executable is unchanged.
 
