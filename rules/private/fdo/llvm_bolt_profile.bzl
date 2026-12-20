@@ -80,7 +80,7 @@ test -s "$out" || { echo "Missing or empty BOLT profile: $out" >&2; exit 1; }
 """,
         arguments = [args],
         inputs = workload.inputs,
-        tools = [copy, program.files_to_run],
+        tools = [copy, program.files_to_run] + workload.tools,
         env = env,
         outputs = [part],
         mnemonic = "BoltTrain",

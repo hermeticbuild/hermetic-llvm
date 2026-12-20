@@ -56,7 +56,7 @@ def _collect_profiles_impl(ctx):
             linked = linker_input.libraries[0]
             image = linked.resolved_symlink_dynamic_library or linked.dynamic_library
 
-    directories = []
+    directories = {}
     for target in sorted(ctx.attr.workloads, key = lambda t: str(t.label)):
         workload = target[WorkloadInfo]
 
@@ -65,7 +65,7 @@ def _collect_profiles_impl(ctx):
         directory = ctx.actions.declare_directory("%s.raw/%s" % (ctx.label.name, key))
         if "%" in directory.path:
             fail("LLVM_PROFILE_FILE interprets '%' in the output path: " + directory.path)
-        directories.append(directory)
+        directories[key] = directory
         args = ctx.actions.args()
         args.add(directory.path)
         args.add(ctx.executable._readelf.path if linux else "")
@@ -86,7 +86,7 @@ shift 2
 exec "$@"
 """,
             inputs = workload.inputs,
-            tools = [program[DefaultInfo].files_to_run] + ([ctx.executable._readelf] if linux else []),
+            tools = [program[DefaultInfo].files_to_run] + workload.tools + ([ctx.executable._readelf] if linux else []),
             outputs = [directory],
             arguments = [args],
             env = workload.env,

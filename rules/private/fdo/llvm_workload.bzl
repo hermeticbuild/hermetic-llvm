@@ -17,7 +17,14 @@ _PATH_ESCAPE_REPLACEMENTS = {
 }
 
 def _escape_label(label):
-    return "".join([_PATH_ESCAPE_REPLACEMENTS.get(c, c) for c in str(label).elems()])
+    # Keep components below NAME_MAX even after adding output extensions.
+    key = "".join([_PATH_ESCAPE_REPLACEMENTS.get(c, c) for c in str(label).elems()])
+
+    # A complete key must never be the parent directory of another key.
+    return "/".join([
+        ("d" if i + 200 < len(key) else "f") + key[i:i + 200]
+        for i in range(0, len(key), 200)
+    ])
 
 def _argument(ctx, arg, files):
     if "$(" not in arg:
@@ -31,7 +38,9 @@ def _argument(ctx, arg, files):
     file = files.get(paths[0].removeprefix("./")) if len(paths) == 1 else None
     if not file:
         fail("%s must refer to one file in data" % arg)
-    return file
+
+    # A bare name can search PATH when passed to execvp or posix_spawnp.
+    return paths[0] if paths[0].startswith("./") else file
 
 def _llvm_workload_impl(ctx):
     if "LLVM_PROFILE_FILE" in ctx.attr.env:
@@ -42,6 +51,11 @@ def _llvm_workload_impl(ctx):
         args = [_argument(ctx, arg, files) for arg in ctx.attr.args],
         env = ctx.attr.env,
         inputs = depset(ctx.files.data),
+        tools = [
+            dep[DefaultInfo].files_to_run
+            for dep in ctx.attr.data
+            if dep[DefaultInfo].files_to_run.executable
+        ],
         key = _escape_label(ctx.label),
     )]
 

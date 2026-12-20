@@ -40,7 +40,11 @@ def _bolt_binary_impl(ctx):
     )
 
     providers = [
-        DefaultInfo(executable = output, runfiles = target[DefaultInfo].default_runfiles),
+        DefaultInfo(
+            executable = output,
+            default_runfiles = target[DefaultInfo].default_runfiles,
+            data_runfiles = target[DefaultInfo].data_runfiles,
+        ),
         OutputGroupInfo(bolt_profile = [ctx.file.profile]),
     ]
     if RunEnvironmentInfo in target:

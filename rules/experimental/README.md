@@ -14,6 +14,25 @@ training to the final executable after linking.
 
 The rules in `@llvm//rules/experimental` may change between releases.
 
+### Set up a source checkout
+
+The published 0.8.27 module predates these rules. For a reproducible
+starting point with Bazel 9.3.2, put the following in `MODULE.bazel`.
+Use a newer revision to pick up subsequent fixes.
+
+```starlark
+bazel_dep(name = "llvm", version = "0.0.0")
+bazel_dep(name = "rules_cc", version = "0.2.29")
+
+git_override(
+    module_name = "llvm",
+    remote = "https://github.com/hermeticbuild/hermetic-llvm.git",
+    commit = "1a98fe3b25f492555ed8e90478d092d1a317b8cf",
+)
+
+register_toolchains("@llvm//toolchain:all")
+```
+
 ## Choose a technique
 
 Start with feedback-directed optimization (FDO), also called profile-guided
@@ -138,7 +157,7 @@ and has its own platform and link requirements.
 ### Build and run requirements
 
 * Training requires a local or remote worker that can run the target program,
-  including when cross-compiling. The training toolchain requires Bazel 8.2+.
+  including when cross-compiling. Basic FDO is tested with Bazel 8.9 and 9.3.
   MSVC targets are unsupported. To train locally on a compatible host while
   compiling remotely, use `--strategy=FdoTrain=sandboxed`. The wrapper's
   `exec_properties`, `exec_compatible_with` and execution tags apply to both
