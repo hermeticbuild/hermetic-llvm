@@ -78,6 +78,9 @@ _LLVM_22_SOURCE_PATCHES = [
 _LLVM_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/23.x/patches:llvm-support-private-headers.patch",
     "//3rd_party/llvm-project/23.x/patches:llvm-macho-thinlto-guid.patch",
+    "//3rd_party/llvm-project/23.x/patches:dwarflinker-inlined-function-statics.patch",
+    "//3rd_party/llvm-project/23.x/patches:dwarflinker-str-offsets-recloned-unit.patch",
+    "//3rd_party/llvm-project/23.x/patches:acceltable-colliding-hash-order.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-macho-arm64e-x1.patch",
     "//3rd_party/llvm-project/x.x/patches:clang-bazel-static-windows.patch",
     "//3rd_party/llvm-project/x.x/patches:libcxx-vcruntime-nothrow.patch",
@@ -107,8 +110,9 @@ _LLVM_PATCHES_BY_MAJOR = {
     22: _LLVM_22_SOURCE_PATCHES,
     23: _LLVM_23_SOURCE_PATCHES,
     # So that anyone can test with the next LLVM major easily.
-    # LLVM 24 includes arm64e.x1 support, the instrumentor template rule and
-    # the fix for homing functions excluded from explicit instantiation.
+    # LLVM 24 includes arm64e.x1 support, the instrumentor template rule, the
+    # fix for homing functions excluded from explicit instantiation and the
+    # dsymutil determinism fixes.
     24: [
         patch
         for patch in _LLVM_23_SOURCE_PATCHES
@@ -116,6 +120,9 @@ _LLVM_PATCHES_BY_MAJOR = {
             "//3rd_party/llvm-project/x.x/patches:llvm-macho-arm64e-x1.patch",
             "//3rd_party/llvm-project/23.x/patches:instrumentor-template.patch",
             "//3rd_party/llvm-project/x.x/patches:clang-modules-codegen-exclude-from-explicit-instantiation.patch",
+            "//3rd_party/llvm-project/23.x/patches:dwarflinker-inlined-function-statics.patch",
+            "//3rd_party/llvm-project/23.x/patches:dwarflinker-str-offsets-recloned-unit.patch",
+            "//3rd_party/llvm-project/23.x/patches:acceltable-colliding-hash-order.patch",
         )
     ],
 }
