@@ -1,0 +1,51 @@
+Clang rejects the undeclared _Exit call in leaklocks.c. On x86-64 it
+also rejects __errno_location because only its definition specifies
+nocallersavedregisters.
+
+Clang mangles the static helpers in ctl/new.cc, so the operator new
+and delete aliases refer to undefined symbols. Give each helper the
+assembler name its aliases use.
+
+diff --git a/libc/intrin/leaklocks.c b/libc/intrin/leaklocks.c
+--- a/libc/intrin/leaklocks.c
++++ b/libc/intrin/leaklocks.c
+@@ -19,6 +19,7 @@
+ #include "libc/cosmo.h"
+ #include "libc/intrin/kprintf.h"
+ #include "libc/macros.h"
++#include "libc/runtime/runtime.h"
+ #include "libc/thread/tls.h"
+ 
+ static bool IsHoldingLocks(struct CosmoTib *tib) {
+diff --git a/libc/errno.h b/libc/errno.h
+--- a/libc/errno.h
++++ b/libc/errno.h
+@@ -140,6 +140,9 @@
+ #endif
+ 
+ extern errno_t __errno;
++#if defined(__clang__) && defined(_COSMO_SOURCE)
++nocallersavedregisters
++#endif
+ errno_t *__errno_location(void) dontthrow pureconst;
+ 
+ #if defined(_COSMO_SOURCE) || defined(_GNU_SOURCE)
+diff --git a/ctl/new.cc b/ctl/new.cc
+--- a/ctl/new.cc
++++ b/ctl/new.cc
+@@ -21,6 +21,15 @@
+ #include "libc/mem/mem.h"
+ 
+ COSMOPOLITAN_C_START_
++
++// Clang mangles static helper names even inside extern "C".
++static void* _ctl_alloc(size_t, size_t) noexcept __asm__("_ctl_alloc");
++static void* _ctl_alloc_nothrow(size_t, size_t, const ctl::nothrow_t&) __asm__("_ctl_alloc_nothrow");
++static void* _ctl_alloc1(size_t) noexcept __asm__("_ctl_alloc1");
++static void* _ctl_alloc1_nothrow(size_t, const ctl::nothrow_t&) noexcept __asm__("_ctl_alloc1_nothrow");
++static void* _ctl_ret(size_t, void*) noexcept __asm__("_ctl_ret");
++static void _ctl_free(void*) noexcept __asm__("_ctl_free");
++static void _ctl_nop(void*, void*) noexcept __asm__("_ctl_nop");
+ 
+ static void*
+ _ctl_alloc(size_t n, size_t a) noexcept

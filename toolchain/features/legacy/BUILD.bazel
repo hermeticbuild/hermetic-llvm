@@ -31,6 +31,8 @@ cc_args(
     name = "legacy_default_stack_protector",
     actions = ["@rules_cc//cc/toolchains/actions:source_compile_actions"],
     args = select({
+        # Match the Cosmopolitan build defaults.
+        "//constraints/libc:cosmo": ["-fno-stack-protector"],
         "@platforms//os:none": [],
         "@platforms//os:wasi": [],
         "//conditions:default": ["-fstack-protector"],
@@ -260,7 +262,10 @@ cc_feature_set(
         # Inlined below without the cpp_module_codegen action.
         # TODO: Use upstream version after https://github.com/bazelbuild/rules_cc/pull/897
         ":include_flags",
-        "@rules_cc//cc/toolchains/args/fission_flags:feature",
+    ] + select({
+        "//constraints/libc:cosmo": [":cosmo_split_dwarf"],
+        "//conditions:default": ["@rules_cc//cc/toolchains/args/fission_flags:feature"],
+    }) + [
         "@rules_cc//cc/toolchains/args/link_flags:feature",
         "@rules_cc//cc/toolchains/args/linkstamp_flags:feature",
         "@rules_cc//cc/toolchains/args/library_search_directories:feature",
@@ -276,6 +281,23 @@ cc_feature_set(
         ":compiler_input_flags",
         "@rules_cc//cc/toolchains/args/compiler_output_flags:feature",
     ],
+)
+
+# rules_cc bundles split DWARF with --gdb-index, which Cosmo's GNU BFD rejects.
+cc_feature(
+    name = "cosmo_split_dwarf",
+    args = [":cosmo_split_dwarf_args"],
+    overrides = "@rules_cc//cc/toolchains/features/legacy:per_object_debug_info",
+)
+
+cc_args(
+    name = "cosmo_split_dwarf_args",
+    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    args = [
+        "-gsplit-dwarf",
+        "-g",
+    ],
+    requires_not_none = "@rules_cc//cc/toolchains/variables:per_object_debug_info_file",
 )
 
 cc_feature_set(
@@ -363,8 +385,10 @@ cc_feature(
         ":compiler_input_compile_only",
         ":compiler_input_module_interface",
         ":compiler_input_module_compile_only",
-        ":compiler_input_source_file",
-    ],
+    ] + select({
+        "//constraints/libc:cosmo": ["//toolchain/args/cosmo:compiler_inputs"],
+        "//conditions:default": [":compiler_input_source_file"],
+    }),
     overrides = "@rules_cc//cc/toolchains/features/legacy:compiler_input_flags",
 )
 

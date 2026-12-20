@@ -1,0 +1,73 @@
+load("@llvm//:directory.bzl", "headers_directory")
+load("@llvm//platforms:common.bzl", "COSMO_TARGET_CPUS")
+
+package(default_visibility = ["//visibility:public"])
+
+headers_directory(
+    name = "c_headers",
+    path = "include",
+)
+
+headers_directory(
+    name = "cxx_headers",
+    path = "include/third_party/libcxx",
+)
+
+exports_files(glob([
+    "bin/*",
+    "*-linux-cosmo/lib/*",
+]))
+
+[
+    filegroup(
+        name = cpu + "_libs",
+        srcs = [cpu + "-linux-cosmo/lib"],
+    )
+    for cpu in COSMO_TARGET_CPUS
+]
+
+alias(
+    name = "original_libcosmo",
+    actual = select({
+        "@platforms//cpu:" + cpu: cpu + "-linux-cosmo/lib/libcosmo.a"
+        for cpu in COSMO_TARGET_CPUS
+    }),
+)
+
+# L copies the original members in order. S defers indexing until after
+# replacement. BFD still extracts members only on demand.
+genrule(
+    name = "patched_libcosmo",
+    srcs = [
+        ":original_libcosmo",
+        "@cosmopolitan_source//:replacement_members",
+    ],
+    outs = ["libcosmo.a"],
+    cmd = """
+        $(location @llvm//tools:llvm-ar) qcSL $@ $(location :original_libcosmo)
+        $(location @llvm//tools:llvm-ar) rsD $@ $(locations @cosmopolitan_source//:replacement_members)
+    """,
+    tools = ["@llvm//tools:llvm-ar"],
+)
+
+filegroup(
+    name = "archives",
+    srcs = [":patched_libcosmo"] + select({
+        "@platforms//cpu:" + cpu: [cpu + "-linux-cosmo/lib/libcxx.a"]
+        for cpu in COSMO_TARGET_CPUS
+    }),
+)
+
+[
+    filegroup(
+        name = target,
+        srcs = glob([file]),
+    )
+    for target, file in {
+        "aarch64_bfd": "libexec/gcc/aarch64-linux-cosmo/*/ld",
+        "linux_aarch64_loader": "bin/ape-arm64.elf",
+        "linux_x86_64_loader": "bin/ape-x86_64.elf",
+        "macos_x86_64_loader": "bin/ape-x86_64.macho",
+        "x86_64_bfd": "libexec/gcc/x86_64-linux-cosmo/*/ld",
+    }.items()
+]

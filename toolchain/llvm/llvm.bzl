@@ -3,7 +3,9 @@ load("@llvm//runtimes:module_map.bzl", "include_path", "module_map")
 load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
 load("//:directory.bzl", "headers_directory")
+load("//runtimes/cosmo:host_tools.bzl", "APE_LOADERS")
 load(":component_tools.bzl", "component_tools")
+load(":cosmo_tools.bzl", "cosmo_intrinsics", "cosmo_tools")
 
 _VALIDATE_STATIC_LIBRARY_TOOL = {
     "@rules_cc//cc/toolchains/actions:validate_static_library": ":static_library_validator",
@@ -31,17 +33,12 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         # Every compiler of the release shares the same resource directory, so
         # the paths recorded in debug info, dependency files and module maps
         # do not name the execution platform.
-        native.alias(
-            name = "builtin_resource_dir",
-            actual = "@{}//:builtin_resource_dir".format(resource_dir_repo),
-            visibility = ["//visibility:public"],
-        )
-
-        native.alias(
-            name = "builtin_resource_include_dir",
-            actual = "@{}//:builtin_resource_include_dir".format(resource_dir_repo),
-            visibility = ["//visibility:public"],
-        )
+        for name in ["builtin_resource_dir", "builtin_resource_include_dir", "cosmo_intrinsics", "cosmo_intrinsic_args"]:
+            native.alias(
+                name = name,
+                actual = "@{}//:{}".format(resource_dir_repo, name),
+                visibility = ["//visibility:public"],
+            )
     else:
         # Model the resource directory already installed beside this archive's
         # compiler binaries.
@@ -57,6 +54,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
             path = native.glob(["lib/clang/*/include"], exclude_directories = 0)[0],
             visibility = ["//visibility:public"],
         )
+        cosmo_intrinsics(":builtin_resource_include_dir")
 
     # The root covers non-header compiler resources recorded in dependency
     # files, such as sanitizer ignorelists under share/. The include child is
@@ -74,10 +72,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         srcs = ["bin"],
     )
 
-    native.filegroup(
-        name = "clangxx_file",
-        srcs = ["bin/clang++" + suffix],
-    )
+    clangxx = "bin/clang++" + suffix
 
     native.filegroup(
         name = "dsymutil_file",
@@ -94,13 +89,13 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         src = "@llvm//tools/internal:header-parser",
         data = [
             ":builtin_resource_dir",
-            ":clangxx_file",
+            clangxx,
         ],
         env = {
             "LLVM_CLANGXX": "{clangxx}",
         },
         format = {
-            "clangxx": ":clangxx_file",
+            "clangxx": clangxx,
         },
         allowlist_include_directories = builtin_resource_allowlist_directories,
     )
@@ -166,6 +161,17 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
     COMPLETE_ONLY_TOOLS = {
         "@rules_cc//cc/toolchains/actions:cpp_header_parsing": ":header_parser",
     } | _VALIDATE_STATIC_LIBRARY_TOOL
+
+    loader = APE_LOADERS.get((exec_os, exec_cpu))
+    if loader:
+        cosmo_tools(
+            loader = loader,
+            clang = "bin/clang" + suffix,
+            clangxx = clangxx,
+            base_tools = TOOLS_WITHOUT_LINKER | {
+                "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-ar",
+            },
+        )
 
     component_tools(
         name = "wasi_component_tools_for_runtime",
@@ -429,7 +435,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         name = "link-wrapper",
         src = "@llvm//tools/internal:link-wrapper",
         data = [
-            ":clangxx_file",
+            clangxx,
             ":dsymutil_file",
             ":strip_file",
             "bin/ld.lld" + suffix,
@@ -455,7 +461,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
             "LLVM_STRIP": "{strip}",
         },
         format = {
-            "clangxx": ":clangxx_file",
+            "clangxx": clangxx,
             "dsymutil": ":dsymutil_file",
             "llvm_bin": ":llvm_bin_directory",
             "llvm_ifs": "bin/llvm-ifs" + suffix,
@@ -610,9 +616,10 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         }),
     )
 
+    cosmo_headers = {"@llvm//constraints/libc:cosmo": ":cosmo_target_headers"} if loader else {}
     module_map(
         name = "module_map",
-        include_path = select({
+        include_path = select(cosmo_headers | {
             "@platforms//os:macos": ":macos_target_headers",
             "@platforms//os:linux": ":linux_target_headers",
             "@platforms//os:windows": ":windows_target_headers",

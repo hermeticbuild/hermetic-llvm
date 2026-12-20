@@ -25,6 +25,9 @@ Only opt in libraries whose headers compile on their own. Keep this per target i
 ## Compatibility
 
 - Windows targets cannot currently use compiled libc++ modules. MinGW headers produce conflicting declarations during module compilation, and MSVC/clang-cl module support is not implemented. MinGW header parsing and layering checks work independently of compiled modules.
+- Cosmopolitan headers produce conflicting declarations during module compilation.
+  Standalone header parsing works with both Stage 0 and Stage 1.
+  Use Stage 0 for `layering_check` because Stage 1 omits the toolchain module map.
 - A target's language options must match those used to compile its dependency modules. Opt out targets with differing `-std=` or exception settings.
 - Protobuf 33.4's generated well-known-type modules fail with conflicting definitions. This is an unresolved compatibility issue. Disable modules for affected builds.
 

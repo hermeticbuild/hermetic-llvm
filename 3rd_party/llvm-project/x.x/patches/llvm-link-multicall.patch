@@ -1,3 +1,11 @@
+The multicall driver supplies main, and all its tools share the cl::opt
+registry. Expose llvm_link_main and keep -o and the other linker options
+in LinkOptTable so they cannot collide with options from other tools.
+
+Skip argv[0] so llvm-link doesn't read its own executable as bitcode
+when invoked through a symlink. In the subcommand form, parsing
+argv[0] can silently link a file named llvm-link in the current directory.
+
 diff --git a/llvm/tools/llvm-link/LinkOpts.td b/llvm/tools/llvm-link/LinkOpts.td
 new file mode 100644
 index 0000000000000000000000000000000000000000..d01368d5b48695a051ed72d366b3823afd307dad
@@ -244,7 +252,7 @@ index e49082f2d7bfbe553d768f92c745914ff9e34c26..d0d19fa55a953ef6de098665a33d0734
 +  LinkOptTable Tbl;
 +  BumpPtrAllocator Alloc;
 +  StringSaver Saver(Alloc);
-+  SmallVector<const char *, 16> ArgvStorage(Argv, Argv + Argc);
++  SmallVector<const char *, 16> ArgvStorage(Argv + 1, Argv + Argc);
 +  cl::ExpandResponseFiles(Saver,
 +                          Triple(sys::getProcessTriple()).isOSWindows()
 +                              ? cl::TokenizeWindowsCommandLine
@@ -254,7 +262,7 @@ index e49082f2d7bfbe553d768f92c745914ff9e34c26..d0d19fa55a953ef6de098665a33d0734
 +  unsigned MissingIndex, MissingCount;
 +  opt::InputArgList Args =
 +      Tbl.ParseArgs(ArgvStorage, MissingIndex, MissingCount);
-+  StringRef ToolName = ArgvStorage[0];
++  StringRef ToolName = Argv[0];
 +
 +  if (MissingCount)
 +    return createStringError(errc::invalid_argument,

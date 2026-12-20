@@ -1,0 +1,101 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//:defs.bzl", "exec_test")
+load("//platforms:common.bzl", "COSMO_TARGET_CPUS")
+load("//toolchain:selects.bzl", "platform_llvm_binary")
+load(":ape_test.bzl", "TEST_PLATFORMS", "ape_test")
+
+cc_library(
+    name = "tls",
+    srcs = [
+        "c_tls.c",
+        "cpp_tls.cc",
+    ],
+    target_compatible_with = ["//constraints/libc:cosmo"],
+)
+
+cc_binary(
+    name = "smoke_elf",
+    srcs = ["smoke.cc"],
+    target_compatible_with = ["//constraints/libc:cosmo"],
+    deps = [":tls"],
+)
+
+SMOKE_OUTPUT = "Cosmopolitan C and C++ TLS OK"
+
+ape_test(
+    name = "smoke",
+    binary = ":smoke_elf",
+    expected_output = SMOKE_OUTPUT,
+    source_sdk = False,
+)
+
+ape_test(
+    name = "smoke_source",
+    binary = ":smoke_elf",
+    expected_output = SMOKE_OUTPUT,
+    source_sdk = True,
+)
+
+cc_binary(
+    name = "mutex_handoff_elf",
+    srcs = ["mutex_handoff.c"],
+    linkopts = ["-Wl,--wrap=nsync_mu_unlock"],
+    target_compatible_with = ["//constraints/libc:cosmo"],
+)
+
+ape_test(
+    name = "mutex_handoff_published",
+    binary = ":mutex_handoff_elf",
+    source_sdk = False,
+)
+
+ape_test(
+    name = "mutex_handoff",
+    binary = ":mutex_handoff_elf",
+    source_sdk = True,
+)
+
+# Check the objects before the link resolves calls inserted by tlscc. In
+# particular, an x86-64 TLS access through %fs can pass smoke_test on Linux.
+filegroup(
+    name = "tls_objects",
+    srcs = [":tls"],
+    output_group = "compilation_outputs",
+    target_compatible_with = ["//constraints/libc:cosmo"],
+)
+
+[
+    platform_transition_filegroup(
+        name = "tls_objects_" + cpu,
+        srcs = [":tls_objects"],
+        tags = ["manual"],
+        target_platform = "//platforms:cosmo_" + cpu,
+    )
+    for cpu in COSMO_TARGET_CPUS
+]
+
+alias(
+    name = "llvm-readelf",
+    actual = platform_llvm_binary("llvm-readelf"),
+)
+
+[
+    exec_test(
+        name = cpu + "_tls_test",
+        size = "small",
+        srcs = ["tls_test.sh"],
+        args = [
+            "$(rootpath :llvm-readelf)",
+            cpu,
+            "$(rootpaths :tls_objects_" + cpu + ")",
+        ],
+        data = [":tls_objects_" + cpu],
+        rule = sh_test,
+        target_compatible_with = TEST_PLATFORMS,
+        tools = [":llvm-readelf"],
+    )
+    for cpu in COSMO_TARGET_CPUS
+]

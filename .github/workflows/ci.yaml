@@ -8,6 +8,10 @@ on:
     branches: [main]
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
+    inputs:
+      cosmo:
+        description: Run only the native llvm.com release tests
+        type: boolean
   workflow_call:
     secrets:
       BUILDBUDDY_PR_API_KEY:
@@ -33,7 +37,7 @@ jobs:
           exit 1
 
   test:
-    if: &run_ci github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: &run_ci ${{ !inputs.cosmo && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     strategy:
       fail-fast: false
       matrix:
@@ -549,6 +553,7 @@ jobs:
             --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
             --bazelrc=.bazelrc \
             test \
+            --extra_toolchains=//toolchain:all \
             "${test_flags[@]}" \
             -- \
             //tests/... \
@@ -556,6 +561,20 @@ jobs:
             //tools/case_insensitive_vfs:cli_test \
             //tools/case_insensitive_vfs:test \
             //tools/def_file_generator:test
+
+      - name: Test the source-built Cosmopolitan SDK and build the APE loaders and tools
+        if: matrix.os == 'ubuntu-latest' && matrix.bazel_version != 'last_rc'
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
+        run: |
+          bazel \
+            --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
+            --bazelrc=.bazelrc \
+            test \
+            --extra_toolchains=//toolchain:all,//toolchain/bootstrap:all \
+            //tests/cosmo:smoke_source_test \
+            //tests/cosmo:mutex_handoff_test \
+            //prebuilt/cosmo
 
       - name: Stop Bazel before saving repository cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bazel-repository-cache.outputs.cache-hit != 'true'
@@ -571,6 +590,48 @@ jobs:
           path: |
             ~/.cache/bazel-repo
           key: ${{ steps.bazel-repository-cache.outputs.cache-primary-key }}
+
+  cosmo_archives:
+    if: inputs.cosmo
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
+    steps:
+      - uses: actions/checkout@v6
+      - *buildbuddy
+      - name: Build both Cosmo distributions
+        run: |
+          bazel --bazelrc=.github/workflows/ci.bazelrc build -c opt --remote_download_toplevel \
+            --extra_toolchains=//toolchain:all,//toolchain/bootstrap:all \
+            //prebuilt/cosmo //prebuilt/llvm:llvm_distribution \
+            //tests/cosmo:{smoke_source,mutex_handoff,mutex_handoff_published}
+          mkdir archives
+          cp bazel-bin/prebuilt/{cosmo/cosmo,llvm/llvm_distribution}.tar.zst \
+            bazel-bin/tests/cosmo/{smoke_source,mutex_handoff,mutex_handoff_published}.com archives/
+          sha256sum archives/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cosmo
+          path: archives
+          compression-level: 0
+
+  test_cosmo_archives:
+    needs: cosmo_archives
+    name: Run llvm.com on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-2025, macos-26-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cosmo
+          path: archives
+      - working-directory: archives
+        shell: bash
+        timeout-minutes: 5
+        run: bash ../tests/cosmo/distribution_test.sh
 
   docs:
     if: *run_ci

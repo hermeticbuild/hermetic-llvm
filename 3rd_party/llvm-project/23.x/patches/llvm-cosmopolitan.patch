@@ -1,0 +1,151 @@
+LLVM's Bazel configuration selects X86 even for Cosmo AArch64 and
+enables backtraces via execinfo.h, which the SDK lacks. Cosmo also
+lacks MNT_LOCAL, and its dlopen always returns null. Cosmo reports
+nanosecond timestamps in st_mtim, byte order in endian.h, online CPU
+counts via sysconf and heap usage via mallinfo.
+
+Clang needs its own filename to locate resource headers and launch
+cc1. GetProgramExecutableName identifies the APE even when a loader
+starts Clang.
+
+On macOS, ld64.lld and llvm-lipo can produce a Mach-O with a valid
+on-disk signature that XNU rejects on first launch. Invalidate the
+cached writable pages with msync in OnDiskBuffer::commit before
+publishing the file.
+
+diff --git a/llvm/config.bzl b/llvm/config.bzl
+--- a/llvm/config.bzl
++++ b/llvm/config.bzl
+@@ -49,6 +49,7 @@
+ backtrace_defines = select({
+     "@platforms//os:windows": [],
+     "@llvm//platforms/config:musl": [],
++    "@llvm//constraints/libc:cosmo": [],
+     "//conditions:default": [
+         "HAVE_BACKTRACE=1",
+         "BACKTRACE_HEADER=<execinfo.h>",
+@@ -57,6 +58,7 @@
+ 
+ mallinfo_defines = select({
+     "@llvm//platforms/config:gnu": ["HAVE_MALLINFO=1"],
++    "@llvm//constraints/libc:cosmo": ["HAVE_MALLINFO=1"],
+     "//conditions:default": [],
+ })
+ 
+@@ -94,6 +96,7 @@
+ # TODO: We should switch to platforms-based config settings to make this easier
+ # to express.
+ os_defines = select({
++    "@llvm//constraints/libc:cosmo": posix_defines + ["HAVE_STRUCT_STAT_ST_MTIM_TV_NSEC=1"],
+     "@platforms//os:freebsd": posix_defines,
+     "@platforms//os:macos": macos_defines,
+     "@platforms//os:windows": win32_defines,
+@@ -117,6 +120,7 @@
+     Label("//llvm:is_x86_64_windows_clang_mingw"): native_arch_defines("X86", "x86_64-w64-windows-gnu"),
+     Label("//llvm:darwin_arm64"): native_arch_defines("AArch64", "arm64-apple-darwin"),
+     Label("//llvm:darwin_x86_64"): native_arch_defines("X86", "x86_64-unknown-darwin"),
++    "@llvm//platforms/config:cosmo_aarch64": native_arch_defines("AArch64", "aarch64-unknown-linux-gnu"),
+     Label("//llvm:linux_aarch64"): native_arch_defines("AArch64", "aarch64-unknown-linux-gnu"),
+     Label("//llvm:linux_ppc64le"): native_arch_defines("PowerPC", "powerpc64le-unknown-linux-gnu"),
+     Label("//llvm:linux_riscv64"): native_arch_defines("RISCV", "riscv64-unknown-linux-gnu"),
+diff --git a/llvm/include/llvm/Config/config.h b/llvm/include/llvm/Config/config.h
+--- a/llvm/include/llvm/Config/config.h
++++ b/llvm/include/llvm/Config/config.h
+@@ -67,7 +67,9 @@
+ #define HAVE_DECL_STRERROR_S 0
+ 
+ /* Define if dlopen() is available on this platform. */
++#ifndef __COSMOPOLITAN__
+ #define HAVE_DLOPEN 1
++#endif
+ 
+ /* Define to 1 if we can register EH frames on this platform. */
+ /* HAVE_REGISTER_FRAME defined in Bazel*/
+diff --git a/llvm/include/llvm/ADT/bit.h b/llvm/include/llvm/ADT/bit.h
+--- a/llvm/include/llvm/ADT/bit.h
++++ b/llvm/include/llvm/ADT/bit.h
+@@ -30,7 +30,8 @@
+ 
+ #if defined(__linux__) || defined(__GNU__) || defined(__HAIKU__) ||            \
+     defined(__Fuchsia__) || defined(__EMSCRIPTEN__) || defined(__NetBSD__) ||  \
+-    defined(__OpenBSD__) || defined(__DragonFly__) || defined(__managarm__)
++    defined(__OpenBSD__) || defined(__DragonFly__) || defined(__managarm__) || \
++    defined(__COSMOPOLITAN__)
+ #include <endian.h>
+ #elif defined(_AIX)
+ #include <sys/machine.h>
+diff --git a/llvm/lib/Support/Unix/Path.inc b/llvm/lib/Support/Unix/Path.inc
+--- a/llvm/lib/Support/Unix/Path.inc
++++ b/llvm/lib/Support/Unix/Path.inc
+@@ -40,6 +40,8 @@
+ #if __has_include(<sys/clonefile.h>)
+ #include <sys/clonefile.h>
+ #endif
++#elif defined(__COSMOPOLITAN__)
++#include <libc/cosmo.h>
+ #elif defined(__FreeBSD__)
+ #include <osreldate.h>
+ #if __FreeBSD_version >= 1300057
+@@ -326,6 +328,8 @@
+       return std::string(real_path);
+     break; // Found entry, but realpath failed.
+   }
++#elif defined(__COSMOPOLITAN__)
++  return GetProgramExecutableName();
+ #elif defined(HAVE_DLOPEN)
+   // Use dladdr to get executable path if available.
+   Dl_info DLInfo;
+@@ -522,8 +526,8 @@
+ #elif defined(__EMSCRIPTEN__)
+   // Emscripten doesn't currently support remote filesystem mounts.
+   return true;
+-#elif defined(__HAIKU__)
+-  // Haiku doesn't expose this information.
++#elif defined(__HAIKU__) || defined(__COSMOPOLITAN__)
++  // Neither platform exposes a portable MNT_LOCAL flag.
+   return false;
+ #elif defined(__sun)
+   // statvfs::f_basetype contains a null-terminated FSType name of the mounted
+diff --git a/llvm/lib/Support/Unix/Threading.inc b/llvm/lib/Support/Unix/Threading.inc
+--- a/llvm/lib/Support/Unix/Threading.inc
++++ b/llvm/lib/Support/Unix/Threading.inc
+@@ -410,7 +410,8 @@
+   }
+   return CPU_COUNT(&Enabled);
+ }
+-#elif (defined(__linux__) && defined(__s390x__)) || defined(_AIX)
++#elif (defined(__linux__) && defined(__s390x__)) || defined(_AIX) ||           \
++    defined(__COSMOPOLITAN__)
+ static int computeHostNumPhysicalCores() {
+   return sysconf(_SC_NPROCESSORS_ONLN);
+ }
+diff --git a/llvm/lib/Support/FileOutputBuffer.cpp b/llvm/lib/Support/FileOutputBuffer.cpp
+--- a/llvm/lib/Support/FileOutputBuffer.cpp
++++ b/llvm/lib/Support/FileOutputBuffer.cpp
+@@ -21,6 +21,12 @@
+ #include <unistd.h>
+ #else
+ #include <io.h>
++#endif
++
++#ifdef __COSMOPOLITAN__
++#include "llvm/Support/Errno.h"
++#include <cosmo.h>
++#include <sys/mman.h>
+ #endif
+ 
+ using namespace llvm;
+@@ -46,6 +52,13 @@
+   Error commit() override {
+     llvm::TimeTraceScope timeScope("Commit buffer to disk");
+ 
++#ifdef __COSMOPOLITAN__
++    // XNU can reject a signed executable if its cached pages are still
++    // marked as previously mapped for writing (FB8914231).
++    if (IsXnu() && RetryAfterSignal(-1, ::msync, Buffer.data(), Buffer.size(),
++                                    MS_SYNC | MS_INVALIDATE))
++      return errorCodeToError(errnoAsErrorCode());
++#endif
+     // Unmap buffer, letting OS flush dirty pages to file on disk.
+     Buffer.unmap();
+ 

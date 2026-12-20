@@ -28,8 +28,8 @@ register_toolchains("@llvm//toolchain:all")
 See https://github.com/hermeticbuild/hermetic-llvm/releases/latest
 
 This registers the prebuilt toolchains for all supported platforms.
-If you set `@llvm//toolchain:bootstrap_stage` to a source-built stage, also register
-`@llvm//toolchain/bootstrap:all`.
+Also register `@llvm//toolchain/bootstrap:all` if you select a source-built
+LLVM stage or a Cosmopolitan source SDK platform.
 
 This module sets bazel_compatibility to 7.7+ so it can be imported for constraints, but it is highly recommended to use Bazel 8.5+ for full functionality.
 
@@ -49,7 +49,7 @@ Cross-compilation usually requires two main components:
 
 Usually, this is done by providing a sysroot per target platform.
 
-This ecosystem simplifies the process by cross-compiling all target-specific components from source, then compiling/linking user programs against those components in Bazel.
+This ecosystem generally cross-compiles target-specific components from source, then compiles and links user programs against those components in Bazel.
 
 ## Advanced Usage
 
@@ -80,6 +80,11 @@ change optimization policy or MSVC CRT selection (`/MT` versus `/MD`).
 On MSVC targets the library opt-out removes the toolchain's libc++ default
 library; it does not use the broader `/NODEFAULTLIB` or `/Zl` options.
 
+On Cosmopolitan, `nostdlibxx` omits `-lcxx`. The required C runtime
+(`libcosmo.a`) also contains libc++ objects in both the published and source
+SDKs. If a replacement C++ library leaves a symbol undefined, the linker
+can still resolve it from `libcosmo.a`.
+
 ### Header checks and modules
 
 The toolchain supports the following opt-in features. Set `features` on a target or package to enable them selectively, or use the command-line flags below. Pass each feature as a separate `--features` flag.
@@ -100,8 +105,10 @@ bazel build --features=parse_headers --features=layering_check --process_headers
 ```
 
 Header parsing, module maps, and layering checks work with the Clang driver, including MinGW Windows targets. They are not implemented for MSVC/clang-cl targets.
+For Cosmopolitan, use the default Stage 0 compiler to enforce `layering_check` with either SDK.
+Stage 1 accepts the option but omits the module map required to check dependencies.
 
-Compiled header modules can speed up incremental builds after the initial module build, but require compatible dependencies and currently do not work for Windows targets. See the [header module guide](toolchain/features/header_modules/README.md) for setup and limitations.
+Compiled header modules can speed up incremental builds after the initial module build, but require compatible dependencies and currently do not work for Windows or Cosmopolitan targets. See the [header module guide](toolchain/features/header_modules/README.md) for setup and limitations.
 
 ### Registering a subset of all toolchains
 
@@ -195,7 +202,7 @@ If you wish to setup things manually, you will likely require a few flags:
 
 ## Supported platforms
 
-✅ Currently supports cross-compilation between all combinations of the following platforms:
+Each ✅ marks a supported combination of target and execution platform.
 
 | To ↓ / From → | macOS aarch64 | macOS x86_64 | Linux aarch64 | Linux x86_64 | Windows x86_64 | Windows aarch64 |
 |---------------|---------------|--------------|---------------|--------------|----------------|-----------------|
@@ -211,6 +218,8 @@ If you wish to setup things manually, you will likely require a few flags:
 | **riscv64-linux-musl**    | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **s390x-linux-musl**      | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **armv7-linux-musleabihf** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **cosmo_aarch64**       | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
+| **cosmo_x86_64**        | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
 | **aarch64-windows-gnu ²**| ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **x86_64-windows-gnu ²** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **aarch64-windows-msvc ³** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -413,6 +422,131 @@ osx.from_host()
 For now, RISC-V support is limited to Linux and currently hard-wired to the
 rv64gc ISA and lp64d ABI while we work out a clean way to configure freestanding
 targets and ISA matrices.
+
+### Cosmopolitan
+
+On Linux or macOS, pass one of these labels to `--platforms` to build a
+static Cosmopolitan 5.1.0 ELF. ThinLTO is unsupported.
+On AArch64 Linux, the APE loaders require a kernel with 4 or 16 KiB pages.
+
+| CPU | Build SDK with Stage 1 LLVM | Use patched release SDK |
+| --- | --- | --- |
+| x86-64 | `@llvm//platforms:cosmo_x86_64_source` | `@llvm//platforms:cosmo_x86_64` |
+| AArch64 | `@llvm//platforms:cosmo_aarch64_source` | `@llvm//platforms:cosmo_aarch64` |
+
+Both SDKs apply the same libc++ header fix for C++17 `std::errc` comparisons.
+Both rebuild `pthread_mutex_lock` and `pthread_mutex_unlock` to fix races
+during first use and a write to a mutex after it is unlocked.
+On Apple Silicon, APEs run natively by default. Both x86-64 SDKs include
+the thread registration and stack alignment fixes needed to run under Rosetta.
+
+Register `@llvm//toolchain:all` for the patched release SDK. Building a
+`//runtimes/cosmo:{aarch64,x86_64}_libs` directory directly also requires
+this registration because Stage 0 rebuilds the patched archive members.
+For the source SDK, register both `@llvm//toolchain:all` and
+`@llvm//toolchain/bootstrap:all`. Stage 0 Clang compiles your application
+by default. To build Clang from source too, pass
+`--@llvm//toolchain:bootstrap_stage=stage1_from_source`.
+
+With [filtered registration](#registering-a-subset-of-all-toolchains),
+add a declaration like `toolchain.target(os = "cosmo", arch = "aarch64")`
+for each CPU you want to target. Register both `@llvm_toolchains//:all` and
+`@llvm_toolchains//bootstrap:all` for the source SDK. The extension also
+registers toolchains for the execution CPU to build Clang and the SDK tools.
+
+#### Build hello.com
+
+With both toolchains registered, this `BUILD.bazel` compiles `hello.c` for
+both CPUs and packages one Actually Portable Executable (APE). It needs
+`rules_cc` and `bazel_lib` as direct dependencies.
+
+```starlark
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@llvm//prebuilt/cosmo:apify.bzl", "apify_with_source_loaders")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "hello_elf",
+    srcs = ["hello.c"],
+)
+
+[
+    platform_transition_filegroup(
+        name = "hello_" + cpu,
+        srcs = [":hello_elf"],
+        target_platform = "@llvm//platforms:cosmo_" + cpu + "_source",
+    )
+    for cpu in ["aarch64", "x86_64"]
+]
+
+apify_with_source_loaders(
+    name = "hello",
+    aarch64 = ":hello_aarch64",
+    x86_64 = ":hello_x86_64",
+)
+```
+
+Run `bazel build //:hello && sh bazel-bin/hello.com`. The embedded loaders
+let the shell start the APE without a system installation. To use the
+patched release SDK, omit the `_source` suffixes. To embed the released
+loaders, use `apify_binary` from `@llvm//:apify.bzl`.
+
+#### Build the loaders, tools, and llvm.com
+
+From the hermetic-llvm checkout, build either or both archives.
+
+```sh
+bazel build --extra_toolchains=//toolchain:all,//toolchain/bootstrap:all \
+    //prebuilt/cosmo //prebuilt/llvm:llvm_distribution
+```
+
+`bazel-bin/prebuilt/cosmo/cosmo.tar.zst` contains the ELF and Mach-O loaders
+for both CPUs and the Apple Silicon loader source `ape-m1.c`. It also includes
+`apelink`, `fixupobj`, `objbincopy`, `pecheck`, `tlscc` and `zipobj` as APEs linked
+against the source SDK. If you filter toolchain registrations for this archive,
+include both Cosmopolitan CPUs and the macOS AArch64 target.
+
+`bazel-bin/prebuilt/llvm/llvm_distribution.tar.zst` contains one `bin/llvm.com`
+for both CPUs with source-built loaders, Clang resource headers and tool
+symlinks. For just the multicall executable, build `//runtimes/cosmo:llvm`.
+Try these commands from the extracted LLVM archive.
+
+```sh
+sh bin/llvm.com clang --version
+sh bin/llvm.com ld.lld --version
+```
+
+Standalone Clang defaults to a Linux target on every host. For another OS,
+pass `--target` and supply that OS's sysroot. The Cosmopolitan Bazel platforms
+select the target, SDK and GNU BFD linker for you.
+
+An installed APE loader can also dispatch through the symlinks, as in
+`ape bin/clang --version`. On Linux, register the loader with `binfmt_misc`
+for direct execution via `execve`. This LLVM build disables dynamic plugins
+and HTTP downloads from debuginfod servers. Local debuginfod cache lookups work.
+
+To test the same archives on native Linux, Windows and macOS runners, select
+**Run only the native llvm.com release tests** when dispatching the CI workflow.
+
+#### Bootstrap dependencies
+
+Building `libcosmo.a` requires `tlscc`, `fixupobj` and `zipobj`. To break
+that dependency cycle, Stage 0 Clang compiles the six build-time tools for
+the execution CPU using the published SDK’s headers and libraries. Stage 0
+also builds their CRT objects and linker scripts from source.
+Only `fixupobj` and `tlscc` link against the unmodified release archive.
+That archive has already been processed by both tools, and neither
+`fixupobj.c` nor `tlscc.c` defines thread-local variables or indirect
+functions. Bazel can build their ELFs first, then run them to build the
+replacement archive members and the rest of the SDK.
+
+The build uses the published GNU BFD linkers. On Linux and Intel macOS,
+the published APE loader executes BFD and the six tools. On Apple Silicon,
+Bazel compiles the loader from `ape/ape-m1.c`.
+
+Stage 1 LLVM builds the SDK’s libc, libc++, CRT objects and linker scripts.
+The source SDK uses the published SDK’s header inventory and the patched
+source headers. Its ZIP assets include upstream’s precompiled `cosmoaudio.dll`.
 
 ### Other platforms
 

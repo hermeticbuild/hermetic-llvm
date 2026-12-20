@@ -1,0 +1,18 @@
+Clang hoists the read of __imp_GetCurrentThreadId above the IsMetal()
+check in __sig_lock. On BIOS, the Windows import table is unmapped, so
+even reading the function pointer faults. Make that read volatile to
+keep it inside the Windows branch.
+
+diff --git a/libc/intrin/terminatethisprocess.c b/libc/intrin/terminatethisprocess.c
+--- a/libc/intrin/terminatethisprocess.c
++++ b/libc/intrin/terminatethisprocess.c
+@@ -52,7 +52,8 @@
+   unsigned tid;
+   if (IsMetal())
+     return (tid = __get_tls()->tib_ptid) ? tid : 1;  // 0 means unlocked
+-  return __imp_GetCurrentThreadId();
++  typeof(__imp_GetCurrentThreadId) volatile *slot = &__imp_GetCurrentThreadId;
++  return (*slot)();
+ }
+ 
+ textwindows static bool __sig_trylock(void) {

@@ -1,0 +1,63 @@
+tlscc treats @file as a source filename and skips the TLS rewrite
+when Bazel puts -c in a response file. Let Clang expand the response
+file, then pass the resulting assembly to tlscc on stdin.
+
+On x86-64, the carry flag can be live across a movq from %fs:0.
+The __get_tls_* call that replaces the load clobbers EFLAGS.
+Save and restore EFLAGS around that call.
+
+diff --git a/tool/build/tlscc.c b/tool/build/tlscc.c
+--- a/tool/build/tlscc.c
++++ b/tool/build/tlscc.c
+@@ -271,4 +271,20 @@
+ }
+ 
++static void RewriteAssembly(FILE *fin, FILE *fout) {
++  char *line;
++  while ((line = chomp(fgetln(fin, 0)))) {
++    const char *replacement = ReplaceLine(line);
++    // movq preserves EFLAGS. The __get_tls_* functions use test and cmp.
++    if (replacement != line && startswith(line, "\tmovq\t")) {
++      fprintf(fout, "\tpushfq\n%s\n\tpopfq\n", replacement);
++    } else {
++      fputs(replacement, fout);
++      fputc('\n', fout);
++    }
++  }
++  if (ferror(fin) || fflush(fout) || ferror(fout))
++    DieSys(prog);
++}
++
+ static bool IsArm64Name(const char *s) {
+   return startswith(s, "aarch64") || startswith(s, "arm64");
+@@ -297,4 +313,5 @@
+ [[noreturn]] static void ShowUsage(FILE *f, int rc) {
+   fprintf(f, "usage: %s CC ARGS...\n", prog);
++  fprintf(f, "       %s -a x86_64|aarch64 < input.s > output.s\n", prog);
+   exit(rc);
+ }
+@@ -311,6 +328,12 @@
+   // get tlscc flags
+   int opt;
+-  while ((opt = getopt(argc, argv, "vh")) != -1) {
++  while ((opt = getopt(argc, argv, "vha:")) != -1) {
+     switch (opt) {
++      case 'a':
++        is_arm64 = !strcmp(optarg, "aarch64");
++        if (optind != argc || (!is_arm64 && strcmp(optarg, "x86_64")))
++          ShowUsage(stderr, 1);
++        RewriteAssembly(stdin, stdout);
++        return 0;
+       case 'v':
+         ++verbose;
+@@ -527,9 +550,5 @@
+   if (!(fout = fopen(want_assembly ? output : asm_path_fix, "wb")))
+     DieSys(want_assembly ? output : asm_path_fix);
+-  char *line;
+-  while ((line = chomp(fgetln(fin, 0)))) {
+-    fputs(ReplaceLine(line), fout);
+-    fputc('\n', fout);
+-  }
++  RewriteAssembly(fin, fout);
+   fclose(fout);
+   fclose(fin);

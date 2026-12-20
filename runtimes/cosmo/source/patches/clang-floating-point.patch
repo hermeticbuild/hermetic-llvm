@@ -1,0 +1,68 @@
+Clang lacks the GCC builtins Cosmo uses to read FPSR and update FPCR
+on AArch64. Use Clang's builtins to access the same registers.
+
+Clang doesn't recognize every GCC type name in brain16.c and float16.c.
+Check precision before supplying a typedef. For example, long double
+can provide __float80 on x86-64 and _Float128 on AArch64.
+
+diff --git a/libc/runtime/fenv.h b/libc/runtime/fenv.h
+--- a/libc/runtime/fenv.h
++++ b/libc/runtime/fenv.h
+@@ -18,6 +18,11 @@
+ typedef uint16_t fexcept_t;
+ 
+ #elif defined(__aarch64__)
++#if defined(__clang__) && defined(_COSMO_SOURCE)
++#define __builtin_aarch64_get_fpcr()  __builtin_arm_rsr("fpcr")
++#define __builtin_aarch64_set_fpcr(x) __builtin_arm_wsr("fpcr", (x))
++#define __builtin_aarch64_get_fpsr()  __builtin_arm_rsr("fpsr")
++#endif
+ #define FE_INVALID    1
+ #define FE_DIVBYZERO  2
+ #define FE_OVERFLOW   4
+diff --git a/libc/intrin/brain16.c b/libc/intrin/brain16.c
+--- a/libc/intrin/brain16.c
++++ b/libc/intrin/brain16.c
+@@ -16,6 +16,7 @@
+ │ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR             │
+ │ PERFORMANCE OF THIS SOFTWARE.                                                │
+ ╚─────────────────────────────────────────────────────────────────────────────*/
++#include "libc/intrin/float16.h"
+ 
+ /**
+  * @fileoverview bf16 compiler runtime
+diff --git a/libc/intrin/float16.c b/libc/intrin/float16.c
+--- a/libc/intrin/float16.c
++++ b/libc/intrin/float16.c
+@@ -16,6 +16,7 @@
+ │ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR             │
+ │ PERFORMANCE OF THIS SOFTWARE.                                                │
+ ╚─────────────────────────────────────────────────────────────────────────────*/
++#include "libc/intrin/float16.h"
+ 
+ /**
+  * @fileoverview fp16 compiler runtime
+diff --git a/libc/intrin/float16.h b/libc/intrin/float16.h
+new file mode 100644
+--- /dev/null
++++ b/libc/intrin/float16.h
+@@ -0,0 +1,19 @@
++#ifndef COSMOPOLITAN_LIBC_INTRIN_FLOAT16_H_
++#define COSMOPOLITAN_LIBC_INTRIN_FLOAT16_H_
++
++#ifdef __clang__
++#if __is_identifier(_Float32) && __FLT_MANT_DIG__ == 24
++typedef float _Float32;
++#endif
++#if __is_identifier(_Float64) && __DBL_MANT_DIG__ == 53
++typedef double _Float64;
++#endif
++#if __is_identifier(__float80) && __LDBL_MANT_DIG__ == 64
++typedef long double __float80;
++#endif
++#if __is_identifier(_Float128) && __LDBL_MANT_DIG__ == 113
++typedef long double _Float128;
++#endif
++#endif
++
++#endif /* COSMOPOLITAN_LIBC_INTRIN_FLOAT16_H_ */

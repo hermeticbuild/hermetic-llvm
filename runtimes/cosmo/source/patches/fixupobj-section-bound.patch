@@ -1,0 +1,15 @@
+Stop scanning at the end of the executable section. Otherwise fixupobj
+can rewrite constant data at the start of the next section as TLS code.
+
+diff --git a/tool/build/fixupobj.c b/tool/build/fixupobj.c
+--- a/tool/build/fixupobj.c
++++ b/tool/build/fixupobj.c
+@@ -272,7 +272,7 @@
+         continue;
+       if (!(p = GetElfSectionAddress(elf, esize, shdr)))
+         Die("elf header overflow #2");
+-      for (pe = p + shdr->sh_size / 4; p <= pe; ++p)
++      for (pe = p + shdr->sh_size / 4; p < pe; ++p)
+         if ((*p & -32) == MRS_TPIDR_EL0)
+           *p = MOV_REG(*p & 31, COSMO_TLS_REG);
+     }

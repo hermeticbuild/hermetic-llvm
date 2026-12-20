@@ -1,0 +1,28 @@
+Identical ELF inputs can produce different APEs on hosts with 4 KiB
+and 16 KiB pages. LoadSymbols includes OpenSymbolTable's page padding
+in the CRC and the compressed data. Pad the serialized table to a
+4 KiB boundary on every host.
+
+diff --git a/tool/build/apelink.c b/tool/build/apelink.c
+--- a/tool/build/apelink.c
++++ b/tool/build/apelink.c
+@@ -27,6 +27,7 @@
+ #include "libc/elf/scalar.h"
+ #include "libc/elf/struct/ehdr.h"
+ #include "libc/elf/struct/phdr.h"
++#include "libc/elf/tinyelf.internal.h"
+ #include "libc/fmt/conv.h"
+ #include "libc/fmt/itoa.h"
+ #include "libc/limits.h"
+@@ -683,6 +684,11 @@
+   struct SymbolTable *st = OpenSymbolTable(path);
+   if (!st)
+     Die(path, "could not load elf symbol table");
++  // Keep 4 KiB file padding regardless of the host's mmap page size.
++  size_t strsize;
++  if (!GetStrtab(e, &strsize) || strsize > st->size - st->name_base_offset)
++    Die(path, "invalid elf string table");
++  st->size = st->mapsize = ROUNDUP(st->name_base_offset + strsize, 4096);
+   st->names = 0;      // make this deterministic
+   st->name_base = 0;  // ready for serialization
+   size_t data_size;

@@ -1,0 +1,34 @@
+Cosmopolitan declares AF_INET6 as an extern const int whose value
+depends on the host OS. A C case label requires a compile-time constant,
+so getnameinfo must compare AF_INET6 at runtime.
+
+diff --git a/third_party/musl/getnameinfo.c b/third_party/musl/getnameinfo.c
+--- a/third_party/musl/getnameinfo.c
++++ b/third_party/musl/getnameinfo.c
+@@ -175,14 +175,12 @@
+ 	unsigned char *a;
+ 	unsigned scopeid;
+ 
+-	switch (af) {
+-	case AF_INET:
++	if (af == AF_INET) {
+ 		a = (void *)&((struct sockaddr_in *)sa)->sin_addr;
+ 		if (sl < sizeof(struct sockaddr_in)) return EAI_FAMILY;
+ 		mkptr4(ptr, a);
+ 		scopeid = 0;
+-		break;
+-	case AF_INET6:
++	} else if (af == AF_INET6) {
+ 		a = (void *)&((struct sockaddr_in6 *)sa)->sin6_addr;
+ 		if (sl < sizeof(struct sockaddr_in6)) return EAI_FAMILY;
+ 		if (memcmp(a, "\0\0\0\0\0\0\0\0\0\0\xff\xff", 12))
+@@ -190,8 +188,7 @@
+ 		else
+ 			mkptr4(ptr, a+12);
+ 		scopeid = ((struct sockaddr_in6 *)sa)->sin6_scope_id;
+-		break;
+-	default:
++	} else {
+ 		return EAI_FAMILY;
+ 	}
+ 

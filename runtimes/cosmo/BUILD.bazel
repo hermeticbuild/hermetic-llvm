@@ -1,0 +1,157 @@
+load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("//platforms:common.bzl", "COSMO_TARGET_CPUS")
+load("//prebuilt/cosmo:apify.bzl", "apify_with_source_loaders")
+load("//runtimes:defs.bzl", "stub_library")
+load("//runtimes/cosmo/source:runtime.bzl", "cosmo_lib_directory")
+load("//toolchain/bootstrap:bootstrap_binary.bzl", "bootstrap_binary")
+load("//toolchain/runtimes:cc_runtime_binary.bzl", "cc_runtime_stage1_hosted_binary")
+load(":host_tools.bzl", "APE_LOADER")
+
+package(default_visibility = [
+    "//runtimes/cosmo:__pkg__",
+    "//toolchain:__subpackages__",
+])
+
+exports_files(["sdk.BUILD.bazel"])
+
+exports_files(
+    ["driver.sh"],
+    visibility = ["//visibility:public"],
+)
+
+cc_runtime_stage1_hosted_binary(
+    name = "ape-macos-arm64",
+    srcs = ["@cosmopolitan_source//:ape/ape-m1.c"],
+    copts = ["-O2"],
+    target_compatible_with = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:macos",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "ape_loader",
+    actual = APE_LOADER,
+    visibility = ["//visibility:public"],
+)
+
+bzl_library(
+    name = "sdk",
+    srcs = ["sdk.bzl"],
+    deps = [
+        "//:http_bsdtar_archive",
+        "//runtimes/cosmo/source:headers",
+    ],
+)
+
+[
+    bootstrap_binary(
+        name = "llvm_" + cpu,
+        actual = "@llvm-project//llvm:llvm",
+        platform = "//platforms:cosmo_" + cpu + "_source",
+        source_backed = True,
+        tags = ["manual"],
+        thin_lto = False,
+    )
+    for cpu in COSMO_TARGET_CPUS
+]
+
+apify_with_source_loaders(
+    name = "llvm",
+    aarch64 = ":llvm_aarch64",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+    x86_64 = ":llvm_x86_64",
+)
+
+[
+    alias(
+        name = tool,
+        actual = "//prebuilt/cosmo:" + tool,
+        tags = ["manual"],
+        visibility = ["//visibility:public"],
+    )
+    for tool in [
+        "apelink",
+        "fixupobj",
+        "pecheck",
+        "zipobj",
+    ]
+]
+
+[
+    alias(
+        name = artifact,
+        actual = select({
+            "//constraints/libc:cosmo_source": "@cosmopolitan_source//:" + artifact,
+            "//conditions:default": "@cosmopolitan_sdk//:" + artifact,
+        }),
+        visibility = ["//visibility:public"],
+    )
+    for artifact in [
+        "c_headers",
+        "cxx_headers",
+    ]
+]
+
+COMPANION_LIBRARIES = [
+    "c",
+    "crypt",
+    "dl",
+    "gcc_s",
+    "gomp",
+    "m",
+    "pthread",
+    "resolv",
+    "rt",
+    "stdc++",
+    "unwind",
+]
+
+[stub_library(name = library) for library in COMPANION_LIBRARIES]
+
+cosmo_lib_directory(
+    name = "application_libs",
+    srcs = select({
+        "//constraints/libc:cosmo_source": ["@cosmopolitan_source//:archives"],
+        "//conditions:default": ["@cosmopolitan_sdk//:archives"],
+    }) + COMPANION_LIBRARIES,
+    out = select({
+        "@platforms//cpu:" + cpu: cpu
+        for cpu in COSMO_TARGET_CPUS
+    }) + select({
+        "//constraints/libc:cosmo_source": "_source_libs",
+        "//conditions:default": "_sdk_libs",
+    }),
+    include_external_repositories = ["**"],
+    root_paths = [
+        package_name(),
+        "*-linux-cosmo/lib",
+    ],
+    tags = ["manual"],
+)
+
+[
+    platform_transition_filegroup(
+        name = cpu + "_libs",
+        srcs = select({
+            # Building replacement members requires fixupobj and tlscc.
+            "//constraints/libc:cosmo_without_fixupobj": ["@cosmopolitan_sdk//:" + cpu + "_libs"],
+            "//conditions:default": [":application_libs"],
+        }),
+        tags = ["manual"],
+        target_platform = select({
+            "//constraints/libc:cosmo_source": "//platforms:cosmo_" + cpu + "_source",
+            "//conditions:default": "//platforms:cosmo_" + cpu,
+        }),
+        visibility = ["//visibility:public"],
+    )
+    for cpu in COSMO_TARGET_CPUS
+]
+
+bzl_library(
+    name = "host_tools",
+    srcs = ["host_tools.bzl"],
+)

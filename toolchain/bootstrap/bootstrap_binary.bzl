@@ -28,6 +28,8 @@ def _bootstrap_transition_impl(settings, attr):
     features = settings["//command_line_option:features"]
 
     if source_backed:
+        lto = ["thin_lto"] if getattr(attr, "thin_lto", True) else []
+        features = _append_unique(features, _LLVM_TOOL_FEATURES + lto)
         bootstrap_stage = "stage1_from_source"
     else:
         bootstrap_stage = "stage0_prebuilt_seed"
@@ -35,9 +37,11 @@ def _bootstrap_transition_impl(settings, attr):
     transition_settings = {
         # we are compiling final programs, so we want all runtimes.
         "//toolchain:runtime_stage": "complete",
+        # Static and shared runtimes use the same bootstrap compiler.
+        "//runtimes:linkmode": "dynamic",
         "//toolchain:bootstrap_stage": bootstrap_stage,
         "//command_line_option:compilation_mode": "opt",
-        "//command_line_option:features": _append_unique(features, _LLVM_TOOL_FEATURES + ["thin_lto"]) if source_backed else features,
+        "//command_line_option:features": features,
         "//command_line_option:fdo_instrument": "." if fdo_instrumented else None,
         "//command_line_option:cs_fdo_instrument": None,
         "//config:fdo_instrumentation": "frontend" if fdo_instrumented else "ir",
@@ -69,6 +73,7 @@ bootstrap_transition = transition(
         "//command_line_option:features",
         "//command_line_option:platforms",
         "//toolchain:runtime_stage",
+        "//runtimes:linkmode",
         "//toolchain:bootstrap_stage",
         "@llvm-project//llvm:driver-tools",
     ] + SANITIZER_FLAGS,
@@ -115,9 +120,13 @@ bootstrap_binary = rule(
             default = None,
             doc = "If set, build the actual binary for this platform instead of the incoming target platform.",
         ),
+        "thin_lto": attr.bool(
+            default = True,
+            doc = "Add the thin_lto feature when building with the Stage 1 compiler.",
+        ),
         "source_backed": attr.bool(
             default = False,
-            doc = "If set, build with the source-built Stage 1 toolchain and ThinLTO even without FDO.",
+            doc = "If set, build with the Stage 1 toolchain even without FDO.",
         ),
         "symlink": attr.bool(
             default = True,

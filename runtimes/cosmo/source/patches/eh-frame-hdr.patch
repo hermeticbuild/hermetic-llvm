@@ -1,0 +1,30 @@
+BFD writes unwind index entries relative to the start of .rodata.
+libunwind adds those offsets to the start of .eh_frame_hdr. Any data
+before .eh_frame_hdr shifts every lookup and can make a C++ throw read
+unmapped memory. Put .eh_frame_hdr first so the two addresses agree.
+
+diff --git a/ape/ape.lds b/ape/ape.lds
+--- a/ape/ape.lds
++++ b/ape/ape.lds
+@@ -323,6 +323,10 @@
+ 
+   .rodata ALIGN(CONSTANT(COMMONPAGESIZE)) : {
+     _rodata = .;
++    __eh_frame_hdr_start_actual = .;
++    *(.eh_frame_hdr)
++    __eh_frame_hdr_end_actual = .;
++
+     KEEP(*(.rodata.pytab.0));
+     KEEP(*(.rodata.pytab.1));
+     KEEP(*(.rodata.pytab.2));
+@@ -330,10 +334,6 @@
+     *(.rodata .rodata.*)
+     *(.ubsan.types)
+     *(.ubsan.data)
+-
+-    __eh_frame_hdr_start_actual = .;
+-    *(.eh_frame_hdr)
+-    __eh_frame_hdr_end_actual = .;
+ 
+     /* Legal Notices */
+     __notices = .;

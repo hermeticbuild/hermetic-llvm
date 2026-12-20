@@ -1,4 +1,4 @@
-load("//platforms:common.bzl", "SUPPORTED_EXECS", "SUPPORTED_TARGETS")
+load("//platforms:common.bzl", "COSMO_TARGET_CPUS", "SUPPORTED_EXECS", "SUPPORTED_TARGETS")
 
 _PLATFORMS_TEMPLATE = """\
 _EXECS = [
@@ -15,7 +15,7 @@ load("@llvm//toolchain:declare_toolchains.bzl", "declare_cc_toolchains", "declar
 
 {platforms}
 declare_cc_toolchains(execs = _EXECS)
-declare_toolchains(execs = _EXECS, targets = _TARGETS)
+declare_toolchains(execs = _EXECS, targets = _TARGETS, cosmo_targets = {cosmo_targets})
 """
 
 _BOOTSTRAP_BUILD_TEMPLATE = """\
@@ -23,7 +23,7 @@ load("@llvm//toolchain/bootstrap:declare_toolchains.bzl", "declare_cc_toolchains
 
 {platforms}
 declare_cc_toolchains(execs = _EXECS)
-declare_toolchains(execs = _EXECS, targets = _TARGETS)
+declare_toolchains(execs = _EXECS, targets = _TARGETS, cosmo_targets = {cosmo_targets})
 """
 
 def _toolchains_repository_impl(rctx):
@@ -49,6 +49,7 @@ def _validate_platform_pair(kind, platform, supported):
 def _toolchain_impl(mctx):
     execs = []
     targets = []
+    cosmo_targets = []
 
     for module in mctx.modules:
         for exec in module.tags.exec:
@@ -57,14 +58,23 @@ def _toolchain_impl(mctx):
             execs.append(platform)
         for target in module.tags.target:
             platform = (target.os, target.arch)
-            _validate_platform_pair("target", platform, SUPPORTED_TARGETS)
-            targets.append(platform)
+            if target.os == "cosmo":
+                _validate_platform_pair("target", platform, [("cosmo", cpu) for cpu in COSMO_TARGET_CPUS])
+                cosmo_targets.append(target.arch)
+            else:
+                _validate_platform_pair("target", platform, SUPPORTED_TARGETS)
+                targets.append(platform)
 
     if not execs:
         execs = SUPPORTED_EXECS
 
-    if not targets:
+    if not targets and not cosmo_targets:
         targets = SUPPORTED_TARGETS
+        cosmo_targets = COSMO_TARGET_CPUS
+    elif cosmo_targets:
+        # The APE loader and Stage 1 compiler use the execution platform.
+        native_targets = [(os, cpu) for os, cpu in execs if os != "windows"]
+        targets = {platform: None for platform in targets + native_targets}.keys()
 
     platforms = _PLATFORMS_TEMPLATE.format(
         execs = _format_platform_list(execs),
@@ -72,8 +82,8 @@ def _toolchain_impl(mctx):
     )
     _toolchains_repository(
         name = "llvm_toolchains",
-        build_file_content = _BUILD_TEMPLATE.format(platforms = platforms),
-        bootstrap_build_file_content = _BOOTSTRAP_BUILD_TEMPLATE.format(platforms = platforms),
+        build_file_content = _BUILD_TEMPLATE.format(platforms = platforms, cosmo_targets = repr(cosmo_targets)),
+        bootstrap_build_file_content = _BOOTSTRAP_BUILD_TEMPLATE.format(platforms = platforms, cosmo_targets = repr(cosmo_targets)),
     )
 
     # Report llvm_toolchains the way the root module uses the extension, so
@@ -102,7 +112,7 @@ _target_platform_tag = tag_class(
     attrs = {
         "os": attr.string(
             mandatory = True,
-            values = ["linux", "macos", "windows", "uefi", "none", "wasi"],
+            values = ["linux", "macos", "windows", "uefi", "none", "wasi", "cosmo"],
         ),
         "arch": attr.string(
             mandatory = True,

@@ -1,0 +1,136 @@
+Clang rejects the global register variables sysv.c uses to read syscall
+numbers from x8 and x16. Read them in assembly and pass the selected
+number to __systemfive_blocking as a C argument for cancellable calls.
+
+The final pt_canceled check and svc must stay between the labels used
+by _pthread_cancel_sig. Otherwise a cancellation arriving after the
+check can leave the thread blocked in the kernel.
+
+diff --git a/libc/sysv/sysv.c b/libc/sysv/sysv.c
+--- a/libc/sysv/sysv.c
++++ b/libc/sysv/sysv.c
+@@ -25,7 +25,47 @@
+ #include "libc/sysv/errno.h"
+ #include "libc/thread/posixthread.internal.h"
+ #include "libc/thread/tls.h"
+-#ifndef __x86_64__
++#if defined(__aarch64__) && defined(__clang__)
++
++extern axdx_t systemfive_cancellable(long, long, long, long, long, long, long,
++                                     const atomic_int *);
++void report_cancelation_point(int, int);
++
++axdx_t __systemfive_blocking(long a, long b, long c, long d, long e, long f,
++                             long ordinal, long other_ordinal) {
++  long tls;
++  asm("mov\t%0,x28" : "=r"(tls));
++  ordinal &= ~0x800;
++  struct PosixThread *pt = 0;
++  const atomic_int *canceled = 0;
++  if (tls && _weaken(_pthread_cancel_ack) && (pt = _pthread_self()) &&
++      !(pt->pt_flags & PT_NOCANCEL)) {
++    canceled = &pt->pt_canceled;
++#if IsModeDbg()
++    if (!(pt->pt_flags & PT_INCANCEL) &&
++        !atomic_load_explicit(canceled, memory_order_acquire)) {
++      if (_weaken(report_cancelation_point))
++        _weaken(report_cancelation_point)(IsXnu() ? other_ordinal : ordinal,
++                                           IsXnu() ? ordinal : other_ordinal);
++      __builtin_trap();
++    }
++#endif
++  }
++  axdx_t rc = systemfive_cancellable(a, b, c, d, e, f, ordinal, canceled);
++  if (rc.ax < -4095ul)
++    return rc;
++  errno_t err = __errno_host2linux(-rc.ax);
++  if (err == EINTR && canceled && !(pt->pt_flags & PT_NOCANCEL) &&
++      atomic_load_explicit(canceled, memory_order_acquire)) {
++    rc.ax = _weaken(_pthread_cancel_ack)();
++  } else {
++    errno = err;
++    rc.ax = -1;
++  }
++  return rc;
++}
++
++#elif !defined(__x86_64__)
+ 
+ // todo(jart): dismal llvm
+ register long x0 asm("x0");
+@@ -155,4 +195,4 @@
+   return -1;
+ }
+ 
+-#endif /* __x86_64__ */
++#endif
+diff --git a/libc/sysv/systemfive.S b/libc/sysv/systemfive.S
+--- a/libc/sysv/systemfive.S
++++ b/libc/sysv/systemfive.S
+@@ -22,6 +22,7 @@
+ #include "libc/sysv/consts/sig.h"
+ #include "libc/thread/pt.internal.h"
+ 
++#ifdef __x86_64__
+ #define SIG_IGN 1
+ 
+ /*                                           ▄▄▄
+@@ -423,3 +424,58 @@
+ _init_systemfive_done:
+ 	nop
+ 	.init.end 300,_init_systemfive,globl,hidden
++
++#elif defined(__aarch64__) && defined(__clang__)
++
++// .scall passes Linux, FreeBSD and XNU ordinals in x8, x9 and x16.
++systemfive:
++	beg
++	adrp	x10,__hostos
++	ldr	w10,[x10,:lo12:__hostos]
++	tst	w10,#_HOSTFREEBSD
++	csel	x8,x9,x8,ne
++	tst	w10,#_HOSTXNU
++	csel	x9,x16,x8,ne
++	cmp	x9,#0xfff
++	b.ne	1f
++	b	enosys
++1:	tbz	x9,#11,1f	// Preserve x6 and x7 for non-cancellable calls.
++	mov	x6,x9
++#if IsModeDbg()
++	tst	w10,#_HOSTXNU
++	csel	x7,x8,x16,ne	// Pass the other ordinal for diagnostics.
++#endif
++	b	__systemfive_blocking
++1:	cmn	xzr,xzr		// Linux may preserve carry; BSD sets it on error.
++	svc	0
++	cneg	x0,x0,cs
++	cmn	x0,#4095
++	b.lo	1f
++	b	_sysret
++1:	ret			// Preserve x1 for two-register results.
++	end
++	.endfn	systemfive,globl
++
++// _pthread_cancel_sig may change the PC anywhere between these labels
++// to systemfive_cancel. Keep sp and x30 unchanged across the interval.
++systemfive_cancellable:
++	beg
++	mov	x8,x6
++	mov	x16,x6
++	cbz	x7,1f
++	ldar	w9,[x7]
++	cbnz	w9,systemfive_cancel
++1:	cmn	xzr,xzr
++	svc	0
++systemfive_cancellable_end:
++	.globl	systemfive_cancellable_end
++	cneg	x0,x0,cs
++	ret
++systemfive_cancel:
++	.globl	systemfive_cancel
++	mov	x0,#-EINTR	// Resume through the interrupted-syscall check.
++	ret
++	end
++	.endfn	systemfive_cancellable,globl
++
++#endif
