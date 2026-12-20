@@ -1,0 +1,52 @@
+load(
+    ":runtime_consumers_test.bzl",
+    "consumer_roots",
+    "runtime_bin_dir_probe",
+    "runtime_config_probe",
+    "runtime_consumers_test",
+    "runtime_features_test",
+    "runtime_msvc_crt_test",
+    "runtime_msvc_debug_crt_test",
+    "runtime_sanitizer_test",
+)
+
+runtime_bin_dir_probe(name = "runtime_probe")
+
+consumer_roots(
+    name = "roots",
+    runtimes = [
+        ":runtime_probe",
+        "@llvm-project//libcxx:libcxx.static.stage0_cxxstdlib",
+    ],
+    tags = ["manual"],
+)
+
+runtime_consumers_test(
+    name = "runtime_consumers_test",
+    target_under_test = ":roots",
+)
+
+runtime_config_probe(
+    name = "config_probe",
+    tags = ["manual"],
+)
+
+runtime_msvc_crt_test(
+    name = "runtime_msvc_crt_test",
+    target_under_test = ":config_probe",
+)
+
+runtime_msvc_debug_crt_test(
+    name = "runtime_msvc_debug_crt_test",
+    target_under_test = ":config_probe",
+)
+
+runtime_features_test(
+    name = "runtime_features_test",
+    target_under_test = ":config_probe",
+)
+
+runtime_sanitizer_test(
+    name = "runtime_sanitizer_test",
+    target_under_test = ":config_probe",
+)
