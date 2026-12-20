@@ -85,7 +85,7 @@ For a freestanding Linux executable with your own entry point, use
 the unwinder, and `linkopts = ["-nostdlib", "-static"]` to suppress Clang's
 startup files and default libraries on a static link. The toolchain keeps
 library search paths available for explicit link options. See the
-[freestanding example](e2e/rules_cc/glibc/BUILD.bazel) and
+[`freestanding_test` example](e2e/rules_cc/BUILD.bazel#L905-L919) and
 [Linux link policy](toolchain/README.md#linux-runtime-linking).
 
 On Linux, declare an application's own library requirements explicitly.

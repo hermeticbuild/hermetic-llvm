@@ -54,6 +54,7 @@ load(
     "llvm_coverage_not_instrumented_test",
 )
 load(":fdo_optimize_test.bzl", "cs_fdo_optimize_test", "fdo_optimize_test")
+load(":freestanding_link_test.bzl", "gnu_freestanding_link_test", "musl_freestanding_link_test")
 load(":module_map_flags_test.bzl", "module_map_flags_test")
 load(":musl_header_generation_tests.bzl", "musl_header_generation_tests")
 load(":runtime_library_search_directories_test.bzl", "runtime_library_search_directories_test")
@@ -900,6 +901,76 @@ cc_test(
         ":windows_msvc_generated_def_import",
     ],
 )
+
+cc_test(
+    name = "freestanding_test",
+    size = "small",
+    srcs = ["start_x86_64.S"],
+    features = ["-static_link_cpp_runtimes"],
+    linkopts = [
+        "-nostdlib",
+        "-static",
+    ],
+    linkstatic = True,
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)
+
+gnu_freestanding_link_test(
+    name = "gnu_freestanding_link_test",
+    tags = ["analysis"],
+    target_under_test = ":freestanding_test",
+)
+
+musl_freestanding_link_test(
+    name = "musl_freestanding_link_test",
+    tags = ["analysis"],
+    target_under_test = ":freestanding_test",
+)
+
+_LINUX_RUNTIME_PLATFORMS = {
+    "gnu": "@llvm//platforms:linux_x86_64_gnu.2.17",
+    "musl": "@llvm//platforms:linux_x86_64_musl",
+}
+
+_RUNTIME_ARCHIVES = [
+    "libunwind",
+    "libcxxabi",
+    "libcxx",
+]
+
+[
+    platform_transition_filegroup(
+        name = libc + "_" + runtime,
+        testonly = True,
+        srcs = ["@llvm-project//{0}:{0}.static.gnu_link_name".format(runtime)],
+        tags = ["manual"],
+        target_platform = platform,
+    )
+    for libc, platform in _LINUX_RUNTIME_PLATFORMS.items()
+    for runtime in _RUNTIME_ARCHIVES
+]
+
+[
+    exec_test(
+        sh_test,
+        name = libc + "_runtime_deplibs_test",
+        srcs = ["runtime_deplibs_test.sh"],
+        data = [libc + "_" + runtime for runtime in _RUNTIME_ARCHIVES],
+        env = {
+            runtime.upper(): "$(rootpath :{}_{})".format(libc, runtime)
+            for runtime in _RUNTIME_ARCHIVES
+        } | {"READELF": "$(rootpath @llvm//tools:llvm-readelf)"},
+        target_compatible_with = select({
+            "@platforms//os:windows": ["@platforms//:incompatible"],
+            "//conditions:default": [],
+        }),
+        tools = ["@llvm//tools:llvm-readelf"],
+    )
+    for libc in _LINUX_RUNTIME_PLATFORMS
+]
 
 # dynamic linker + static runtime libs (even tho -static)
 # but because musl adds -static-pie, no dynamic linker at all.
