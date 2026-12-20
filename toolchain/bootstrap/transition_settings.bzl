@@ -2,6 +2,8 @@
 
 load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
 
+TRAINING_CPUS = ["aarch64", "x86_64"]
+
 # Enable the same set of tools we provide with prebuilts.
 LLVM_TOOLS = ([
     "clang-format",

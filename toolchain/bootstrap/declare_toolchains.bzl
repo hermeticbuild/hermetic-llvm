@@ -9,6 +9,7 @@ load("//toolchain:merged_resource_directory.bzl", "merged_resource_directory")
 load("//toolchain/args:resource_directory_args.bzl", "resource_directory_args")
 load("//toolchain/llvm:component_tools.bzl", "component_tools")
 load(":bootstrap_binary.bzl", "bootstrap_binary", "bootstrap_directory")
+load(":transition_settings.bzl", "TRAINING_CPUS")
 
 def _validate_static_library_tool(prefix):
     if not bazel_features.cc.supports_starlarkified_toolchains:
@@ -66,7 +67,7 @@ def _declare_resource_directory(name, destination, platform = None):
         subdirectories = ["include"],
     )
 
-def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_instrumented = False):
+def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_instrumented = False, source_backed = False):
     if not prefix:
         prefix = _exec_prefix(exec_os, exec_cpu)
 
@@ -75,6 +76,7 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
         "fdo_profile": fdo_profile,
         "platform": platform_name,
         "fdo_instrumented": fdo_instrumented,
+        "source_backed": source_backed,
         "visibility": ["//visibility:public"],
     }
 
@@ -587,6 +589,11 @@ _STAGE_SETTINGS = [
     ("stage1", "@llvm//toolchain:bootstrap_stage1_from_source"),
 ]
 
+def _training_toolchain(stage_name, exec_os, exec_cpu):
+    # Only the root release build has the rules_cc patch that declares
+    # profile outputs. Leave downstream toolchain registrations unchanged.
+    return native.repo_name() == "" and stage_name == "stage2" and exec_os == "linux" and exec_cpu in TRAINING_CPUS
+
 def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
     """Declares the LLVM bootstrap cc_toolchain implementations.
 
@@ -625,7 +632,8 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
             exec_os,
             exec_cpu,
             prefix = stage3_prefix,
-            fdo_profile = "@llvm//toolchain/bootstrap/stage3:llvm_fdo_profdata",
+            fdo_profile = "@llvm//toolchain/bootstrap/stage3:llvm_fdo_profdata" if native.repo_name() == "" else None,
+            source_backed = True,
         )
         declare_tool_map(
             exec_os,
@@ -664,6 +672,10 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
             # See https://github.com/bazelbuild/rules_cc/issues/299#issuecomment-2660340534
             cc_toolchain(
                 name = cc_toolchain_name,
+                extra_enabled_features = select({
+                    "training_" + exec_cpu: ["llvm_bootstrap_training"],
+                    "//conditions:default": [],
+                }) if _training_toolchain(stage_name, exec_os, exec_cpu) else [],
                 supports_gnu_param_file_quoting = exec_os in ["linux", "macos"],
                 requires_compiler_param_files = exec_os == "windows",
                 extra_args = select({
@@ -711,6 +723,10 @@ def declare_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
         for stage_name, target_setting in _STAGE_SETTINGS:
             for (target_os, target_cpu) in targets:
                 target_settings = [target_setting]
+                if _training_toolchain(stage_name, exec_os, exec_cpu):
+                    target_settings = ["use_stage2_linux_" + exec_cpu]
+                elif native.repo_name() == "" and stage_name == "stage1":
+                    target_settings.append("use_stage1")
                 if target_os == "windows":
                     target_settings.append("@llvm//platforms/config:windows_{}_mingw_compatible".format(target_cpu))
 
