@@ -80,6 +80,20 @@ change optimization policy or MSVC CRT selection (`/MT` versus `/MD`).
 On MSVC targets the library opt-out removes the toolchain's libc++ default
 library; it does not use the broader `/NODEFAULTLIB` or `/Zl` options.
 
+For a freestanding Linux executable with your own entry point, use
+`features = ["-static_link_cpp_runtimes"]` to omit both the C++ library and
+the unwinder, and `linkopts = ["-nostdlib", "-static"]` to suppress Clang's
+startup files and default libraries on a static link. The toolchain keeps
+library search paths available for explicit link options. See the
+[`freestanding_test` example](e2e/rules_cc/BUILD.bazel#L907-L921) and
+[Linux link policy](toolchain/README.md#linux-runtime-linking).
+
+On Linux, declare an application's own library requirements explicitly.
+For example, use `copts = ["-pthread"]` and `linkopts = ["-pthread"]` for
+threaded code, and `linkopts = ["-ldl"]` for `dlopen`. On glibc before 2.34,
+relying on a C++ runtime to pull these libraries in can break when switching
+between static and shared runtimes.
+
 ### Header checks and modules
 
 The toolchain supports the following opt-in features. Set `features` on a target or package to enable them selectively, or use the command-line flags below. Pass each feature as a separate `--features` flag.

@@ -96,6 +96,9 @@ filegroup(
     cc_binary(
         name = "toolchain_{}_link_smoke".format(linkage),
         srcs = [":link_smoke_sources"],
+        # libstdcxx_runtime.cc creates a std::thread on pre-2.34 glibc.
+        copts = ["-pthread"],
+        linkopts = ["-pthread"],
         linkstatic = linkage == "static",
         target_compatible_with = select({
             "//constraints/cxxstdlib:libstdcxx": [],

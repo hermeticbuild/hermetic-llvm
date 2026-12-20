@@ -152,6 +152,14 @@ cc_library(
         # "_LIBUNWIND_HAS_NO_THREADS", # ANY_NON_SINGLE_THREADED
         # "_DCOMPILER_RT_ARMHF_TARGET", # ARM
     ] + select({
+        # libunwind/CMakeLists.txt enables these pragmas when the target
+        # provides -ldl and -lpthread, including empty compatibility archives.
+        "@platforms//os:linux": [
+            "_LIBUNWIND_LINK_DL_LIB",
+            "_LIBUNWIND_LINK_PTHREAD_LIB",
+        ],
+        "//conditions:default": [],
+    }) + select({
         # The cache requires serialized dl_iterate_phdr callbacks, as provided
         # by glibc's loader lock. musl does not serialize these callbacks.
         "@llvm//platforms/config:gnu": ["_LIBUNWIND_USE_FRAME_HEADER_CACHE"],
@@ -189,7 +197,13 @@ cc_runtime_stage1_shared_library(
     shared_lib_name = "libunwind.so.1",
     user_link_flags = [
         "-Wl,-soname,libunwind.so.1",
-    ],
+    ] + select({
+        "@platforms//os:linux": [
+            "-ldl",
+            "-lpthread",
+        ],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:public"],
     deps = [
         ":libunwind",

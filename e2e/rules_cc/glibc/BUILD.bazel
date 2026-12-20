@@ -1,0 +1,148 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@llvm//:defs.bzl", "exec_test")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+cc_binary(
+    name = "liboverride.so",
+    srcs = ["override.c"],
+    linkshared = True,
+    tags = ["manual"],
+)
+
+# An unused libomp archive must not bind open/close to libpthread. The
+# user's getpid must still win over libc, even under --as-needed.
+cc_binary(
+    name = "io.so",
+    srcs = ["io.c"],
+    additional_linker_inputs = [":liboverride.so"],
+    linkopts = [
+        "-Wl,-z,defs",
+        "-Wl,--push-state,--as-needed,$(location :liboverride.so),--pop-state",
+    ],
+    linkshared = True,
+    linkstatic = True,
+    tags = ["manual"],
+    deps = ["@llvm-project//openmp:libomp"],
+)
+
+# An unused archive provides no libraries for the application's own calls.
+cc_binary(
+    name = "threads.so",
+    srcs = ["threads.c"],
+    linkshared = True,
+    linkstatic = True,
+    tags = ["manual"],
+)
+
+# The shared unwinder owns its dependencies on pthread and dl.
+cc_binary(
+    name = "unwind_shared.so",
+    srcs = ["unwind.c"],
+    linkopts = ["-Wl,-z,defs"],
+    linkshared = True,
+    linkstatic = False,
+    tags = ["manual"],
+)
+
+# With only -lc, getpid resolves but pthread_create and dlopen must not.
+cc_binary(
+    name = "libc_only.so",
+    srcs = [
+        "io.c",
+        "threads.c",
+    ],
+    features = ["-static_link_cpp_runtimes"],
+    linkopts = [
+        "-nodefaultlibs",
+        "-lc",
+    ],
+    linkshared = True,
+    tags = ["manual"],
+)
+
+cc_binary(
+    name = "explicit.so",
+    srcs = ["threads.c"],
+    copts = ["-pthread"],
+    features = ["-static_link_cpp_runtimes"],
+    linkopts = [
+        "-pthread",
+        "-ldl",
+        "-Wl,-z,defs",
+    ],
+    linkshared = True,
+    tags = ["manual"],
+)
+
+cc_binary(
+    name = "mixed.so",
+    srcs = [
+        "legacy.c",
+        "threads.c",
+    ],
+    features = ["-static_link_cpp_runtimes"],
+    linkopts = ["-Wl,-z,defs"],
+    linkshared = True,
+    tags = ["manual"],
+)
+
+# Separate tests keep identically named DSOs for each ABI in distinct runfiles.
+_COMMON = {
+    "explicit": ":explicit.so",
+    "libcxxabi": "@llvm-project//libcxxabi:libcxxabi.shared",
+    "libunwind": "@llvm-project//libunwind:libunwind.shared",
+}
+
+_TESTS = {
+    "link_test": (
+        "2.17",
+        _COMMON | {
+            "asan": "@llvm//runtimes/compiler-rt:clang_rt.asan.shared",
+            "lsan": "@llvm//runtimes/compiler-rt:clang_rt.lsan.shared",
+            "ubsan": "@llvm//runtimes/compiler-rt:clang_rt.ubsan_standalone.shared",
+            "io": ":io.so",
+            "threads": ":threads.so",
+            "unwind_shared": ":unwind_shared.so",
+            "libc_only": ":libc_only.so",
+        },
+    ),
+    "merged_link_test": (
+        "2.34",
+        _COMMON | {
+            "libc": "@llvm//runtimes/glibc:libc_shared_library",
+            "mixed": ":mixed.so",
+        },
+    ),
+}
+
+[
+    platform_transition_filegroup(
+        name = test + "_" + name,
+        testonly = True,
+        srcs = [src],
+        tags = ["manual"],
+        target_platform = "@llvm//platforms:linux_x86_64_gnu." + version,
+    )
+    for test, (version, inputs) in _TESTS.items()
+    for name, src in inputs.items()
+]
+
+[
+    exec_test(
+        name = test,
+        srcs = [test + ".sh"],
+        data = [test + "_" + name for name in inputs],
+        env = {
+            name.upper(): "$(rootpath :{}_{})".format(test, name)
+            for name in inputs
+        } | {"READELF": "$(rootpath @llvm//tools:llvm-readelf)"},
+        rule = sh_test,
+        target_compatible_with = select({
+            "@platforms//os:windows": ["@platforms//:incompatible"],
+            "//conditions:default": [],
+        }),
+        tools = ["@llvm//tools:llvm-readelf"],
+    )
+    for test, (_, inputs) in _TESTS.items()
+]
