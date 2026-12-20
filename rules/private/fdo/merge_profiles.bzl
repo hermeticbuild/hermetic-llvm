@@ -74,14 +74,14 @@ def _merge_profiles_impl(ctx):
     collection = ctx.attr.collection[RawProfilesInfo]
     directories = collection.directories
     if len(directories) == 1:
-        _merge(ctx, directories, ctx.outputs.out, raw = True, library = collection.library)
+        _merge(ctx, directories.values(), ctx.outputs.out, raw = True, library = collection.library)
     else:
         # An empty directory contributes no files, so even -failure-mode any
         # accepts it alongside a valid profile. Index each workload separately
         # to catch programs that exit without flushing their counters.
         parts = []
-        for directory in directories:
-            part = ctx.actions.declare_file("%s.parts/%s.profdata" % (ctx.label.name, directory.basename))
+        for key, directory in directories.items():
+            part = ctx.actions.declare_file("%s.parts/%s.profdata" % (ctx.label.name, key))
             _merge(ctx, [directory], part, raw = True, library = collection.library)
             parts.append(part)
         _merge(ctx, parts, ctx.outputs.out, raw = False)

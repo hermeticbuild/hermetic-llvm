@@ -14,7 +14,11 @@ def _fdo_binary_impl(ctx):
     output = ctx.actions.declare_file(name)
     ctx.actions.symlink(output = output, target_file = executable, is_executable = True)
     providers = [
-        DefaultInfo(executable = output, runfiles = target[DefaultInfo].default_runfiles),
+        DefaultInfo(
+            executable = output,
+            default_runfiles = target[DefaultInfo].default_runfiles,
+            data_runfiles = target[DefaultInfo].data_runfiles,
+        ),
         profile_output_groups(ctx),
     ]
     if RunEnvironmentInfo in target:

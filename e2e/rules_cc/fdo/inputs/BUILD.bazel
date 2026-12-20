@@ -1,0 +1,54 @@
+load("@llvm//rules/experimental:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules/experimental:llvm_workload.bzl", "llvm_workload")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+sh_binary(
+    name = "helper",
+    srcs = ["helper.sh"],
+    data = ["helper input.txt"],
+)
+
+cc_binary(
+    name = "app",
+    srcs = ["main.c"],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+# Both escaped names exceed NAME_MAX and have identical final components.
+_NAMES = ["run_" + c + "_" * 150 for c in [
+    "a",
+    "b",
+]]
+
+[
+    llvm_workload(
+        name = name,
+        args = ["$(execpath :helper)"],
+        data = [":helper"],
+    )
+    for name in _NAMES
+]
+
+llvm_fdo_binary(
+    name = "trained",
+    tags = ["manual"],
+    target = ":app",
+    workloads = _NAMES,
+)
+
+sh_test(
+    name = "helper_test",
+    size = "small",
+    srcs = ["helper_test.sh"],
+    args = ["$(rootpath :trained)"],
+    data = [":trained"],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
