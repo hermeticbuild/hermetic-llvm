@@ -126,23 +126,6 @@ cc_args(
     },
 )
 
-# Clang selects libc. LLD resolves dependency requests from extracted
-# runtime objects in the same directory as explicit -l options.
-cc_args(
-    name = "default_libs_gnu",
-    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-    args = ["-L{libc_library_search_path}"],
-    data = [
-        "//runtimes/glibc:glibc_library_search_directory",
-    ],
-    format = {
-        "libc_library_search_path": "//runtimes/glibc:glibc_library_search_directory",
-    },
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-###
-
 cc_args(
     name = "musl_libc_headers_include_search_paths",
     actions = [
@@ -160,27 +143,23 @@ cc_args(
     },
 )
 
-# musl provides pthread and dl in libc. Keep lookup for explicit -l options.
-cc_args(
-    name = "default_libs_musl",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:link_actions",
-    ],
-    args = ["-L{libc_library_search_path}"],
-    data = [
-        "//runtimes/musl:musl_library_search_directory",
-    ],
-    format = {
-        "libc_library_search_path": "//runtimes/musl:musl_library_search_directory",
-    },
+alias(
+    name = "libc_library_search_directory",
+    actual = select({
+        "//platforms/config:gnu": "//runtimes/glibc:glibc_library_search_directory",
+        "//platforms/config:musl": "//runtimes/musl:musl_library_search_directory",
+    }),
     target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//visibility:private"],
 )
 
-alias(
+# Clang selects libc. LLD resolves dependency requests from extracted
+# runtime objects in the same directory as explicit -l options.
+cc_args(
     name = "default_libs",
-    actual = select({
-        "//platforms/config:musl": ":default_libs_musl",
-        "//platforms/config:gnu": ":default_libs_gnu",
-    }),
+    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    args = ["-L{libc_library_search_path}"],
+    data = [":libc_library_search_directory"],
+    format = {"libc_library_search_path": ":libc_library_search_directory"},
     target_compatible_with = ["@platforms//os:linux"],
 )

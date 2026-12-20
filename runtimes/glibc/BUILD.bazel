@@ -64,27 +64,32 @@ filegroup(
 # same empty archives that glibc installs.
 _MERGED_LIBS = ("pthread", "dl")
 
-[
-    stub_library(name = lib)
-    for lib in _MERGED_LIBS
-]
+stub_library(name = "pthread")
+
+stub_library(name = "dl")
 
 # The generator omits old pthread and dl symbol versions from libc.
 # Import them as non-default versions (@) for old references only.
 # Where libc already defines a symbol (e.g. open), its definition wins.
-[
-    expand_template(
-        name = lib + "_compat",
-        out = "compat/" + lib + ".s",
-        substitutions = {
-            ".globl ": ".weak ",
-            # buildifier: disable=canonical-repository
-            "@@GLIBC_": "@GLIBC_",
-        },
-        template = ":lib" + lib + ".s",
-    )
-    for lib in _MERGED_LIBS
-]
+_COMPAT_SUBSTITUTIONS = {
+    ".globl ": ".weak ",
+    # buildifier: disable=canonical-repository
+    "@@GLIBC_": "@GLIBC_",
+}
+
+expand_template(
+    name = "pthread_compat",
+    out = "compat/pthread.s",
+    substitutions = _COMPAT_SUBSTITUTIONS,
+    template = ":libpthread.s",
+)
+
+expand_template(
+    name = "dl_compat",
+    out = "compat/dl.s",
+    substitutions = _COMPAT_SUBSTITUTIONS,
+    template = ":libdl.s",
+)
 
 # Make one cc_shared_library target per lib, using the assembly file
 LIBS = [
