@@ -1,0 +1,69 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@llvm//:defs.bzl", "exec_test")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+cc_binary(
+    name = "obsolete.so",
+    srcs = ["obsolete.c"],
+    linkshared = True,
+    tags = ["manual"],
+)
+
+# Ordinary -pthread and -ldl must not select pre-merge default versions.
+cc_binary(
+    name = "explicit.so",
+    srcs = ["threads.c"],
+    copts = ["-pthread"],
+    features = ["-static_link_cpp_runtimes"],
+    linkopts = [
+        "-pthread",
+        "-ldl",
+        "-Wl,-z,defs",
+    ],
+    linkshared = True,
+    tags = ["manual"],
+)
+
+cc_binary(
+    name = "mixed.so",
+    srcs = [
+        "legacy.c",
+        "threads.c",
+    ],
+    features = ["-static_link_cpp_runtimes"],
+    linkopts = ["-Wl,-z,defs"],
+    linkshared = True,
+    tags = ["manual"],
+)
+
+_PROBES = {
+    "obsolete": "2.34",
+    "explicit": "2.34",
+    "mixed": "2.34",
+}
+
+[
+    platform_transition_filegroup(
+        name = name,
+        srcs = [name + ".so"],
+        target_platform = "@llvm//platforms:linux_x86_64_gnu." + version,
+    )
+    for name, version in _PROBES.items()
+]
+
+exec_test(
+    name = "link_test",
+    srcs = ["link_test.sh"],
+    data = _PROBES.keys(),
+    env = {
+        name.upper(): "$(rootpath :{})".format(name)
+        for name in _PROBES
+    } | {"READELF": "$(rootpath @llvm//tools:llvm-readelf)"},
+    rule = sh_test,
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    tools = ["@llvm//tools:llvm-readelf"],
+)

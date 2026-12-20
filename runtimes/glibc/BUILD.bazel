@@ -1,6 +1,10 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("//constraints/libc:libc_versions.bzl", "GLIBC_VERSIONS")
+load("//runtimes:defs.bzl", "stub_library")
 load("//toolchain:selects.bzl", "platform_extra_binary")
 load(":glibc_dynamic_linker.bzl", "glibc_dynamic_linker", "glibc_dynamic_linker_as_needed", "glibc_dynamic_linker_soname_flags")
 load(":glibc_linker_script.bzl", "make_glibc_linker_script")
@@ -56,6 +60,41 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# glibc 2.34 moved pthread and dl into libc. Keep the 2.33 DSOs for
+# consumers naming them directly, but make ordinary -l lookups find the
+# same empty archives that glibc installs.
+selects.config_setting_group(
+    name = "merged_pthread_dl",
+    match_any = [
+        "//constraints/libc:gnu." + version
+        for version in GLIBC_VERSIONS
+        if tuple([int(part) for part in version.split(".")]) >= (2, 34)
+    ],
+)
+
+_MERGED_LIBS = ("pthread", "dl")
+
+[
+    stub_library(name = lib)
+    for lib in _MERGED_LIBS
+]
+
+# The generator omits old pthread and dl symbol versions from libc.
+# Import them as non-default versions (@) for old references only.
+# Where libc already defines a symbol (e.g. open), its definition wins.
+[
+    expand_template(
+        name = lib + "_compat",
+        out = "compat/" + lib + ".s",
+        substitutions = {
+            ".globl ": ".weak ",
+            "@@GLIBC_": "@GLIBC_",
+        },
+        template = ":lib" + lib + ".s",
+    )
+    for lib in _MERGED_LIBS
+]
+
 # Make one cc_shared_library target per lib, using the assembly file
 LIBS = [
     make_glibc_shared_library(
@@ -71,7 +110,10 @@ LIBS = [
 ] + [
     make_glibc_shared_library(
         name = "libc_shared_library",
-        srcs = [":libc.s"],
+        srcs = [":libc.s"] + select({
+            ":merged_pthread_dl": [lib + "_compat" for lib in _MERGED_LIBS],
+            "//conditions:default": [],
+        }),
         extra_link_flags = [
             # _IO_stdin_used is defined as a global symbol in .rodata
             # and needs to be relocated at runtime with values from the CRTs.
@@ -83,21 +125,19 @@ LIBS = [
     ),
 ]
 
-# The below creates linker scripts with the names that the linker wants
-# (libc.so, libdl.so) which redirect to libc.so.6, libdl.so.2, etc.
-LINKER_SCRIPTS = [
-    make_glibc_linker_script(
+# Preserve the input order from glibc's Makerules.
+_LIBC_INPUTS = ["libc_nonshared.a"] + glibc_dynamic_linker_as_needed()
+
+LINKER_SCRIPTS = {
+    lib: make_glibc_linker_script(
         name = "lib%s_linker_script" % lib,
-        additional_linker_inputs = [
-            # we make it available in the search directory sibling to the libc.so
-            "libc_nonshared.a",
-        ] + glibc_dynamic_linker_as_needed() if lib == "c" else [],
+        additional_linker_inputs = _LIBC_INPUTS if lib == "c" else [],
         lib_name = lib,
         lib_version = version,
     )
     for (lib, version) in LIBC_SO_VERSIONS.items()
     if lib != "ld"
-]
+}
 
 copy_file(
     name = "glibc_libc_nonshared.static",
@@ -106,17 +146,16 @@ copy_file(
     allow_symlink = True,
 )
 
-# In newer versions of glibc various libs such as libm, librt are
-# normally included in libc and not available as separate libraries.
-#
-# But in the way we handle generating libc stubs, we chose to generate
-# empty libs for those that have been removed so that we do not have to
-# handle varying inclusions.
 copy_to_directory(
     name = "glibc_library_search_directory",
-    srcs = LIBS + LINKER_SCRIPTS + [
-        "libc_nonshared.a",
-    ],
+    srcs = LIBS + ["libc_nonshared.a"] + [
+        script
+        for lib, script in LINKER_SCRIPTS.items()
+        if lib not in _MERGED_LIBS
+    ] + select({
+        ":merged_pthread_dl": list(_MERGED_LIBS),
+        "//conditions:default": [LINKER_SCRIPTS[lib] for lib in _MERGED_LIBS],
+    }),
     visibility = ["//visibility:public"],
 )
 

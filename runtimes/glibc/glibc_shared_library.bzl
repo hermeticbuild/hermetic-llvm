@@ -27,13 +27,22 @@ def make_glibc_shared_library(
         )
         soname_link_flags = ["-Wl,-soname,{}".format(soname)]
 
+    version_scripts = [":all.map"]
+    if lib_name == "c":
+        version_scripts += select({
+            ":merged_pthread_dl": [":compat.map"],
+            "//conditions:default": [],
+        })
+        extra_link_flags = extra_link_flags + select({
+            ":merged_pthread_dl": ["-Wl,--version-script=$(location :compat.map)"],
+            "//conditions:default": [],
+        })
+
     # Stage0 because libc doesn't depend on anything at all
     cc_runtime_stage0_shared_library(
         name = name,
         deps = ["lib%s" % lib_name],
-        additional_linker_inputs = [
-            ":all.map",
-        ],
+        additional_linker_inputs = version_scripts,
         user_link_flags = [
             "-Wl,--version-script=$(location :all.map)",
         ] + soname_link_flags + extra_link_flags,
