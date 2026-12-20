@@ -1,6 +1,10 @@
-Declare _Exit in leaklocks.c and repeat __errno_location's calling
-convention on its declaration. Give ctl/new.cc's alias targets explicit
-assembler names because Clang mangles them when they are static.
+Clang rejects the undeclared _Exit call in leaklocks.c. On x86-64 it
+also rejects __errno_location because only its definition specifies
+nocallersavedregisters.
+
+Clang mangles the static helpers in ctl/new.cc, so the operator new
+and delete aliases refer to undefined symbols. Give each helper the
+assembler name its aliases use.
 
 diff --git a/libc/intrin/leaklocks.c b/libc/intrin/leaklocks.c
 --- a/libc/intrin/leaklocks.c

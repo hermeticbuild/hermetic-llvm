@@ -1,3 +1,18 @@
+LLVM's Bazel configuration selects X86 even for Cosmo AArch64 and
+enables backtraces via execinfo.h, which the SDK lacks. Cosmo also
+lacks MNT_LOCAL, and its dlopen always returns null. Cosmo reports
+nanosecond timestamps in st_mtim, byte order in endian.h, online CPU
+counts via sysconf and heap usage via mallinfo.
+
+Clang needs its own filename to locate resource headers and launch
+cc1. GetProgramExecutableName identifies the APE even when a loader
+starts Clang.
+
+On macOS, ld64.lld and llvm-lipo can produce a Mach-O with a valid
+on-disk signature that XNU rejects on first launch. Invalidate the
+cached writable pages with msync in OnDiskBuffer::commit before
+publishing the file.
+
 diff --git a/llvm/config.bzl b/llvm/config.bzl
 --- a/llvm/config.bzl
 +++ b/llvm/config.bzl

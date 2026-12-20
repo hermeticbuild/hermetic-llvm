@@ -1,10 +1,11 @@
-Initialize mutex->_unlock while the caller still owns the mutex. The
-next owner can destroy the mutex as soon as nsync_mu_unlock releases it.
+Once nsync_mu_unlock releases the mutex, the next owner can destroy it
+and reuse its storage. Writing mutex->_unlock after that point can
+corrupt the new contents. Set it while the caller still owns the mutex.
 
-A first-use cache write can race a read in pthread_mutex_lock before
-acquisition, or a non-owner unlock of a recursive mutex. Use relaxed
-atomics for the cached function pointers. They do not publish data.
-Nsync still synchronizes access to data protected by the mutex.
+Ownership alone cannot protect the cached function pointers. Contenders
+read _lock before acquiring the mutex, and a non-owner attempting to
+unlock a recursive mutex reads _unlock before getting EPERM. Relaxed
+atomics suffice because nsync still synchronizes the protected data.
 
 diff --git a/libc/intrin/pthread_mutex_lock.c b/libc/intrin/pthread_mutex_lock.c
 --- a/libc/intrin/pthread_mutex_lock.c

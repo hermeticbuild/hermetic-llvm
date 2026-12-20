@@ -1,5 +1,7 @@
-OpenSymbolTable pads its mapping to the host page size. Keep the
-original 4 KiB file padding when serializing that table into an APE.
+Identical ELF inputs can produce different APEs on hosts with 4 KiB
+and 16 KiB pages. LoadSymbols includes OpenSymbolTable's page padding
+in the CRC and the compressed data. Pad the serialized table to a
+4 KiB boundary on every host.
 
 diff --git a/tool/build/apelink.c b/tool/build/apelink.c
 --- a/tool/build/apelink.c

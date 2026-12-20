@@ -1,6 +1,10 @@
-Select Clang intrinsic headers for direct internal includes. Use
-_Microarchitecture on the AVX2 string functions because Clang ignores
-#pragma GCC target.
+Cosmo's internal intrinsic headers use GCC builtins that Clang rejects.
+Include Clang's own headers only for the matching CPU. Its xmmintrin.h
+rejects AArch64, and its arm_neon.h rejects x86-64.
+
+Clang ignores #pragma GCC target and then rejects the AVX intrinsics
+in the string search functions. _Microarchitecture("avx2") enables
+those instructions only in the functions selected by AVX2 dispatch.
 
 diff --git a/libc/intrin/pthread_pause_np.c b/libc/intrin/pthread_pause_np.c
 --- a/libc/intrin/pthread_pause_np.c

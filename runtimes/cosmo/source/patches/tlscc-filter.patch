@@ -1,5 +1,10 @@
-Let Bazel pass assembly to tlscc on stdin so Clang can expand its own
-response files. Preserve EFLAGS when replacing movq with a getter call.
+tlscc treats @file as a source filename and skips the TLS rewrite
+when Bazel puts -c in a response file. Let Clang expand the response
+file, then pass the resulting assembly to tlscc on stdin.
+
+On x86-64, the carry flag can be live across a movq from %fs:0.
+The __get_tls_* call that replaces the load clobbers EFLAGS.
+Save and restore EFLAGS around that call.
 
 diff --git a/tool/build/tlscc.c b/tool/build/tlscc.c
 --- a/tool/build/tlscc.c

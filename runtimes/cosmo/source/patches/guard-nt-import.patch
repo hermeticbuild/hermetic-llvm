@@ -1,6 +1,7 @@
-Keep the Windows import load after the IsMetal() check. Otherwise
-Clang hoists the load out of the signal lock loop and faults because
-the BIOS program headers omit the import address table.
+Clang hoists the read of __imp_GetCurrentThreadId above the IsMetal()
+check in __sig_lock. On BIOS, the Windows import table is unmapped, so
+even reading the function pointer faults. Make that read volatile to
+keep it inside the Windows branch.
 
 diff --git a/libc/intrin/terminatethisprocess.c b/libc/intrin/terminatethisprocess.c
 --- a/libc/intrin/terminatethisprocess.c

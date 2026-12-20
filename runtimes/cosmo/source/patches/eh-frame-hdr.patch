@@ -1,6 +1,7 @@
-GNU BFD encodes the unwind index relative to the start of the output
-section. libunwind reads it relative to the start of .eh_frame_hdr.
-Put .eh_frame_hdr first in .rodata so both addresses agree.
+BFD writes unwind index entries relative to the start of .rodata.
+libunwind adds those offsets to the start of .eh_frame_hdr. Any data
+before .eh_frame_hdr shifts every lookup and can make a C++ throw read
+unmapped memory. Put .eh_frame_hdr first so the two addresses agree.
 
 diff --git a/ape/ape.lds b/ape/ape.lds
 --- a/ape/ape.lds

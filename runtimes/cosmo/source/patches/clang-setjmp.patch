@@ -1,6 +1,9 @@
 Clang requires void ** for __builtin_setjmp on x86-64 and does not
 implement it on AArch64. Use libc's jump buffer for pthread exit.
-demangle.c runs in .privileged and needs its longjmp entry there too.
+
+On AArch64, the demangler can call _longjmp after __morph_begin has
+disabled execution of .text. Put _longjmp in .privileged alongside
+_setjmp so the demangler can recover from a parse error without faulting.
 
 diff --git a/libc/thread/posixthread.internal.h b/libc/thread/posixthread.internal.h
 --- a/libc/thread/posixthread.internal.h

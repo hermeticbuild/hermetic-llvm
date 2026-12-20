@@ -1,5 +1,6 @@
-C11 atomic_compare_exchange requires the desired value to have the
-pointer type of the atomic in maps.c and third_party/nsync/common.c.
+ABA() returns a uintptr_t, which Clang rejects as the desired value
+when comparing and exchanging __maps.freed or free_waiters. Cast the
+tagged value back to the pointer type stored in each atomic.
 
 diff --git a/libc/intrin/maps.c b/libc/intrin/maps.c
 --- a/libc/intrin/maps.c

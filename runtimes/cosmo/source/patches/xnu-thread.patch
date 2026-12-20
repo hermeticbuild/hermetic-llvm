@@ -1,6 +1,11 @@
-Rosetta dereferences the pthread records passed to bsdthread_register
-and bsdthread_create. Supply both records and return zero on successful
-thread creation, where XNU returns the address of the pthread record.
+Rosetta dereferences the pthread records that CloneXnu passes as null
+to bsdthread_register and bsdthread_create. Supply both records and
+translate XNU's success result (the record address) to the zero that
+pthread_create expects.
+
+If a caller's stack ends eight bytes past a 16-byte boundary, CloneXnu
+saves a misaligned CloneArgs address and Rosetta aborts. Align it before
+passing it as the stack argument to sys_clone_xnu.
 
 diff --git a/libc/runtime/clone-xnu.S b/libc/runtime/clone-xnu.S
 --- a/libc/runtime/clone-xnu.S

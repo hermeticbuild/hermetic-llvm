@@ -1,4 +1,6 @@
-AF_INET6 varies by host in Cosmopolitan and cannot be a case label.
+Cosmopolitan declares AF_INET6 as an extern const int whose value
+depends on the host OS. A C case label requires a compile-time constant,
+so getnameinfo must compare AF_INET6 at runtime.
 
 diff --git a/third_party/musl/getnameinfo.c b/third_party/musl/getnameinfo.c
 --- a/third_party/musl/getnameinfo.c

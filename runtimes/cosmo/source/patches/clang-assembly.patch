@@ -1,7 +1,11 @@
-In ape.S, emit the low 16 bits of the sector offset as GNU as does.
-LLVM's assembler rejects .globl after .weak and requires a previous
-section for .previous. Clang also checks inline assembly constraints
-in unused functions, so select the architecture before parsing them.
+Mask the sector offset in ape.S to the 16 bits that GNU as emits.
+LLVM's assembler rejects the full offset in a .short. It also rejects
+the unmatched .previous in sys_sched_yield.S and the .globl that
+.endfn emits for AArch64 Windows imports already declared .weak.
+
+AArch64 Clang rejects x86 register and carry-flag constraints even in
+unused code. Exclude the x86 port I/O helpers and the x86 syscall in
+pthread_getname_np when compiling for AArch64.
 
 diff --git a/libc/macros.h b/libc/macros.h
 --- a/libc/macros.h

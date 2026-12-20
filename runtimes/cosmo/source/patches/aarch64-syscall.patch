@@ -1,7 +1,10 @@
-Clang cannot bind global variables to the syscall ordinal registers x8
-and x16. Dispatch .scall in assembly and pass cancellable calls to C via
-the standard AArch64 calling convention. The assembly interval checks
-pt_canceled immediately before svc, using the address from _pthread_self.
+Clang rejects the global register variables sysv.c uses to read syscall
+numbers from x8 and x16. Read them in assembly and pass the selected
+number to __systemfive_blocking as a C argument for cancellable calls.
+
+The final pt_canceled check and svc must stay between the labels used
+by _pthread_cancel_sig. Otherwise a cancellation arriving after the
+check can leave the thread blocked in the kernel.
 
 diff --git a/libc/sysv/sysv.c b/libc/sysv/sysv.c
 --- a/libc/sysv/sysv.c

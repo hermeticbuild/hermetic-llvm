@@ -1,5 +1,7 @@
-The SDK records all regular ZIP assets as mode 0644. Let remote
-workers supply that mode regardless of the input executable bit.
+Bazel remote workers can set the executable bit on input files.
+zipobj then records mode 0755 for assets shipped as 0644 in the SDK.
+Add -X so the SDK build can reproduce the ZIP metadata without
+copying inputs or changing their permissions.
 
 diff --git a/tool/build/zipobj.c b/tool/build/zipobj.c
 --- a/tool/build/zipobj.c

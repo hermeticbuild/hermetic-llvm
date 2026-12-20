@@ -1,9 +1,13 @@
-Restore libc++'s conversion from errc to error_condition. The additional
-error_code constructor makes C++17 comparisons ambiguous, and the errc
-equality overload ignores the error category.
+Cosmo's extra error_code constructor makes != ambiguous in C++17
+when comparing an error_code to an errc. Cosmo's == overload can also
+equate errors from different categories that happen to share a number.
+Let both comparisons use errc's standard conversion to error_condition.
 
-Use the is_trivially_copyable fallback as in upstream libc++ commit
-accfbd4cb327. In tuple, prefer the supported reference binding builtin.
+Clang 23 warns on the relocation and tuple builtins in these headers.
+Trivial relocation alone does not guarantee that memcpy is safe. Keep
+the is_trivially_copyable fallback as in upstream libc++ accfbd4cb327.
+In tuple, prefer __reference_constructs_from_temporary to check for
+dangling references when the compiler provides it.
 
 diff --git include/third_party/libcxx/__system_error/error_code.h include/third_party/libcxx/__system_error/error_code.h
 --- include/third_party/libcxx/__system_error/error_code.h
