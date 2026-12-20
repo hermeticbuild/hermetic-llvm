@@ -101,3 +101,32 @@ not_a_macro_name_test = analysistest.make(
     expect_failure = True,
     config_settings = {_ABI_DEFINES: ["_LIBCPP_ABI_BOUNDED_ITERATORS=1"]},
 )
+
+def _distinct_libcxx_runfiles_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    runfiles = analysistest.target_under_test(env)[DefaultInfo].default_runfiles
+    libcxx_by_runfiles_path = {}
+    for file in runfiles.files.to_list():
+        name = file.basename
+        if name.startswith("libc++") and not name.startswith("libc++abi") and ".so" in name:
+            libcxx_by_runfiles_path.setdefault(file.short_path, []).append(file.path)
+    asserts.true(
+        env,
+        len(libcxx_by_runfiles_path) >= 2,
+        "expected the shared libc++ of both configurations, got {}".format(libcxx_by_runfiles_path),
+    )
+    for runfiles_path, paths in libcxx_by_runfiles_path.items():
+        asserts.equals(
+            env,
+            1,
+            len(paths),
+            "libc++ builds share the runfiles path {}: {}".format(runfiles_path, paths),
+        )
+    return analysistest.end(env)
+
+# Checks that two configurations' shared libc++ builds, one with ABI defines
+# and one without, take distinct runfiles paths in the subject's runfiles.
+# Where they share one, Bazel stages only one of them, and a program then loads
+# the other configuration's libc++ wherever its loader resolves $ORIGIN inside
+# the runfiles tree, as in remote execution.
+distinct_libcxx_runfiles_test = analysistest.make(_distinct_libcxx_runfiles_test_impl)

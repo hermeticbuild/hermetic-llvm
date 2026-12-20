@@ -666,12 +666,23 @@ copy_file(
     visibility = ["//visibility:public"],
 )
 
+# A libc++ built with @llvm//config:libcxx_abi_defines has a different ABI from
+# one built without, so it takes another name. Bazel stages the dynamic runtime
+# libraries of every configuration at one runfiles path, _solib_<toolchain>/
+# followed by the name, so under one name a test that stages an execution tool
+# and a target binary built with the defines would load one libc++ for both.
+_LIBCXX_SHARED_LIB_NAME = {
+    "@llvm//config:libcxx_abi_defines_non_empty": "libc++_abi_defines.so.1",
+    "//conditions:default": "libc++.so.1",
+}
+
 cc_runtime_stage1_cxxstdlib_shared_library(
     name = "libcxx.shared.default",
-    shared_lib_name = "libc++.so.1",
-    user_link_flags = [
-        "-Wl,-soname,libc++.so.1",
-    ],
+    shared_lib_name = select(_LIBCXX_SHARED_LIB_NAME),
+    user_link_flags = select({
+        condition: ["-Wl,-soname," + name]
+        for condition, name in _LIBCXX_SHARED_LIB_NAME.items()
+    }),
     visibility = ["//visibility:public"],
     deps = [
         ":libcxx",

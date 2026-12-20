@@ -73,6 +73,19 @@ _selected_sanitizer_bool_flag = rule(
     },
 )
 
+def _non_empty_list_flag_impl(ctx):
+    value = "true" if ctx.attr.setting[BuildSettingInfo].value else "false"
+    return [config_common.FeatureFlagInfo(value = value)]
+
+# "true" when a list setting has an entry, else "false". config_setting cannot
+# match an empty list itself.
+_non_empty_list_flag = rule(
+    implementation = _non_empty_list_flag_impl,
+    attrs = {
+        "setting": attr.label(mandatory = True, providers = [BuildSettingInfo]),
+    },
+)
+
 def _bazel_fdo_instrument_requested_transition_impl(settings, _attr):
     requested = settings["//command_line_option:fdo_instrument"] or settings["//command_line_option:cs_fdo_instrument"]
     return {"//config:bazel_fdo_instrument_requested": bool(requested)}
@@ -206,6 +219,18 @@ def config_settings():
         name = "libcxx_abi_defines",
         build_setting_default = [],
         scope = "target",
+    )
+
+    # Matches when libcxx_abi_defines lists a macro. The shared libc++ then
+    # takes another name, as its ABI differs from that of a libc++ built
+    # without the macros.
+    _non_empty_list_flag(
+        name = "libcxx_abi_defines_non_empty_flag",
+        setting = ":libcxx_abi_defines",
+    )
+    native.config_setting(
+        name = "libcxx_abi_defines_non_empty",
+        flag_values = {":libcxx_abi_defines_non_empty_flag": "true"},
     )
 
     # This flag controls the optimization level used when compiling in fastbuild

@@ -123,6 +123,14 @@ built with the user's compile options reset. Every C++ object linked into a
 binary must see the same list, so do not link code compiled against a
 `__config_site` with a different list, such as a prebuilt C++ library.
 
+When the list is not empty, the shared libc++ is named
+`libc++_abi_defines.so.1` rather than `libc++.so.1`, as its ABI differs from
+that of a libc++ built without the list. Bazel stages the shared libraries of
+every configuration at one runfiles path per name, so under one name a test that
+stages an execution tool and a target binary built with the list, each linked
+to libc++ dynamically, would load the same libc++ for both. Configurations with
+two different non-empty lists still share the name.
+
 ### Header checks and modules
 
 The toolchain supports the following opt-in features. Set `features` on a target or package to enable them selectively, or use the command-line flags below. Pass each feature as a separate `--features` flag.

@@ -1,9 +1,11 @@
 load("@llvm//:defs.bzl", "exec_test")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("//runtimes/libcxx:config_site.bzl", "libcxx_config_site")
 load(
     ":defs.bzl",
     "abi_defines_test",
     "bounded_cc_binary",
+    "distinct_libcxx_runfiles_test",
     "no_abi_defines_test",
     "not_a_macro_name_test",
     "not_an_abi_define_test",
@@ -50,4 +52,44 @@ exec_test(
         "//runtimes/cxxstdlib:libcxx_linux": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+)
+
+# bounded_iterators_test's program, linked to libc++ dynamically.
+bounded_cc_binary(
+    name = "bounded_iterators_shared",
+    testonly = True,
+    srcs = ["bounded_iterators.cc"],
+    copts = ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"],
+    linkstatic = False,
+    target_compatible_with = select({
+        "//runtimes/cxxstdlib:libcxx_linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+# A runner built without the setting runs bounded_iterators_shared from the
+# runfiles tree they share, each linked to libc++ dynamically. Both are
+# execution tools, so the test runs on the execution platform; an execution
+# tool and a target binary built with the setting meet the same way. The paths
+# are those of the with_cfg wrapper's executable and of the binary it wraps.
+exec_test(
+    cc_binary,
+    name = "shared_libcxx_test",
+    srcs = ["run_program.cc"],
+    env = {"PROGRAMS": "$(rootpaths :bounded_iterators_shared)"},
+    linkstatic = False,
+    target_compatible_with = select({
+        "//runtimes/cxxstdlib:libcxx_linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    tools = [":bounded_iterators_shared"],
+)
+
+distinct_libcxx_runfiles_test(
+    name = "distinct_libcxx_runfiles_test",
+    target_compatible_with = select({
+        "//runtimes/cxxstdlib:libcxx_linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    target_under_test = ":shared_libcxx_test",
 )
