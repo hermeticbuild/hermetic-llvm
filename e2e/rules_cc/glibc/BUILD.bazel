@@ -1,7 +1,77 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@llvm//:defs.bzl", "exec_test")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+cc_test(
+    name = "freestanding_test",
+    size = "small",
+    srcs = ["start_x86_64.S"],
+    features = ["-static_link_cpp_runtimes"],
+    linkopts = [
+        "-nostdlib",
+        "-static",
+    ],
+    linkstatic = True,
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)
+
+cc_binary(
+    name = "liboverride.so",
+    srcs = ["override.c"],
+    linkshared = True,
+    tags = ["manual"],
+)
+
+# libc must not win over the user's getpid, even under --as-needed.
+[
+    cc_binary(
+        name = "io_" + version + ".so",
+        srcs = ["io.c"],
+        additional_linker_inputs = [":liboverride.so"],
+        linkopts = [
+            "-Wl,-z,defs",
+            "-Wl,--push-state,--as-needed,$(location :liboverride.so),--pop-state",
+        ],
+        linkshared = True,
+        tags = ["manual"],
+    )
+    for version in [
+        "old",
+        "new",
+    ]
+]
+
+[
+    cc_binary(
+        name = "threads_" + version + ".so",
+        srcs = ["threads.c"],
+        linkopts = ["-Wl,-z,defs"],
+        linkshared = True,
+        tags = ["manual"],
+    )
+    for version in [
+        "old",
+        "new",
+    ]
+]
+
+# Allow unresolved references so the test can check the limits of -lc.
+cc_binary(
+    name = "libc_only.so",
+    srcs = ["threads.c"],
+    features = ["-static_link_cpp_runtimes"],
+    linkopts = [
+        "-nodefaultlibs",
+        "-lc",
+    ],
+    linkshared = True,
+    tags = ["manual"],
+)
 
 cc_binary(
     name = "obsolete.so",
@@ -38,6 +108,11 @@ cc_binary(
 )
 
 _PROBES = {
+    "io_old": "2.17",
+    "io_new": "2.34",
+    "threads_old": "2.17",
+    "threads_new": "2.34",
+    "libc_only": "2.17",
     "obsolete": "2.34",
     "explicit": "2.34",
     "mixed": "2.34",

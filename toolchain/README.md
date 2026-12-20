@@ -77,6 +77,26 @@ runtime toolchains: its public `toolchain_args` selects complete generic or
 Windows runtime compositions, while concrete runtime compiler/linker semantics
 remain in argument implementation packages.
 
+### Linux runtime linking
+
+Prefer giving Clang the target files and search paths it expects from an
+upstream installation. Keep those files in the sandbox and let the driver
+decide when to use them. For instance, an early explicit `-lc` can steal
+symbols from a user's later library and survives `-nodefaultlibs`.
+
+Clang selects startup files, math, compiler-rt and libc. The complete
+toolchain uses `-nostdlib++` and `--unwindlib=none` because rules_cc passes
+the selected C++ and unwind artifacts explicitly. Disabling
+`static_link_cpp_runtimes` omits both sets of artifacts in either linkage
+mode. The narrower `nostdlibxx` setting keeps the unwinder.
+
+On glibc before 2.34, [libunwind depends on pthread and dl](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/libunwind/src/CMakeLists.txt#L75-L83).
+When building the runtimes or linking with them, an earlier `-L` directory
+provides a [libc.so script](../runtimes/glibc/README.md#linker-inputs) that
+can satisfy those dependencies. Both Clang's implicit `-lc` and a user's
+explicit `-lc` select that script. A link that omits libc never reaches it.
+Stage 0 omits the entire group. On musl the implementations live in libc.
+
 ### WASI semantic routing
 
 `//constraints/wasi:variant` selects the coherent WASI profile: `p1` (the
