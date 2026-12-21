@@ -15,8 +15,7 @@ load(
     "weak_symbol_link_flags",
     "weak_symbols_in_sync_tests",
 )
-load("@llvm//constraints/libc:libc_versions.bzl", "LIBCS", "glibc_supported")
-load("@llvm//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS")
+load("@llvm//platforms:common.bzl", "LIBC_AWARE_TARGETS", "LIBC_SUPPORTED_TARGETS")
 load("@llvm//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
 load("@llvm//toolchain/runtimes:cc_internal_symbolizer_object.bzl", "cc_internal_symbolizer_object")
 load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage0_shared_library")
@@ -579,6 +578,31 @@ CF_PROTECTION_COPTS = select({
     "//conditions:default": [],
 })
 
+POWERPC_LONG_DOUBLE_COPTS = [
+    "-mlong-double-128",
+    "-mabi=ibmlongdouble",
+]
+
+filter_builtin_sources(
+    name = "builtins_powerpc64_sources",
+    srcs = [
+        ":builtins_generic_srcs",
+        "lib/builtins/ppc/divtc3.c",
+        "lib/builtins/ppc/fixtfdi.c",
+        "lib/builtins/ppc/fixtfti.c",
+        "lib/builtins/ppc/fixunstfdi.c",
+        "lib/builtins/ppc/fixunstfti.c",
+        "lib/builtins/ppc/floatditf.c",
+        "lib/builtins/ppc/floattitf.c",
+        "lib/builtins/ppc/floatunditf.c",
+        "lib/builtins/ppc/gcc_qadd.c",
+        "lib/builtins/ppc/gcc_qdiv.c",
+        "lib/builtins/ppc/gcc_qmul.c",
+        "lib/builtins/ppc/gcc_qsub.c",
+        "lib/builtins/ppc/multc3.c",
+    ],
+)
+
 cc_library(
     name = "builtins",
     srcs = select(
@@ -588,6 +612,8 @@ cc_library(
             "@platforms//cpu:riscv64": [":builtins_riscv64_sources"],
             "@platforms//cpu:s390x": [":builtins_s390x_sources"],
             "@platforms//cpu:armv7": [":builtins_armv7_sources"],
+            "@platforms//cpu:ppc": [":builtins_powerpc64_sources"],
+            "@platforms//cpu:ppc64le": [":builtins_powerpc64_sources"],
             "@platforms//cpu:wasm32": [":builtins_wasm32_sources"],
             "@platforms//cpu:wasm64": [":builtins_wasm64_sources"],
         },
@@ -614,6 +640,12 @@ cc_library(
         ],
         "@platforms//cpu:armv7": [
             "lib/builtins/arm/sync-ops.h",
+        ],
+        "@platforms//cpu:ppc": [
+            "lib/builtins/ppc/DD.h",
+        ],
+        "@platforms//cpu:ppc64le": [
+            "lib/builtins/ppc/DD.h",
         ],
         "@platforms//cpu:riscv64": [
             "lib/builtins/cpu_model/riscv.h",
@@ -673,6 +705,13 @@ cc_library(
             "-ffreestanding",
             "-DKERNEL_USE",
         ],
+        "//conditions:default": [],
+    }) + select({
+        # The ppc/ sources implement IBM double-double long double helpers
+        # (__gcc_qadd and friends) in terms of long double. musl's long double
+        # is 64 bits, so build these with the 128-bit IBM format instead.
+        "@platforms//cpu:ppc": POWERPC_LONG_DOUBLE_COPTS,
+        "@platforms//cpu:ppc64le": POWERPC_LONG_DOUBLE_COPTS,
         "//conditions:default": [],
     }) + CF_PROTECTION_COPTS,
     features = select({
@@ -1456,12 +1495,7 @@ _INTERNAL_SYMBOLIZER_CONSTRAINTS = [
         constraint_values = _INTERNAL_SYMBOLIZER_CONSTRAINTS,
         parents = ["@llvm//platforms:{}_{}_{}".format(target_os, target_cpu, libc)],
     )
-    for target_os, target_cpu in LIBC_SUPPORTED_TARGETS
-    for libc in LIBCS
-    if not libc.startswith("gnu.") or glibc_supported(
-        target_cpu,
-        libc[4:],
-    )
+    for target_os, target_cpu, libc in LIBC_AWARE_TARGETS
 ]
 
 [
@@ -1482,12 +1516,7 @@ _INTERNAL_SYMBOLIZER_PLATFORMS = {
         target_cpu,
         libc.replace(".", "_"),
     )
-    for target_os, target_cpu in LIBC_SUPPORTED_TARGETS
-    for libc in LIBCS
-    if not libc.startswith("gnu.") or glibc_supported(
-        target_cpu,
-        libc[4:],
-    )
+    for target_os, target_cpu, libc in LIBC_AWARE_TARGETS
 }
 
 _INTERNAL_SYMBOLIZER_PLATFORMS.update({
