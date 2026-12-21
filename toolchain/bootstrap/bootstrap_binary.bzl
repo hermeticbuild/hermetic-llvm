@@ -25,7 +25,6 @@ def _bootstrap_transition_impl(settings, attr):
     if fdo_profile and fdo_instrumented:
         fail("fdo_profile and fdo_instrumented are mutually exclusive")
 
-    copts = settings["//command_line_option:copt"]
     features = settings["//command_line_option:features"]
 
     if source_backed:
@@ -38,8 +37,6 @@ def _bootstrap_transition_impl(settings, attr):
         "//toolchain:runtime_stage": "complete",
         "//toolchain:bootstrap_stage": bootstrap_stage,
         "//command_line_option:compilation_mode": "opt",
-        # Parallel LLD workers can increment the same Stage 2 profile counter.
-        "//command_line_option:copt": copts + ["-fprofile-update=atomic"] if fdo_instrumented else copts,
         "//command_line_option:features": _append_unique(features, _LLVM_TOOL_FEATURES + ["thin_lto"]) if source_backed else features,
         "//command_line_option:fdo_instrument": "." if fdo_instrumented else None,
         "//command_line_option:cs_fdo_instrument": None,
@@ -60,13 +57,11 @@ def _bootstrap_transition_impl(settings, attr):
 bootstrap_transition = transition(
     implementation = _bootstrap_transition_impl,
     inputs = [
-        "//command_line_option:copt",
         "//command_line_option:features",
         "//command_line_option:platforms",
     ],
     outputs = [
         "//command_line_option:compilation_mode",
-        "//command_line_option:copt",
         "//command_line_option:fdo_instrument",
         "//command_line_option:cs_fdo_instrument",
         "//config:fdo_instrumentation",

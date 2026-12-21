@@ -35,9 +35,9 @@ Stage 1 for both the instrumented Stage 2 and source-backed Stage 3 builds.
 The `bootstrap_stage` build setting selects the matching source-built toolchain
 registration declared by `declare_toolchains.bzl`.
 
-Instrumented Stage 2 builds use `-fprofile-update=atomic` so parallel LLD
-workers can increment the same counter without losing updates. Counts can
-still vary with thread scheduling.
+Only hosted training links pass `--threads=1` to LLD. This prevents lost
+counter updates during bitcode symbol checks while keeping Stage 2's default
+frontend counters. Profiles can still vary with thread scheduling.
 
 The transition sets `--fdo_instrument=.` and
 `--//config:fdo_instrumentation=frontend` on the Stage 2 compiler binary.
