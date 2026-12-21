@@ -1,5 +1,5 @@
 load("@bazel_features//:features.bzl", "bazel_features")
-load("//platforms:common.bzl", "MSVC_TARGET_STAGE0_SUPPORTED_EXECS", "SUPPORTED_EXECS", "SUPPORTED_TARGETS")
+load("//platforms:common.bzl", "MSVC_TARGET_STAGE0_SUPPORTED_EXECS", "PREBUILT_UNSUPPORTED_TARGETS", "SUPPORTED_EXECS", "SUPPORTED_TARGETS", "target_runtime_constraints")
 load("//toolchain:merged_resource_directory.bzl", "merged_resource_directory")
 load("//toolchain:selects.bzl", "platform_cc_tool_map", "platform_module_map", "platform_resource_dir", "platform_resource_include_dir")
 load("//toolchain/args:resource_directory_args.bzl", "resource_directory_args")
@@ -75,6 +75,9 @@ def declare_toolchains(*, execs = SUPPORTED_EXECS, targets = SUPPORTED_TARGETS):
     for (exec_os, exec_cpu) in execs:
         cc_toolchain_name = _cc_toolchain_name(exec_os, exec_cpu)
         for (target_os, target_cpu) in targets:
+            if (target_os, target_cpu) in PREBUILT_UNSUPPORTED_TARGETS:
+                continue
+
             target_settings = ["@llvm//toolchain:bootstrap_stage0_prebuilt_seed"]
             if target_os == "windows":
                 target_settings.append("@llvm//platforms/config:windows_" + target_cpu + "_mingw_compatible")
@@ -88,7 +91,7 @@ def declare_toolchains(*, execs = SUPPORTED_EXECS, targets = SUPPORTED_TARGETS):
                 target_compatible_with = [
                     "@platforms//cpu:" + target_cpu,
                     "@platforms//os:" + target_os,
-                ],
+                ] + target_runtime_constraints(target_os, target_cpu),
                 target_settings = target_settings,
                 toolchain = cc_toolchain_name,
                 toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
