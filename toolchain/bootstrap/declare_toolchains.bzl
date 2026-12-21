@@ -3,7 +3,7 @@ load("@bazel_skylib//rules/directory:subdirectory.bzl", "subdirectory")
 load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
 load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
-load("//platforms:common.bzl", "MSVC_TARGET_BOOTSTRAP_SUPPORTED_EXECS", "SUPPORTED_TARGETS")
+load("//platforms:common.bzl", "MSVC_TARGET_BOOTSTRAP_SUPPORTED_EXECS", "SUPPORTED_TARGETS", "target_libc_constraints")
 load("//toolchain:cc_toolchain.bzl", "cc_toolchain")
 load("//toolchain:merged_resource_directory.bzl", "merged_resource_directory")
 load("//toolchain/args:resource_directory_args.bzl", "resource_directory_args")
@@ -723,7 +723,7 @@ def declare_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
                     target_compatible_with = [
                         "@platforms//cpu:" + target_cpu,
                         "@platforms//os:" + target_os,
-                    ],
+                    ] + target_libc_constraints(target_os, target_cpu),
                     target_settings = target_settings,
                     toolchain = _cc_toolchain_name(stage_name, exec_os, exec_cpu),
                     toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
