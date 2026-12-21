@@ -309,6 +309,8 @@ QEMU_MUSL_PLATFORMS = {
 # The expected output of each __ibm128 runtime test.
 _IBM128_TESTS = {
     "ibm128_add": "3",
+    "ibm128_fixunstfti": "ffffffffffffff 0",
+    "ibm128_fix_limits": "ok",
 }
 
 [
