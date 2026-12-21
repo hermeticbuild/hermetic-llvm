@@ -15,7 +15,7 @@ diff --git a/compiler-rt/lib/builtins/truncxfhf2.c b/compiler-rt/lib/builtins/tr
 +
 +// The 80-bit source needs 128-bit integers. Without them, convert through
 +// float, which rounds twice.
-+#if defined(CRT_HAS_TF_MODE) && __LDBL_MANT_DIG__ == 64 && defined(__x86_64__)
++#if defined(CRT_HAS_128BIT) && __LDBL_MANT_DIG__ == 64 && defined(__x86_64__)
 +#define SRC_80
 +#else
  #define SRC_SINGLE

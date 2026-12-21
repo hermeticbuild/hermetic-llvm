@@ -20,7 +20,9 @@ _DEFAULT_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:clang-modules-codegen-exclude-from-explicit-instantiation.patch",
     # Upstream as llvm/llvm-project#251337.
     "//3rd_party/llvm-project/x.x/patches:llvm-enable-threads-flag.patch",
-    # Upstream as llvm/llvm-project#241841, approved but closed unmerged.
+    # llvm/llvm-project#241841 (approved, closed unmerged), with its guard
+    # changed to CRT_HAS_128BIT so it also applies on x86_64 macOS, which has
+    # 128-bit integers but no __float128.
     "//3rd_party/llvm-project/x.x/patches:compiler-rt-truncxfhf2-round-once.patch",
 ]
 
