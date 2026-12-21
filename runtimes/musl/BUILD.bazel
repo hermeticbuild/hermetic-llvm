@@ -19,6 +19,8 @@ libc_musl_srcs_filegroup(
             "@platforms//cpu:riscv64": "riscv64",
             "@platforms//cpu:s390x": "s390x",
             "@platforms//cpu:armv7": "arm",
+            "@platforms//cpu:ppc": "powerpc64",
+            "@platforms//cpu:ppc64le": "powerpc64",
         },
         no_match_error = "Unsupported platform",
     ),

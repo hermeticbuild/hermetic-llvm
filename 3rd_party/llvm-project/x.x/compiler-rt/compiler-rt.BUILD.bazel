@@ -579,6 +579,26 @@ CF_PROTECTION_COPTS = select({
     "//conditions:default": [],
 })
 
+filter_builtin_sources(
+    name = "builtins_powerpc64_sources",
+    srcs = [
+        ":builtins_generic_srcs",
+        "lib/builtins/ppc/divtc3.c",
+        "lib/builtins/ppc/fixtfdi.c",
+        "lib/builtins/ppc/fixtfti.c",
+        "lib/builtins/ppc/fixunstfdi.c",
+        "lib/builtins/ppc/fixunstfti.c",
+        "lib/builtins/ppc/floatditf.c",
+        "lib/builtins/ppc/floattitf.c",
+        "lib/builtins/ppc/floatunditf.c",
+        "lib/builtins/ppc/gcc_qadd.c",
+        "lib/builtins/ppc/gcc_qdiv.c",
+        "lib/builtins/ppc/gcc_qmul.c",
+        "lib/builtins/ppc/gcc_qsub.c",
+        "lib/builtins/ppc/multc3.c",
+    ],
+)
+
 cc_library(
     name = "builtins",
     srcs = select(
@@ -588,6 +608,8 @@ cc_library(
             "@platforms//cpu:riscv64": [":builtins_riscv64_sources"],
             "@platforms//cpu:s390x": [":builtins_s390x_sources"],
             "@platforms//cpu:armv7": [":builtins_armv7_sources"],
+            "@platforms//cpu:ppc": [":builtins_powerpc64_sources"],
+            "@platforms//cpu:ppc64le": [":builtins_powerpc64_sources"],
             "@platforms//cpu:wasm32": [":builtins_wasm32_sources"],
             "@platforms//cpu:wasm64": [":builtins_wasm64_sources"],
         },
@@ -614,6 +636,12 @@ cc_library(
         ],
         "@platforms//cpu:armv7": [
             "lib/builtins/arm/sync-ops.h",
+        ],
+        "@platforms//cpu:ppc": [
+            "lib/builtins/ppc/DD.h",
+        ],
+        "@platforms//cpu:ppc64le": [
+            "lib/builtins/ppc/DD.h",
         ],
         "@platforms//cpu:riscv64": [
             "lib/builtins/cpu_model/riscv.h",

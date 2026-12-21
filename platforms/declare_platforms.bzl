@@ -2,7 +2,7 @@ load("//constraints/cxxstdlib:cxxstdlib_versions.bzl", "DEFAULT_CXXSTDLIB")
 load("//constraints/libc:libc_versions.bzl", "LIBCS", "default_libc", "glibc_supported")
 load("//constraints/wasi:variants.bzl", "WASI_TARGET_TRIPLES")
 load("//constraints/windows/abi:abis.bzl", "WINDOWS_GENERIC_PLATFORM_ABI")
-load("//platforms:common.bzl", "ARCH_ALIASES", "LIBC_SUPPORTED_TARGETS", "SUPPORTED_TARGETS")
+load("//platforms:common.bzl", "ARCH_ALIASES", "LIBC_SUPPORTED_TARGETS", "MUSL_ONLY_TARGETS", "SUPPORTED_TARGETS")
 
 def declare_platforms():
     for (target_os, target_cpu) in SUPPORTED_TARGETS:
@@ -102,3 +102,15 @@ def declare_platforms_libc_aware():
                     ],
                     visibility = ["//visibility:public"],
                 )
+
+    for target_os, target_cpu in MUSL_ONLY_TARGETS:
+        native.platform(
+            name = "{}_{}_musl".format(target_os, target_cpu),
+            constraint_values = [
+                "@platforms//cpu:{}".format(target_cpu),
+                "@platforms//os:{}".format(target_os),
+                "//constraints/libc:musl",
+                "//constraints/cxxstdlib:{}".format(DEFAULT_CXXSTDLIB),
+            ],
+            visibility = ["//visibility:public"],
+        )

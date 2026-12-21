@@ -4,6 +4,8 @@ ARCH_ALIASES = {
     "riscv64": [],
     "s390x": [],
     "armv7": [],
+    "ppc": [],
+    "ppc64le": [],
 }
 
 SUPPORTED_TARGETS = [
@@ -14,6 +16,8 @@ SUPPORTED_TARGETS = [
     ("linux", "riscv64"),
     ("linux", "s390x"),
     ("linux", "armv7"),
+    ("linux", "ppc"),
+    ("linux", "ppc64le"),
     ("windows", "x86_64"),
     ("windows", "aarch64"),
     ("uefi", "x86_64"),
@@ -51,4 +55,9 @@ LIBC_SUPPORTED_TARGETS = [
     ("linux", "riscv64"),
     ("linux", "s390x"),
     ("linux", "armv7"),
+]
+
+MUSL_ONLY_TARGETS = [
+    ("linux", "ppc"),
+    ("linux", "ppc64le"),
 ]

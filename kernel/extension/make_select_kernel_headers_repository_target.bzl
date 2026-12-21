@@ -6,7 +6,7 @@ load(
 )
 load("//constraints/kernel/linux:linux_kernel_versions.bzl", "LINUX_KERNEL_VERSIONS")
 load("//constraints/libc:libc_versions.bzl", "LIBCS")
-load("//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS")
+load("//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS", "MUSL_ONLY_TARGETS")
 load(":kernel_helpers.bzl", "arch_to_kernel_arch")
 load(":libc_kernel_versions.bzl", "LIBC_KERNEL_VERSIONS")
 
@@ -32,11 +32,15 @@ def _make_select_kernel_headers_repository_target_for_linux_kernel(kernel_versio
     """Select the right kernel headers repository based on the target architecture."""
     selection = {}
     full_kernel_version = _linux_kernel_headers_version(kernel_version)
-    for (target_os, target_arch) in LIBC_SUPPORTED_TARGETS:
+    for (target_os, target_arch) in LIBC_SUPPORTED_TARGETS + MUSL_ONLY_TARGETS:
         if not _kernel_headers_available(target_arch, full_kernel_version):
             continue
         apparent_target = _kernel_headers_repository_target(target_arch, full_kernel_version, bazel_target)
         selection["@llvm//platforms/config:{}_{}".format(target_os, target_arch)] = apparent_target
+
+    for (target_os, target_arch) in MUSL_ONLY_TARGETS:
+        kernel_version = LIBC_KERNEL_VERSIONS["musl"]
+        selection["@llvm//platforms/config:{}_{}_musl".format(target_os, target_arch)] = _kernel_headers_repository_target(target_arch, kernel_version, bazel_target)
 
     return select(selection)
 
@@ -61,6 +65,10 @@ def _declare_libc_kernel_headers_aliases(name, bazel_target):
             visibility = ["//visibility:private"],
         )
         targets["@llvm//platforms/config:{}_{}".format(target_os, target_arch)] = target_name
+
+    for (target_os, target_arch) in MUSL_ONLY_TARGETS:
+        kernel_version = LIBC_KERNEL_VERSIONS["musl"]
+        targets["@llvm//platforms/config:{}_{}_musl".format(target_os, target_arch)] = _kernel_headers_repository_target(target_arch, kernel_version, bazel_target)
 
     native.alias(
         name = name,
