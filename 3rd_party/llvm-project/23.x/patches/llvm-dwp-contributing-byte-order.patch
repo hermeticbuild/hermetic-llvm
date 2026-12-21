@@ -1,0 +1,48 @@
+Make llvm-dwp take the byte order of the package from the first input with
+units rather than from the first input, and reject inputs with units in the
+other byte order. Otherwise an empty big-endian .dwo followed by little-endian
+ones produces a package with no readable units.
+
+Pending upstream; LLVM 24 does not have it yet.
+
+diff --git a/llvm/lib/DWP/DWP.cpp b/llvm/lib/DWP/DWP.cpp
+index 72cdb789f7b6..588090600ed6 100644
+--- a/llvm/lib/DWP/DWP.cpp
++++ b/llvm/lib/DWP/DWP.cpp
+@@ -756,6 +756,7 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+   uint16_t Version = 0;
+   uint32_t IndexVersion = 0;
+   StringRef FirstInput;
++  bool IsLittleEndian = true;
+   bool AnySectionOverflow = false;
+ 
+   DWPStringPool Strings(Out);
+@@ -779,7 +780,8 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+     auto &Obj = *ErrOrObj->getBinary();
+     Objects.push_back(std::move(*ErrOrObj));
+ 
+-    // Set output format metadata from the first input file.
++    // Set output format metadata from the first input file. The byte order is
++    // set again from the first input with units below.
+     if (!MachineSet) {
+       if (auto *ELFObj = dyn_cast<ELFObjectFileBase>(&Obj)) {
+         Out.setMachine(ELFObj->getEMachine());
+@@ -827,6 +829,18 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+       Version = Header.Version;
+       IndexVersion = Version < 5 ? 2 : 5;
+       FirstInput = Input;
++      // Inputs without units contribute nothing that depends on the byte
++      // order, so the first input with units decides it.
++      IsLittleEndian = Obj.isLittleEndian();
++      Out.setIsLittleEndian(IsLittleEndian);
++    } else if (IsLittleEndian != Obj.isLittleEndian()) {
++      auto ByteOrder = [](bool IsLE) {
++        return IsLE ? "little-endian" : "big-endian";
++      };
++      return make_error<DWPError>("incompatible byte order: " + Input + " (" +
++                                  ByteOrder(Obj.isLittleEndian()) + ") and " +
++                                  FirstInput.str() + " (" +
++                                  ByteOrder(IsLittleEndian) + ")");
+     } else if (Version != Header.Version) {
+       return make_error<DWPError>(
+           "incompatible DWARF compile unit version: " + Input + " (version " +
