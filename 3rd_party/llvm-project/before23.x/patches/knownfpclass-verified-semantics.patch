@@ -1,0 +1,32 @@
+Backport of llvm/llvm-project@ca8f82b62 ([KnownFPClass] Restrict
+KnownFPClass::bitcast/toKnownBits deductions to verified FP semantics
+(#221133)), adapted to the code before KnownFPClass::bitcast and
+KnownFPClass::toKnownBits. On little-endian PowerPC, the sign bit of a
+ppc_fp128 bitcast to i128 is the sign of the low double, which
+miscompiled compiler-rt's __fixunstfti.
+
+diff --git a/llvm/lib/Analysis/ValueTracking.cpp b/llvm/lib/Analysis/ValueTracking.cpp
+--- a/llvm/lib/Analysis/ValueTracking.cpp
++++ b/llvm/lib/Analysis/ValueTracking.cpp
+@@ -1310,6 +1310,10 @@ static void computeKnownBitsFromOperator(const Operator *I,
+     if (match(I, m_ElementWiseBitCast(m_Value(V))) &&
+         V->getType()->isFPOrFPVectorTy()) {
+       Type *FPType = V->getType()->getScalarType();
++      // Return unknown for types we have not validated. In particular, the
++      // sign bit of a little-endian ppc_fp128 is the sign of its low double.
++      if (!FPType->isIEEELikeFPTy() && !FPType->isX86_FP80Ty())
++        break;
+       KnownFPClass Result =
+           computeKnownFPClass(V, DemandedElts, fcAllFlags, Q, Depth + 1);
+       FPClassTest FPClasses = Result.KnownFPClasses;
+@@ -5804,6 +5808,10 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
+     KnownBits Bits(Ty->getScalarSizeInBits());
+     computeKnownBits(Src, DemandedElts, Bits, Q, Depth + 1);
+ 
++    // Return unknown for types we have not validated.
++    if (!Ty->isIEEELikeFPTy() && !Ty->isX86_FP80Ty())
++      break;
++
+     // Transfer information from the sign bit.
+     if (Bits.isNonNegative())
+       Known.signBitMustBeZero();

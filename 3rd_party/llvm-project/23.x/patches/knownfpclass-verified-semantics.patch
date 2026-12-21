@@ -1,0 +1,44 @@
+Backport of llvm/llvm-project@ca8f82b62 ([KnownFPClass] Restrict
+KnownFPClass::bitcast/toKnownBits deductions to verified FP semantics
+(#221133)), adapted to the code before KnownFPClass::toKnownBits. On
+little-endian PowerPC, the sign bit of a ppc_fp128 bitcast to i128 is the
+sign of the low double, which miscompiled compiler-rt's __fixunstfti.
+LLVM 24 has it.
+
+diff --git a/llvm/lib/Analysis/ValueTracking.cpp b/llvm/lib/Analysis/ValueTracking.cpp
+--- a/llvm/lib/Analysis/ValueTracking.cpp
++++ b/llvm/lib/Analysis/ValueTracking.cpp
+@@ -1524,6 +1524,10 @@ static void computeKnownBitsFromOperator(const Operator *I,
+     if (match(I, m_ElementWiseBitCast(m_Value(V))) &&
+         V->getType()->isFPOrFPVectorTy()) {
+       Type *FPType = V->getType()->getScalarType();
++      // Return unknown for types we have not validated. In particular, the
++      // sign bit of a little-endian ppc_fp128 is the sign of its low double.
++      if (!FPType->isIEEELikeFPTy() && !FPType->isX86_FP80Ty())
++        break;
+       KnownFPClass Result =
+           computeKnownFPClass(V, DemandedElts, fcAllFlags, Q, Depth + 1);
+       FPClassTest FPClasses = Result.KnownFPClasses;
+diff --git a/llvm/lib/Support/KnownFPClass.cpp b/llvm/lib/Support/KnownFPClass.cpp
+--- a/llvm/lib/Support/KnownFPClass.cpp
++++ b/llvm/lib/Support/KnownFPClass.cpp
+@@ -235,6 +235,19 @@ KnownFPClass KnownFPClass::bitcast(const fltSemantics &FltSemantics,
+          "Bitcast operand has incorrect bit width");
+   KnownFPClass Known;
+ 
++  // Return unknown for types we have not validated.
++  switch (APFloat::SemanticsToEnum(FltSemantics)) {
++  case APFloatBase::S_IEEEhalf:
++  case APFloatBase::S_BFloat:
++  case APFloatBase::S_IEEEsingle:
++  case APFloatBase::S_IEEEdouble:
++  case APFloatBase::S_IEEEquad:
++  case APFloatBase::S_x87DoubleExtended:
++    break;
++  default:
++    return Known;
++  }
++
+   // Transfer information from the sign bit.
+   if (Bits.isNonNegative())
+     Known.signBitMustBeZero();
