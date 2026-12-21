@@ -224,6 +224,8 @@ If you wish to setup things manually, you will likely require a few flags:
 | **x86_64-linux-musl**    | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **riscv64-linux-musl**    | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **s390x-linux-musl**      | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **powerpc64-linux-musl ⁴** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **powerpc64le-linux-musl ⁴** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **armv7-linux-musleabihf** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **aarch64-windows-gnu ²**| ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **x86_64-windows-gnu ²** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -241,6 +243,14 @@ If you wish to setup things manually, you will likely require a few flags:
 ³ Native Windows Stage 0 execution uses the published GNU/MinGW-built LLVM
 prebuilt; clang-cl still emits the MSVC target ABI. Source-built bootstrap
 stages also support native Windows execution. See "Windows" section.
+
+⁴ Big-endian `powerpc64` uses `@platforms//cpu:ppc`, and little-endian
+`powerpc64le` uses `@platforms//cpu:ppc64le`. Both support musl only. The
+published prebuilts lack the PowerPC backend, so build the compiler from
+source: request the backend with `llvm.configure(targets = ["PowerPC"])`,
+register `@llvm//toolchain/bootstrap:all`, and pass
+`--@llvm//toolchain:bootstrap_stage=stage1_from_source`. See "Selecting the
+LLVM version".
 
 ### WASI
 

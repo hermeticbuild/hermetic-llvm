@@ -1,0 +1,94 @@
+Fix PowerPC double-double qdiv and qmul of tiny operands in compiler-rt.
+
+__gcc_qdiv's remainder products underflow when x or y is below 2^-969,
+so (0x1.d158p-1057) / (-0x1.336bea4711ap-1029) lost its low double,
+with a relative error of up to 2^-18; and without contraction into fused
+multiply-adds, the split of a subnormal operand into halves is uneven,
+so __gcc_qmul and __gcc_qdiv lost bits too. Scale tiny operands up by
+2^1000 or 2^500, which is exact, and for __gcc_qmul scale the result
+back down and renormalize it. __gcc_qadd and __gcc_qsub are exact for
+tiny operands.
+
+Pending upstream on https://github.com/tamird/llvm-project/tree/compiler-rt-ppc-dd-subnormal;
+LLVM 24 does not have it yet.
+
+diff --git a/compiler-rt/lib/builtins/ppc/gcc_qdiv.c b/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
+index 7f877e9..871b75a 100644
+--- a/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
++++ b/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
+@@ -26,6 +26,23 @@ long double __gcc_qdiv(long double a, long double b) {
+     return dst.ld;
+   }
+ 
++  // When x or y is tiny, the products in the remainder x - y * q lose their
++  // low bits to underflow, or y's split into halves is uneven, losing the low
++  // double of the quotient. Scale both operands up by the same power of two,
++  // which is exact and does not change the quotient. If one of them is at
++  // least 2^520 here, the other is not tiny, or the quotient would be zero or
++  // infinite, so nothing overflows.
++  if (local_fabs(x) < 0x1.0p-969 || local_fabs(y) < 0x1.0p-969) {
++    const double scale =
++        local_fabs(x) < 0x1.0p20 && local_fabs(y) < 0x1.0p20 ? 0x1.0p1000
++                                                             : 0x1.0p500;
++    x *= scale;
++    x1 *= scale;
++    y *= scale;
++    y1 *= scale;
++    q = x / y;
++  }
++
+   // y * q can round past DBL_MAX when x is close to it, as in
+   // DBL_MAX / (DBL_MAX / 9), and x / y can overflow even though the quotient is
+   // finite, as when y1 is positive. In either case, divide x / 2 instead and
+diff --git a/compiler-rt/lib/builtins/ppc/gcc_qmul.c b/compiler-rt/lib/builtins/ppc/gcc_qmul.c
+index e093bd0..f7272f1 100644
+--- a/compiler-rt/lib/builtins/ppc/gcc_qmul.c
++++ b/compiler-rt/lib/builtins/ppc/gcc_qmul.c
+@@ -26,13 +26,33 @@ long double __gcc_qmul(long double x, long double y) {
+     return dst.ld;
+   }
+ 
++  double scale = 1.0;
++  // When A or B is tiny, the products below lose their low bits to underflow,
++  // or its split into halves is uneven, losing the low double of the product.
++  // Scale it up by a power of two, so that the product stays below 2^555, and
++  // scale the result back down at the end, which is exact unless the result is
++  // tiny too.
++  if (local_fabs(A) < 0x1.0p-969 || local_fabs(B) < 0x1.0p-969) {
++    const double up =
++        local_fabs(A) < 0x1.0p20 && local_fabs(B) < 0x1.0p20 ? 0x1.0p1000
++                                                             : 0x1.0p500;
++    if (local_fabs(A) < local_fabs(B)) {
++      A *= up;
++      a *= up;
++    } else {
++      B *= up;
++      b *= up;
++    }
++    ab = A * B;
++    scale = 1.0 / up;
++  }
++
+   // A * B can overflow even though the product is finite, as when a is
+   // negative. When |A * B| >= 2^1023, multiply x / 2 instead and double the
+   // result. Halving a is inexact only when it is subnormal, far below the
+   // precision of a result this large. If A * B / 2 overflows too, so does the
+   // product.
+   const double A0 = A, a0 = a;
+-  double scale = 1.0;
+   if (!(local_fabs(ab) < 0x1.0p1023)) {
+     A *= 0.5;
+     a *= 0.5;
+@@ -57,6 +77,12 @@ long double __gcc_qmul(long double x, long double y) {
+ 
+   dst.s.hi = tau * scale;
+   dst.s.lo = ((ab - tau) + tmp) * scale;
++  if (scale < 1.0) {
++    // Scaling down rounds only a tiny result; renormalize it.
++    const double hi = dst.s.hi + dst.s.lo;
++    dst.s.lo = (dst.s.hi - hi) + dst.s.lo;
++    dst.s.hi = hi;
++  }
+ 
+   // Near the overflow threshold, decide from the exact product whether it
+   // overflows. A * B / 2 did not overflow, so the product is below 2^1026.
