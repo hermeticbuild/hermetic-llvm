@@ -127,8 +127,29 @@ _LLVM_PATCHES_BY_MAJOR = {
     ],
 }
 
+def _override_attrs(tag, llvm_version, include_flang):
+    attrs = structs.to_dict(tag)
+    default_patches = attrs.pop("default_patches")
+    exclude_default_patches = attrs.pop("exclude_default_patches")
+    if not default_patches:
+        if exclude_default_patches:
+            fail("exclude_default_patches requires default_patches = True")
+        return attrs
+
+    patches = [Label(patch) for patch in _default_source_patches(llvm_version, include_flang)]
+    for exclude in exclude_default_patches:
+        if exclude not in patches:
+            fail("{} is not one of LLVM {}'s default patches".format(exclude, llvm_version))
+    attrs["patches"] = [
+        patch
+        for patch in patches
+        if patch not in exclude_default_patches
+    ] + attrs["patches"]
+    return attrs
+
 def _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, targets):
     had_override = False
+    include_flang = mctx.getenv("HERMETIC_LLVM_INCLUDE_FLANG") == "1"
 
     for module in mctx.modules:
         for tag in module.tags.from_path:
@@ -141,16 +162,15 @@ def _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, targ
             if had_override:
                 fail("Only one LLVM source override is allowed")
             had_override = True
-            llvm_project_from_git(name = "llvm-project", targets = targets, **structs.to_dict(tag))
+            llvm_project_from_git(name = "llvm-project", targets = targets, **_override_attrs(tag, llvm_version, include_flang))
 
         for tag in module.tags.from_archive:
             if had_override:
                 fail("Only one LLVM source override is allowed")
             had_override = True
-            llvm_project_archive(name = "llvm-project", targets = targets, **structs.to_dict(tag))
+            llvm_project_archive(name = "llvm-project", targets = targets, **_override_attrs(tag, llvm_version, include_flang))
 
     if not had_override:
-        include_flang = mctx.getenv("HERMETIC_LLVM_INCLUDE_FLANG") == "1"
         source_archive = _source_archive_for_version(llvm_version, llvm_version_index, include_flang)
         llvm_project_archive(name = "llvm-project", targets = targets, **structs.to_dict(source_archive))
 
@@ -161,18 +181,8 @@ def _parse_llvm_major(llvm_version):
 
     return int(major)
 
-def _source_archive_for_version(llvm_version, llvm_version_index, include_flang):
+def _default_source_patches(llvm_version, include_flang):
     major = _parse_llvm_major(llvm_version)
-    source_info = llvm_version_index.get(llvm_version)
-    if source_info == None:
-        fail("LLVM version '{}' is missing from llvm version index.".format(llvm_version))
-
-    if type(source_info) != "dict":
-        fail("Invalid llvm version index entry for '{}': expected dict, got {}".format(llvm_version, type(source_info)))
-
-    if source_info.get("url") == None or source_info.get("sha256") == None:
-        fail("Invalid llvm version index entry for '{}': expected keys 'url' and 'sha256'".format(llvm_version))
-
     patches = _LLVM_PATCHES_BY_MAJOR.get(major, [])
     if major == 23:
         version_parts = llvm_version.split("-")[0].split(".")
@@ -188,6 +198,20 @@ def _source_archive_for_version(llvm_version, llvm_version_index, include_flang)
     if major == 23 and include_flang:
         patches = patches + [_FLANG_23_SOURCE_PATCH, _FLANG_RUNTIME_23_SOURCE_PATCH]
 
+    return patches
+
+def _source_archive_for_version(llvm_version, llvm_version_index, include_flang):
+    source_info = llvm_version_index.get(llvm_version)
+    if source_info == None:
+        fail("LLVM version '{}' is missing from llvm version index.".format(llvm_version))
+
+    if type(source_info) != "dict":
+        fail("Invalid llvm version index entry for '{}': expected dict, got {}".format(llvm_version, type(source_info)))
+
+    if source_info.get("url") == None or source_info.get("sha256") == None:
+        fail("Invalid llvm version index entry for '{}': expected keys 'url' and 'sha256'".format(llvm_version))
+
+    patches = _default_source_patches(llvm_version, include_flang)
     excludes = default_source_excludes()
     if include_flang:
         excludes = [exclude for exclude in excludes if exclude != "flang-rt"]
@@ -307,6 +331,14 @@ _from_path_tag = tag_class(
 
 _from_git_tag = tag_class(
     attrs = {
+        "default_patches": attr.bool(
+            default = False,
+            doc = "Apply the patches that the default source archive of llvm.version's release gets, before patches. They apply with -p1, so set patch_args = [\"-p1\"].",
+        ),
+        "exclude_default_patches": attr.label_list(
+            default = [],
+            doc = "Default patches to skip, such as backports that the source already contains.",
+        ),
         "remote": attr.string(mandatory = True),
         "commit": attr.string(default = ""),
         "tag": attr.string(default = ""),
@@ -326,6 +358,14 @@ _from_git_tag = tag_class(
 
 _from_archive_tag = tag_class(
     attrs = {
+        "default_patches": attr.bool(
+            default = False,
+            doc = "Apply the patches that the default source archive of llvm.version's release gets, before patches. They apply with -p1, so set patch_args = [\"-p1\"].",
+        ),
+        "exclude_default_patches": attr.label_list(
+            default = [],
+            doc = "Default patches to skip, such as backports that the source already contains.",
+        ),
         "url": attr.string(default = ""),
         "urls": attr.string_list(default = []),
         "sha256": attr.string(default = ""),

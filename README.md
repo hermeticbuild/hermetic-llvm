@@ -464,6 +464,28 @@ llvm.configure(targets = ["RISCV"])
 
 Requests from all modules are combined. Prebuilt compilers are unaffected.
 
+### Building another LLVM source
+
+`llvm.from_archive` and `llvm.from_git` replace the release's source, such as
+with a fork. By default they apply only their own `patches`. To apply the
+patches the release's own source gets first, set `default_patches`, and skip
+any that the source already contains:
+
+```starlark
+llvm.version(llvm_version = "23.1.8")
+llvm.from_archive(
+    urls = ["https://github.com/rust-lang/llvm-project/archive/<commit>.tar.gz"],
+    strip_prefix = "llvm-project-<commit>",
+    integrity = "sha256-...",
+    default_patches = True,
+    exclude_default_patches = [
+        "@llvm//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
+    ],
+    patch_args = ["-p1"],
+    patches = ["//:my-fix.patch"],
+)
+```
+
 ### Starlark LLVM version variables
 
 The `@llvm-project` repository exposes LLVM version variables:
