@@ -149,6 +149,8 @@ def _llvm_project_archive_impl(rctx):
     rctx.delete(archive)
 
     remote_files_info = download_remote_files(rctx)
+    for default_patch in rctx.attr.default_patches:
+        rctx.patch(default_patch, strip = 1)
     remote_patches_info = patch(rctx)
     _copy_files(rctx)
     write_llvm_project_files(rctx)
@@ -167,6 +169,10 @@ _llvm_project_archive_attrs = {
     "files": attr.string_keyed_label_dict(default = {}),
     "overlay_files": attr.string_keyed_label_dict(default = _DEFAULT_OVERLAY_FILES),
     "type": attr.string(),
+    "default_patches": attr.label_list(
+        default = [],
+        doc = "Patches applied with strip 1 before remote_patches and patches, independent of patch_args and patch_tool.",
+    ),
     "patches": attr.label_list(default = []),
     "remote_file_urls": attr.string_list_dict(default = {}),
     "remote_file_integrity": attr.string_dict(default = {}),
