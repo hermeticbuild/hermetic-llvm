@@ -1,0 +1,94 @@
+Fix the PowerPC double-double to integer conversions in compiler-rt at the
+range limits. __fixtfdi, __fixunstfdi and __fixunstfti decided whether to
+saturate from the high double alone, so a value just below 2^63, 2^64 or
+2^128 whose high double is that power of two and whose low double is
+negative, such as (long long)(__ibm128)(LLONG_MAX - 1), returned the
+saturated maximum.
+
+Pending upstream; LLVM 24 does not have it yet.
+
+diff --git a/compiler-rt/lib/builtins/ppc/fixtfdi.c b/compiler-rt/lib/builtins/ppc/fixtfdi.c
+index a97aaf095846..aee2ab2e84f5 100644
+--- a/compiler-rt/lib/builtins/ppc/fixtfdi.c
++++ b/compiler-rt/lib/builtins/ppc/fixtfdi.c
+@@ -90,6 +90,23 @@ uint64_t __fixtfdi(long double input) {
+     return result;
+   }
+ 
++  // x very close to INT64_MAX: if the tail is negative, x is less than
++  // 0x1.0p63 and the result is 0x1.0p63 + floor(tail).
++  if (x.s.hi == 0x1.0p63 && 0.0 > x.s.lo) {
++    const doublebits lobits = {.d = x.s.lo};
++    int64_t tailMantissa = lobits.x & INT64_C(0x000fffffffffffff);
++    tailMantissa |= INT64_C(0x0010000000000000);
++
++    // Negate the tailMantissa and shift it, rounding toward negative infinity.
++    tailMantissa = -tailMantissa;
++    const int biasedTailExponent = (int)(lobits.x >> 52) & 0x7ff;
++    const int shift = 1075 - biasedTailExponent;
++    tailMantissa >>= shift < 63 ? shift : 63;
++
++    // tailMantissa is now floor(tail), which is at most -1.
++    return INT64_MAX + (tailMantissa + 1);
++  }
++
+   // Signed overflows, infinities, and NaNs
+   if (x.s.hi > 0.0)
+     return INT64_MAX;
+diff --git a/compiler-rt/lib/builtins/ppc/fixunstfdi.c b/compiler-rt/lib/builtins/ppc/fixunstfdi.c
+index 8d53f372527a..9c5d07dc2162 100644
+--- a/compiler-rt/lib/builtins/ppc/fixunstfdi.c
++++ b/compiler-rt/lib/builtins/ppc/fixunstfdi.c
+@@ -49,6 +49,24 @@ uint64_t __fixunstfdi(long double input) {
+     return result;
+   }
+ 
++  // x very close to 0x1.0p64: if the tail is negative, x is less than 0x1.0p64
++  // and the result is 0x1.0p64 + floor(tail).
++  if (x.s.hi == 0x1.0p64 && 0.0 > x.s.lo) {
++    const doublebits lobits = {.d = x.s.lo};
++    int64_t tailMantissa = lobits.x & INT64_C(0x000fffffffffffff);
++    tailMantissa |= INT64_C(0x0010000000000000);
++
++    // Negate the tailMantissa and shift it, rounding toward negative infinity.
++    tailMantissa = -tailMantissa;
++    const int biasedTailExponent = (int)(lobits.x >> 52) & 0x7ff;
++    const int shift = 1075 - biasedTailExponent;
++    tailMantissa >>= shift < 63 ? shift : 63;
++
++    // tailMantissa is now floor(tail), which is negative, so this wraps around
++    // to 0x1.0p64 + floor(tail).
++    return (uint64_t)tailMantissa;
++  }
++
+   // Edge cases are handled here, with saturation.
+   if (1.0 > x.s.hi)
+     return UINT64_C(0);
+diff --git a/compiler-rt/lib/builtins/ppc/fixunstfti.c b/compiler-rt/lib/builtins/ppc/fixunstfti.c
+index 2469585369c1..d7a97fbd0233 100644
+--- a/compiler-rt/lib/builtins/ppc/fixunstfti.c
++++ b/compiler-rt/lib/builtins/ppc/fixunstfti.c
+@@ -73,6 +73,11 @@ __uint128_t __fixunstfti(long double input) {
+     ldUnion.ull[0] |= 0x4350000000000000ll;
+     hiResult = (unsigned long long)ldUnion.d[0];
+     hiResult <<= shift;
++  } else if (ldUnion.d[0] == 0x1.0p128 && ldUnion.d[1] < 0) {
++    // CASE 3 - The high double is 2^128, but the negative low double makes
++    // the input less than 2^128. The high double contributes 2^128, which is
++    // 0 modulo 2^128.
++    hiResult = 0;
+   } else {
+     // Detect cases for overflow. When the exponent of the high
+     // double is greater than 128 bits and when the long double
+@@ -103,9 +108,9 @@ __uint128_t __fixunstfti(long double input) {
+   // whole number if the absolute value of its fractional part is bigger than
+   // the fractional part of the high double. Because both doubles cannot
+   // overlap, this situation only occurs when the high double has no
+-  // fractional part.
++  // fractional part, as in CASE 2 and CASE 3.
+   ldUnion.ld = input;
+-  if ((ldUnion.d[0] == (double)hiResult) &&
++  if ((hiExponent >= 63 || ldUnion.d[0] == (double)hiResult) &&
+       (ldUnion.d[1] < (double)((__int128_t)loResult)))
+     loResult--;
+ 
