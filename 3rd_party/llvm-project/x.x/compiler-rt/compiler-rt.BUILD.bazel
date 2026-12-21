@@ -293,26 +293,19 @@ filegroup(
     }),
 )
 
+# x86_80_BIT_SOURCES in lib/builtins/CMakeLists.txt, selected by name as
+# LLVM's Bazel overlay does: "xc" marks 80-bit complex builtins and "xf"
+# 80-bit floating-point ones, and "bf" names bfloat16 builtins, which have a
+# list of their own.
 filegroup(
     name = "builtins_x86_80_bit_sources",
-    srcs = [
-        "lib/builtins/divxc3.c",
-        "lib/builtins/extendhfxf2.c",
-        "lib/builtins/extendxftf2.c",
-        "lib/builtins/fixunsxfdi.c",
-        "lib/builtins/fixunsxfsi.c",
-        "lib/builtins/fixunsxfti.c",
-        "lib/builtins/fixxfdi.c",
-        "lib/builtins/fixxfti.c",
-        "lib/builtins/floatdixf.c",  # if not android
-        "lib/builtins/floattixf.c",
-        "lib/builtins/floatundixf.c",
-        "lib/builtins/floatuntixf.c",
-        "lib/builtins/mulxc3.c",
-        "lib/builtins/powixf2.c",
-        "lib/builtins/trunctfxf2.c",
-        "lib/builtins/truncxfhf2.c",
-    ],
+    srcs = glob(
+        [
+            "lib/builtins/*xc*.c",
+            "lib/builtins/*xf*.c",
+        ],
+        exclude = ["lib/builtins/*bf*.c"],
+    ),
 )
 
 filter_builtin_sources(
