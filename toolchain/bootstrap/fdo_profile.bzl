@@ -36,6 +36,12 @@ _HOSTED_COMPILE_FLAGS = [
 ]
 
 _HOSTED_LINK_FLAGS = [
+    # Parallel LLD workers can lose increments to the same non-atomic Stage 2
+    # counter while checking bitcode symbols. Serialize only training links
+    # to avoid the cost of atomic counters throughout Stage 2. With one thread,
+    # the Linux x86_64 zstd link took 12s with default counters and 181s with
+    # -fprofile-update=atomic (#1095).
+    "-Wl,--threads=1",
     "-O3",
     "-flto=thin",
     "-pthread",
