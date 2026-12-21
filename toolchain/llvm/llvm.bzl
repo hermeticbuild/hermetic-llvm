@@ -190,7 +190,8 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
     # MSVC ABI actions use the CL/LINK dialect directly. Keep this map separate
     # from MinGW so target ABI, never execution OS, selects the personality.
     MSVC_CONSTRUCTION_TOOLS = {
-        "@rules_cc//cc/toolchains/actions:assemble": ":msvc-assembler",
+        # The MASM dispatcher is itself built with this construction toolchain.
+        "@rules_cc//cc/toolchains/actions:assemble": ":clang-cl",
         "@rules_cc//cc/toolchains/actions:c_compile": ":clang-cl",
         "@rules_cc//cc/toolchains/actions:cpp_compile": ":clang-cl",
         "@rules_cc//cc/toolchains/actions:linkstamp_compile": ":clang-cl",
@@ -209,6 +210,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
     }
 
     MSVC_COMPLETE_TOOLS = MSVC_CONSTRUCTION_TOOLS | {
+        "@rules_cc//cc/toolchains/actions:assemble": ":msvc-assembler",
         "@rules_cc//cc/toolchains/actions:generate_def_file": ":def_file_generator",
     } | _VALIDATE_STATIC_LIBRARY_TOOL
 
