@@ -17,5 +17,7 @@ def arch_to_kernel_arch(arch):
         return "s390"
     elif arch == "armv7":
         return "arm"
+    elif arch in ["ppc", "ppc64le"]:
+        return "powerpc"
     else:
         return arch

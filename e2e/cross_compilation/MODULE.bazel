@@ -11,6 +11,11 @@ local_path_override(
     path = "../../",
 )
 
+# The ibm128_add QEMU test builds a PowerPC compiler from source.
+llvm = use_extension("@llvm//extensions:llvm.bzl", "llvm")
+llvm.configure(targets = ["PowerPC"])
+use_repo(llvm, "llvm-project")
+
 qemu = use_extension("@rules_qemu//qemu/extension:qemu.bzl", "qemu")
 use_repo(
     qemu,

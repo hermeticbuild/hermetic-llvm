@@ -304,3 +304,40 @@ QEMU_MUSL_PLATFORMS = {
     )
     for platform, cfg in QEMU_MUSL_PLATFORMS.items()
 ]
+
+cc_binary(
+    name = "ibm128_add",
+    srcs = ["ibm128_add.c"],
+    tags = ["manual"],
+)
+
+# Published prebuilts lack the PowerPC backend, so these need a source-built
+# compiler:
+#   bazel test //:ibm128_add_linux_ppc64le_musl_qemu_test \
+#     --extra_toolchains=@llvm//toolchain/bootstrap:all \
+#     --@llvm//toolchain:bootstrap_stage=stage1_from_source
+# rules_qemu runs @platforms//cpu:ppc binaries with 32-bit qemu-ppc, so only
+# little-endian powerpc64le runs here.
+qemu_binary(
+    name = "ibm128_add_linux_ppc64le_musl",
+    binary = ":ibm128_add",
+    tags = ["manual"],
+    target_platform = "@llvm//platforms:linux_ppc64le_musl",
+)
+
+sh_test(
+    name = "ibm128_add_linux_ppc64le_musl_qemu_test",
+    srcs = ["test_hello_qemu.sh"],
+    data = [":ibm128_add_linux_ppc64le_musl"],
+    env = {
+        "BINARY": "$(rootpath :ibm128_add_linux_ppc64le_musl)",
+        "EXPECTED_OUTPUT": "3",
+    },
+    exec_compatible_with = [
+        "@platforms//os:linux",
+    ],
+    tags = ["manual"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+    ],
+)

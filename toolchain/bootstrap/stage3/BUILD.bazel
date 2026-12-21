@@ -1,6 +1,7 @@
 load("//platforms:common.bzl", "SUPPORTED_TARGETS")
 load("//toolchain/bootstrap:bootstrap_binary.bzl", "bootstrap_binaries")
 load("//toolchain/bootstrap:fdo_profile.bzl", "llvm_fdo_profile_data", "llvm_fdo_profile_workload")
+load("//toolchain/bootstrap:targets.bzl", "with_configured_backends")
 
 _LLVM_FDO_EXECUTORS = {
     "linux_aarch64": {
@@ -12,6 +13,9 @@ _LLVM_FDO_EXECUTORS = {
         "cpu": "x86_64",
     },
 }
+
+# Train on every target the source-built compiler includes a backend for.
+_FDO_TRAINING_TARGETS = with_configured_backends(SUPPORTED_TARGETS)
 
 bootstrap_binaries(
     fdo_profile = select({
@@ -37,7 +41,7 @@ bootstrap_binaries(
         workload_kind = "freestanding" if target_os in ("none", "uefi") else "hosted",
     )
     for executor, executor_config in _LLVM_FDO_EXECUTORS.items()
-    for target_os, target_cpu in SUPPORTED_TARGETS
+    for target_os, target_cpu in _FDO_TRAINING_TARGETS
 ]
 
 [
@@ -45,7 +49,7 @@ bootstrap_binaries(
         name = "llvm_fdo_profdata_linux_" + executor_cpu,
         profiles = [
             "llvm_fdo_profile_workload_linux_%s_to_%s_%s" % (executor_cpu, target_os, target_cpu)
-            for target_os, target_cpu in SUPPORTED_TARGETS
+            for target_os, target_cpu in _FDO_TRAINING_TARGETS
         ],
         visibility = ["//visibility:public"],
     )
