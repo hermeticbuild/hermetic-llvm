@@ -133,7 +133,15 @@ def _update_integrity_attrs(rctx, archive_info, remote_files_info, remote_patche
         attrs_for_reproducibility = update_attrs(rctx.attr, _llvm_project_archive_attrs.keys(), overrides),
     )
 
+def _check_patch_overlap(rctx):
+    default_patches = {rctx.read(patch): patch for patch in rctx.attr.default_patches}
+    for patch in rctx.attr.patches:
+        default_patch = default_patches.get(rctx.read(patch))
+        if default_patch != None:
+            fail("{} is the same patch as default patch {}; remove it from patches or exclude the default patch".format(patch, default_patch))
+
 def _llvm_project_archive_impl(rctx):
+    _check_patch_overlap(rctx)
     source_urls = _source_urls(rctx)
     archive = _downloaded_archive_name(rctx, source_urls)
     archive_info = rctx.download(
@@ -149,6 +157,8 @@ def _llvm_project_archive_impl(rctx):
     rctx.delete(archive)
 
     remote_files_info = download_remote_files(rctx)
+    for default_patch in rctx.attr.default_patches:
+        rctx.patch(default_patch, strip = 1)
     remote_patches_info = patch(rctx)
     _copy_files(rctx)
     write_llvm_project_files(rctx)
@@ -167,6 +177,10 @@ _llvm_project_archive_attrs = {
     "files": attr.string_keyed_label_dict(default = {}),
     "overlay_files": attr.string_keyed_label_dict(default = _DEFAULT_OVERLAY_FILES),
     "type": attr.string(),
+    "default_patches": attr.label_list(
+        default = [],
+        doc = "Patches applied with strip 1 before remote_patches and patches, independent of patch_args and patch_tool.",
+    ),
     "patches": attr.label_list(default = []),
     "remote_file_urls": attr.string_list_dict(default = {}),
     "remote_file_integrity": attr.string_dict(default = {}),
