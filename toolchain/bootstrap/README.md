@@ -35,13 +35,14 @@ Stage 1 for both the instrumented Stage 2 and source-backed Stage 3 builds.
 The `bootstrap_stage` build setting selects the matching source-built toolchain
 registration declared by `declare_toolchains.bzl`.
 
+Instrumented Stage 2 builds use `-fprofile-update=atomic` so parallel LLD
+workers can increment the same counter without losing updates. Counts can
+still vary with thread scheduling.
+
 The transition sets `--fdo_instrument=.` and
 `--//config:fdo_instrumentation=frontend` on the Stage 2 compiler binary.
 Each workload sets `LLVM_PROFILE_FILE` for that compiler process. All profiled
 prebuilts use frontend counters regardless of the caller's instrumentation mode.
-Stage 2 uses `-fprofile-update=atomic` so parallel LLD workers can increment
-the same counter without losing updates. Counts can still vary between runs
-when thread scheduling changes which code executes.
 
 Linux compiler binaries selected by the bootstrap toolchains target musl,
 including Stage 2. Their explicit compiler platforms carry the musl constraint
