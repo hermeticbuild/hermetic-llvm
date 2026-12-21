@@ -30,14 +30,6 @@ GLIBC_IO_COMPAT_SRCS = [
     "io/mknod.c",
 ]
 
-# bsdtar's * matches slashes, so *sysdeps also matches ports/sysdeps.
-GLIBC_ARCHIVE_INCLUDES = [directory + "/*.h" for directory in GLIBC_HEADER_DIRS] + GLIBC_IO_COMPAT_SRCS + [
-    "*sysdeps/*.h",
-    "*sysdeps/*/start.S",
-    "csu/*",
-    "debug/stack_chk_fail_local.c",
-]
-
 # A good starting point for this is https://codeberg.org/ziglang/zig/src/branch/master/src/libs/glibc.zig add_include_dirs function
 def glibc_includes(cpu):
     os_abi_variant = []

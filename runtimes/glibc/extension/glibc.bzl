@@ -1,9 +1,17 @@
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load("//:http_bsdtar_archive.bzl", "http_bsdtar_archive")
-load("//3rd_party/libc/glibc:helpers.bzl", "GLIBC_ARCHIVE_INCLUDES")
+load("//3rd_party/libc/glibc:helpers.bzl", "GLIBC_HEADER_DIRS", "GLIBC_IO_COMPAT_SRCS")
 load("//constraints/libc:libc_versions.bzl", "GLIBC_VERSIONS", "glibc_supported")
 load("//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS")
+
+# bsdtar's * matches slashes, so *sysdeps also matches ports/sysdeps.
+GLIBC_ARCHIVE_INCLUDES = [directory + "/*.h" for directory in GLIBC_HEADER_DIRS] + GLIBC_IO_COMPAT_SRCS + [
+    "*sysdeps/*.h",
+    "*sysdeps/*/start.S",
+    "csu/*",
+    "debug/stack_chk_fail_local.c",
+]
 
 # glibc's source/header triples do not always match our (os, arch) names.
 # For arches whose canonical glibc triple differs, list the override here.
