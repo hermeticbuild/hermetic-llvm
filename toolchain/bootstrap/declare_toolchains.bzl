@@ -3,10 +3,11 @@ load("@bazel_skylib//rules/directory:subdirectory.bzl", "subdirectory")
 load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
 load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
-load("//platforms:common.bzl", "MSVC_TARGET_BOOTSTRAP_SUPPORTED_EXECS", "SUPPORTED_TARGETS")
+load("//platforms:common.bzl", "MSVC_TARGET_BOOTSTRAP_SUPPORTED_EXECS", "PREBUILT_UNSUPPORTED_TARGETS", "SUPPORTED_TARGETS", "target_runtime_constraints")
 load("//toolchain:cc_toolchain.bzl", "cc_toolchain")
 load("//toolchain:merged_resource_directory.bzl", "merged_resource_directory")
 load("//toolchain/args:resource_directory_args.bzl", "resource_directory_args")
+load("//toolchain/bootstrap:targets.bzl", "with_configured_backends")
 load("//toolchain/llvm:component_tools.bzl", "component_tools")
 load(":bootstrap_binary.bzl", "bootstrap_binary", "bootstrap_directory")
 
@@ -573,9 +574,11 @@ def _default_execs(targets):
         (target_os, target_cpu)
         # Any supported target that can run a compiler is a supported exec.
         # If we can compile a compiler for that target, we can use that compiler
-        # to compile for any other target.
+        # to compile for any other target. Stage 1 compiles the compiler with
+        # the prebuilt seed, so the seed must support that target.
         for (target_os, target_cpu) in targets
-        if target_os not in ["none", "wasi"]
+        if target_os not in ["none", "wasi"] and
+           (target_os, target_cpu) not in PREBUILT_UNSUPPORTED_TARGETS
     ]
 
 def _cc_toolchain_name(stage_name, exec_os, exec_cpu):
@@ -707,6 +710,10 @@ def declare_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
     if not execs:
         execs = _default_execs(targets)
 
+    # Without a target's backend, the source-built compiler cannot serve it,
+    # so leave it to other registered toolchains.
+    targets = with_configured_backends(targets)
+
     for (exec_os, exec_cpu) in execs:
         for stage_name, target_setting in _STAGE_SETTINGS:
             for (target_os, target_cpu) in targets:
@@ -723,7 +730,7 @@ def declare_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
                     target_compatible_with = [
                         "@platforms//cpu:" + target_cpu,
                         "@platforms//os:" + target_os,
-                    ],
+                    ] + target_runtime_constraints(target_os, target_cpu),
                     target_settings = target_settings,
                     toolchain = _cc_toolchain_name(stage_name, exec_os, exec_cpu),
                     toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
