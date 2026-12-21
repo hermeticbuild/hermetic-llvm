@@ -304,3 +304,59 @@ QEMU_MUSL_PLATFORMS = {
     )
     for platform, cfg in QEMU_MUSL_PLATFORMS.items()
 ]
+
+# The expected output of each __ibm128 runtime test.
+_IBM128_TESTS = {
+    "ibm128_add": "3",
+}
+
+[
+    cc_binary(
+        name = name,
+        srcs = [name + ".c"],
+        tags = ["manual"],
+    )
+    for name in _IBM128_TESTS
+]
+
+# Published prebuilts lack the PowerPC backend, so these need a source-built
+# compiler:
+#   bazel test //:ibm128_add_linux_ppc64le_musl_qemu_test \
+#     --extra_toolchains=@llvm//toolchain/bootstrap:all \
+#     --@llvm//toolchain:bootstrap_stage=stage1_from_source
+_IBM128_PLATFORMS = [
+    "linux_ppc_musl",
+    "linux_ppc64le_musl",
+]
+
+[
+    qemu_binary(
+        name = "{}_{}".format(name, platform),
+        binary = ":" + name,
+        tags = ["manual"],
+        target_platform = "@llvm//platforms:" + platform,
+    )
+    for name in _IBM128_TESTS
+    for platform in _IBM128_PLATFORMS
+]
+
+[
+    sh_test(
+        name = "{}_{}_qemu_test".format(name, platform),
+        srcs = ["test_hello_qemu.sh"],
+        data = [":{}_{}".format(name, platform)],
+        env = {
+            "BINARY": "$(rootpath :{}_{})".format(name, platform),
+            "EXPECTED_OUTPUT": expected_output,
+        },
+        exec_compatible_with = [
+            "@platforms//os:linux",
+        ],
+        tags = ["manual"],
+        target_compatible_with = [
+            "@platforms//os:linux",
+        ],
+    )
+    for name, expected_output in _IBM128_TESTS.items()
+    for platform in _IBM128_PLATFORMS
+]

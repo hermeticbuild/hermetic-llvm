@@ -1,0 +1,148 @@
+Fix the PowerPC double-double to integer conversions in compiler-rt.
+__fixtfdi, __fixunstfdi and __fixunstfti decided whether to saturate from
+the high double alone, so a value just below 2^63, 2^64 or 2^128 whose
+high double is that power of two and whose low double is negative, such
+as (long long)(__ibm128)(LLONG_MAX - 1), returned the saturated maximum.
+__fixtfdi and __fixunstfdi also shifted the low double's mantissa by 64
+or more bits when it was far below the high double, which is undefined
+and on PowerPC shifts by the amount modulo 128, so a value converging to
+1000000 + 2^-120 converted to 1000256; clamp those shifts to 63.
+
+Pending upstream as https://github.com/llvm/llvm-project/pull/255211;
+LLVM 24 does not have it yet.
+
+diff --git a/compiler-rt/lib/builtins/ppc/DD.h b/compiler-rt/lib/builtins/ppc/DD.h
+index 8f31a962fc77..553cbc3ac647 100644
+--- a/compiler-rt/lib/builtins/ppc/DD.h
++++ b/compiler-rt/lib/builtins/ppc/DD.h
+@@ -31,6 +31,14 @@ static __inline ALWAYS_INLINE double high26bits(double x) {
+   return result.d;
+ }
+ 
++// Shifts x right by shift bits, rounding toward negative infinity. A shift of
++// 64 or more bits is undefined behavior and, on PowerPC, uses only the low 7
++// bits of the amount, so clamp it to 63, which gives the same 0 or -1 as an
++// infinitely wide arithmetic shift.
++static __inline ALWAYS_INLINE int64_t shift_right_floor(int64_t x, int shift) {
++  return x >> (shift < 63 ? shift : 63);
++}
++
+ static __inline ALWAYS_INLINE int different_sign(double x, double y) {
+   doublebits xsignbit = {.d = x}, ysignbit = {.d = y};
+   int result = (int)(xsignbit.x >> 63) ^ (int)(ysignbit.x >> 63);
+diff --git a/compiler-rt/lib/builtins/ppc/fixtfdi.c b/compiler-rt/lib/builtins/ppc/fixtfdi.c
+index a97aaf095846..be4cdd2a975d 100644
+--- a/compiler-rt/lib/builtins/ppc/fixtfdi.c
++++ b/compiler-rt/lib/builtins/ppc/fixtfdi.c
+@@ -45,8 +45,9 @@ uint64_t __fixtfdi(long double input) {
+ 
+       // Shift the tail mantissa into the right position, accounting for the
+       // bias of 10 that we shifted the head mantissa by.
+-      tailMantissa >>=
+-          (unbiasedHeadExponent - (biasedTailExponent - (1023 - 10)));
++      tailMantissa = shift_right_floor(tailMantissa,
++                                       unbiasedHeadExponent -
++                                           (biasedTailExponent - (1023 - 10)));
+ 
+       result += tailMantissa;
+     }
+@@ -82,7 +83,7 @@ uint64_t __fixtfdi(long double input) {
+ 
+       // And shift it by the appropriate amount
+       const int biasedTailExponent = (int)(lobits.x >> 52) & 0x7ff;
+-      tailMantissa >>= 1075 - biasedTailExponent;
++      tailMantissa = shift_right_floor(tailMantissa, 1075 - biasedTailExponent);
+ 
+       result -= tailMantissa;
+     }
+@@ -90,6 +91,22 @@ uint64_t __fixtfdi(long double input) {
+     return result;
+   }
+ 
++  // x very close to INT64_MAX: if the tail is negative, x is less than
++  // 0x1.0p63 and the result is 0x1.0p63 + floor(tail).
++  if (x.s.hi == 0x1.0p63 && 0.0 > x.s.lo) {
++    const doublebits lobits = {.d = x.s.lo};
++    int64_t tailMantissa = lobits.x & INT64_C(0x000fffffffffffff);
++    tailMantissa |= INT64_C(0x0010000000000000);
++
++    // Negate the tailMantissa and shift it, rounding toward negative infinity.
++    tailMantissa = -tailMantissa;
++    const int biasedTailExponent = (int)(lobits.x >> 52) & 0x7ff;
++    tailMantissa = shift_right_floor(tailMantissa, 1075 - biasedTailExponent);
++
++    // tailMantissa is now floor(tail), which is at most -1.
++    return INT64_MAX + (tailMantissa + 1);
++  }
++
+   // Signed overflows, infinities, and NaNs
+   if (x.s.hi > 0.0)
+     return INT64_MAX;
+diff --git a/compiler-rt/lib/builtins/ppc/fixunstfdi.c b/compiler-rt/lib/builtins/ppc/fixunstfdi.c
+index 8d53f372527a..c1b4c15e1aa3 100644
+--- a/compiler-rt/lib/builtins/ppc/fixunstfdi.c
++++ b/compiler-rt/lib/builtins/ppc/fixunstfdi.c
+@@ -39,8 +39,9 @@ uint64_t __fixunstfdi(long double input) {
+ 
+       // Shift the tail mantissa into the right position, accounting for the
+       // bias of 11 that we shifted the head mantissa by.
+-      tailMantissa >>=
+-          (unbiasedHeadExponent - (biasedTailExponent - (1023 - 11)));
++      tailMantissa = shift_right_floor(tailMantissa,
++                                       unbiasedHeadExponent -
++                                           (biasedTailExponent - (1023 - 11)));
+ 
+       result += tailMantissa;
+     }
+@@ -49,6 +50,23 @@ uint64_t __fixunstfdi(long double input) {
+     return result;
+   }
+ 
++  // x very close to 0x1.0p64: if the tail is negative, x is less than 0x1.0p64
++  // and the result is 0x1.0p64 + floor(tail).
++  if (x.s.hi == 0x1.0p64 && 0.0 > x.s.lo) {
++    const doublebits lobits = {.d = x.s.lo};
++    int64_t tailMantissa = lobits.x & INT64_C(0x000fffffffffffff);
++    tailMantissa |= INT64_C(0x0010000000000000);
++
++    // Negate the tailMantissa and shift it, rounding toward negative infinity.
++    tailMantissa = -tailMantissa;
++    const int biasedTailExponent = (int)(lobits.x >> 52) & 0x7ff;
++    tailMantissa = shift_right_floor(tailMantissa, 1075 - biasedTailExponent);
++
++    // tailMantissa is now floor(tail), which is negative, so this wraps around
++    // to 0x1.0p64 + floor(tail).
++    return (uint64_t)tailMantissa;
++  }
++
+   // Edge cases are handled here, with saturation.
+   if (1.0 > x.s.hi)
+     return UINT64_C(0);
+diff --git a/compiler-rt/lib/builtins/ppc/fixunstfti.c b/compiler-rt/lib/builtins/ppc/fixunstfti.c
+index 2469585369c1..d7a97fbd0233 100644
+--- a/compiler-rt/lib/builtins/ppc/fixunstfti.c
++++ b/compiler-rt/lib/builtins/ppc/fixunstfti.c
+@@ -73,6 +73,11 @@ __uint128_t __fixunstfti(long double input) {
+     ldUnion.ull[0] |= 0x4350000000000000ll;
+     hiResult = (unsigned long long)ldUnion.d[0];
+     hiResult <<= shift;
++  } else if (ldUnion.d[0] == 0x1.0p128 && ldUnion.d[1] < 0) {
++    // CASE 3 - The high double is 2^128, but the negative low double makes
++    // the input less than 2^128. The high double contributes 2^128, which is
++    // 0 modulo 2^128.
++    hiResult = 0;
+   } else {
+     // Detect cases for overflow. When the exponent of the high
+     // double is greater than 128 bits and when the long double
+@@ -103,9 +108,9 @@ __uint128_t __fixunstfti(long double input) {
+   // whole number if the absolute value of its fractional part is bigger than
+   // the fractional part of the high double. Because both doubles cannot
+   // overlap, this situation only occurs when the high double has no
+-  // fractional part.
++  // fractional part, as in CASE 2 and CASE 3.
+   ldUnion.ld = input;
+-  if ((ldUnion.d[0] == (double)hiResult) &&
++  if ((hiExponent >= 63 || ldUnion.d[0] == (double)hiResult) &&
+       (ldUnion.d[1] < (double)((__int128_t)loResult)))
+     loResult--;
+ 
