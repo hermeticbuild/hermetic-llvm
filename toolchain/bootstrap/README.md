@@ -39,9 +39,9 @@ The transition sets `--fdo_instrument=.` and
 `--//config:fdo_instrumentation=frontend` on the Stage 2 compiler binary.
 Each workload sets `LLVM_PROFILE_FILE` for that compiler process. All profiled
 prebuilts use frontend counters regardless of the caller's instrumentation mode.
-Hosted training links run LLD with one thread because concurrent increments
-of the same frontend counter can lose updates. This does not change the
-linker defaults for Stage 3 or for consumers of the prebuilt.
+Stage 2 uses `-fprofile-update=atomic` so parallel LLD workers can increment
+the same counter without losing updates. Counts can still vary between runs
+when thread scheduling changes which code executes.
 
 Linux compiler binaries selected by the bootstrap toolchains target musl,
 including Stage 2. Their explicit compiler platforms carry the musl constraint
