@@ -1,6 +1,7 @@
 {
   "latest_by_llvm_version": {
-    "23.1.6": "llvm-23.1.6-1"
+    "23.1.6": "llvm-23.1.6-1",
+    "23.1.8": "llvm-23.1.8-1"
   },
   "releases": {
     "llvm-23.1.6-1": {
@@ -35,6 +36,40 @@
       "windows-arm64-msvc": {
         "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.6-1/flang-toolchain-23.1.6-windows-arm64-msvc.tar.zst",
         "sha256": "e3f99d0235946a94bb2857fb05bceb61fe2bb4c58381e0d2c0fa6bbec601930e"
+      }
+    },
+    "llvm-23.1.8-1": {
+      "darwin-amd64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/flang-toolchain-23.1.8-darwin-amd64.tar.zst",
+        "sha256": "895aa9e3a31fc552acdada4e9192fb17426a18d4d8015e577cffdb66a775bd90"
+      },
+      "darwin-arm64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/flang-toolchain-23.1.8-darwin-arm64.tar.zst",
+        "sha256": "834aa021c639cc2e202a29b2210521b0f7a8fc16c406a181af55072fab77195f"
+      },
+      "linux-amd64-musl": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/flang-toolchain-23.1.8-linux-amd64-musl.tar.zst",
+        "sha256": "036da7da829b91634ba149d6dc24125e5ce444186100449b1aa9aaa81eb88a34"
+      },
+      "linux-arm64-musl": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/flang-toolchain-23.1.8-linux-arm64-musl.tar.zst",
+        "sha256": "ef4041e6585efd995a77ab1e19b7b7b7018ce3ab2ee291517b75f896921946e3"
+      },
+      "windows-amd64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/flang-toolchain-23.1.8-windows-amd64.tar.zst",
+        "sha256": "c016fbd8e7ffdde50c15d469280681cb60f294b399694bbc341833a603d5e1fb"
+      },
+      "windows-arm64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/flang-toolchain-23.1.8-windows-arm64.tar.zst",
+        "sha256": "754b65090bd06759010de5ee8eb07491003085c063fda5fa2aef6b6dbace51c5"
+      },
+      "windows-amd64-msvc": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/flang-toolchain-23.1.8-windows-amd64-msvc.tar.zst",
+        "sha256": "a11eddc1022b112f883d89fc1ef1b2597b33e9b85682e71d74981db67a39bda1"
+      },
+      "windows-arm64-msvc": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/flang-toolchain-23.1.8-windows-arm64-msvc.tar.zst",
+        "sha256": "90caf21a1c483caed0dd430a5f822ea690d97c42998a9dcc39f593c8ad0a7e0c"
       }
     }
   }
