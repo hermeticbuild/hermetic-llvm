@@ -208,6 +208,7 @@ llvm_dev.configure(targets = [
     "ARM",
     "BPF",
     "NVPTX",
+    "PowerPC",
     "RISCV",
     "SystemZ",
     "WebAssembly",
