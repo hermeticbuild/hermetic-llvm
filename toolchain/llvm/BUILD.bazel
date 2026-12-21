@@ -15,6 +15,7 @@ bzl_library(
         "//:directory",
         "//runtimes:module_map",
         "//toolchain:selects",
+        "//tools:defs",
         "@bazel_lib//lib:copy_file",
         "@bazel_skylib//rules:native_binary",
         "@bazel_skylib//rules/directory",

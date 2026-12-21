@@ -108,7 +108,7 @@ _FLANG_RUNTIME_23_SOURCE_PATCH = "//3rd_party/llvm-project/23.x/patches:flang-ru
 _LLVM_PATCHES_BY_MAJOR = {
     21: _LLVM_21_SOURCE_PATCHES,
     22: _LLVM_22_SOURCE_PATCHES,
-    23: _LLVM_23_SOURCE_PATCHES,
+    23: _LLVM_23_SOURCE_PATCHES + ["//3rd_party/llvm-project/23.x/patches:offload-tools-multicall.patch"],
     # So that anyone can test with the next LLVM major easily.
     # LLVM 24 includes arm64e.x1 support, the instrumentor template rule, the
     # fix for homing functions excluded from explicit instantiation and the

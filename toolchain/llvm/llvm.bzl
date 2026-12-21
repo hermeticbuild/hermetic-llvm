@@ -3,6 +3,7 @@ load("@llvm//runtimes:module_map.bzl", "include_path", "module_map")
 load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
 load("//:directory.bzl", "headers_directory")
+load("//tools:defs.bzl", "OFFLOAD_BINARIES", "OFFLOAD_TOOLS")
 load(":component_tools.bzl", "component_tools")
 
 _VALIDATE_STATIC_LIBRARY_TOOL = {
@@ -66,8 +67,22 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         ":builtin_resource_include_dir",
     ]
 
-    # Convenient exports
-    native.exports_files(native.glob(["bin/*"]))
+    binaries = native.glob(["bin/*"])
+    native.exports_files(binaries)
+
+    # Older releases of the same LLVM version lack the offload entry points.
+    # Keep their C/C++ toolchains usable and mark just the missing tools as
+    # incompatible when selected through @llvm//tools.
+    offload_files = ["bin/" + tool + suffix for tool in OFFLOAD_BINARIES]
+    for tool in OFFLOAD_TOOLS:
+        path = "bin/" + tool + suffix
+        if path not in binaries:
+            offload_files = []
+            native.filegroup(
+                name = path,
+                target_compatible_with = ["@platforms//:incompatible"],
+                visibility = ["//visibility:public"],
+            )
 
     native.filegroup(
         name = "llvm_bin_directory",
@@ -333,9 +348,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
     cc_tool(
         name = "clang",
         src = "bin/clang" + suffix,
-        data = [
-            ":builtin_resource_dir",
-        ],
+        data = [":builtin_resource_dir"] + offload_files,
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
         allowlist_include_directories = builtin_resource_allowlist_directories,
     )
@@ -343,9 +356,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
     cc_tool(
         name = "clang++",
         src = "bin/clang++" + suffix,
-        data = [
-            ":builtin_resource_dir",
-        ],
+        data = [":builtin_resource_dir"] + offload_files,
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
         allowlist_include_directories = builtin_resource_allowlist_directories,
     )
