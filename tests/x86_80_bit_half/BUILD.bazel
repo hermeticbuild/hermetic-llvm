@@ -1,0 +1,50 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# compiler-rt's x86 80-bit builtins include the long double <-> _Float16
+# conversions (__extendhfxf2, __truncxfhf2), and __truncxfhf2 must round once.
+# MSVC's long double is 64-bit.
+cc_test(
+    name = "x86_80_bit_half_test",
+    size = "small",
+    srcs = ["main.c"],
+    target_compatible_with = select({
+        "@rules_cc//cc/compiler:msvc-cl": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }) + ["@platforms//cpu:x86_64"],
+)
+
+# CI cannot run macOS x86_64 or MinGW binaries, so these only check that the
+# conversions link there.
+CROSS_LINK_PLATFORMS = [
+    "macos_x86_64",
+    "windows_x86_64",
+]
+
+cc_binary(
+    name = "x86_80_bit_half",
+    srcs = ["main.c"],
+    target_compatible_with = select({
+        "@rules_cc//cc/compiler:msvc-cl": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }) + ["@platforms//cpu:x86_64"],
+)
+
+[
+    platform_transition_binary(
+        name = "x86_80_bit_half_" + platform,
+        binary = ":x86_80_bit_half",
+        target_platform = "@llvm//platforms:" + platform,
+    )
+    for platform in CROSS_LINK_PLATFORMS
+]
+
+[
+    build_test(
+        name = "x86_80_bit_half_{}_test".format(platform),
+        targets = [":x86_80_bit_half_" + platform],
+    )
+    for platform in CROSS_LINK_PLATFORMS
+]

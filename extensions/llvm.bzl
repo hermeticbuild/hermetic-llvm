@@ -20,6 +20,8 @@ _DEFAULT_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:clang-modules-codegen-exclude-from-explicit-instantiation.patch",
     # Upstream as llvm/llvm-project#251337.
     "//3rd_party/llvm-project/x.x/patches:llvm-enable-threads-flag.patch",
+    # Upstream as llvm/llvm-project#241841, approved but closed unmerged.
+    "//3rd_party/llvm-project/x.x/patches:compiler-rt-truncxfhf2-round-once.patch",
 ]
 
 _BEFORE_23_SOURCE_PATCHES = [
