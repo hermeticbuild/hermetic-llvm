@@ -1,0 +1,203 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255298
+(df3800ede, [compiler-rt][builtins] Fix PPC double-double arithmetic
+near DBL_MAX).
+
+Some results near DBL_MAX are finite even though an intermediate overflows:
+DBL_MAX / 3 returned NaN, and (0x1.c71c71c71c71cp+1023, -0x1p+970) - DBL_MAX
+returned -inf. Some overflowing results had an infinite or nonzero low double.
+When an intermediate overflows, compute the result again from halved operands
+and double it, before the infinity can reach a subtraction, which would raise
+FE_INVALID. A result within rounding error of the overflow threshold,
+DBL_MAX + 2^970, can still become an infinity.
+
+diff --git a/compiler-rt/lib/builtins/ppc/DD.h b/compiler-rt/lib/builtins/ppc/DD.h
+index 552527b1b..2b12543bf 100644
+--- a/compiler-rt/lib/builtins/ppc/DD.h
++++ b/compiler-rt/lib/builtins/ppc/DD.h
+@@ -2,6 +2,7 @@
+ #define COMPILERRT_DD_HEADER
+ 
+ #include "../int_lib.h"
++#include "../int_math.h"
+ 
+ typedef union {
+   long double ld;
+@@ -48,6 +49,15 @@ static __inline ALWAYS_INLINE int different_sign(double x, double y) {
+   return result;
+ }
+ 
++// Doubles a result computed from halved operands. If that overflows, returns an
++// infinity with a zero low double.
++static __inline ALWAYS_INLINE long double dd_double(long double x) {
++  DD result = {.ld = x};
++  result.s.hi *= 2.0;
++  result.s.lo = crt_isfinite(result.s.hi) ? result.s.lo * 2.0 : 0.0;
++  return result.ld;
++}
++
+ long double __gcc_qadd(long double, long double);
+ long double __gcc_qsub(long double, long double);
+ long double __gcc_qmul(long double, long double);
+diff --git a/compiler-rt/lib/builtins/ppc/gcc_qadd_impl.h b/compiler-rt/lib/builtins/ppc/gcc_qadd_impl.h
+index 3f27fb298..7d1798da9 100644
+--- a/compiler-rt/lib/builtins/ppc/gcc_qadd_impl.h
++++ b/compiler-rt/lib/builtins/ppc/gcc_qadd_impl.h
+@@ -11,6 +11,15 @@
+ 
+ #include "DD.h"
+ 
++// Adds the halves of (A, a) and (B, b), which cannot overflow, and doubles the
++// sum. An intermediate of the sum itself can overflow even though it is finite.
++static __inline ALWAYS_INLINE long double dd_add_halves(double A, double a,
++                                                        double B, double b) {
++  const DD halfX = {.s = {A * 0.5, a * 0.5}};
++  const DD halfY = {.s = {B * 0.5, b * 0.5}};
++  return dd_double(__gcc_qadd(halfX.ld, halfY.ld));
++}
++
+ // Returns (A, a) + (B, b).
+ static __inline ALWAYS_INLINE long double dd_add(double A, double a, double B,
+                                                  double b) {
+@@ -35,16 +44,8 @@ static __inline ALWAYS_INLINE long double dd_add(double A, double a, double B,
+     return dst.ld;
+   }
+ 
+-  // If the computation overflows:
+-  // This may be playing things a little bit fast and loose, but it will do for
+-  // a start.
+-  const double testForOverflow = A + (B + (a + b));
+-  const doublebits testbits = {.d = testForOverflow};
+-  if (((uint32_t)(testbits.x >> 32) & infinityHi) == infinityHi) {
+-    dst.s.hi = testForOverflow;
+-    dst.s.lo = 0.0;
+-    return dst.ld;
+-  }
++  if (!crt_isfinite(A + B))
++    return dd_add_halves(A, a, B, b);
+ 
+   double H, h;
+   double T, t;
+@@ -62,6 +63,9 @@ static __inline ALWAYS_INLINE long double dd_add(double A, double a, double B,
+     w = (a + b) + H;
+ 
+   W = (A + B) + w;
++  if (!crt_isfinite(W))
++    return dd_add_halves(A, a, B, b);
++
+   Y = (A + B) - W;
+   Y += w;
+ 
+@@ -70,7 +74,12 @@ static __inline ALWAYS_INLINE long double dd_add(double A, double a, double B,
+   else
+     w = T + Y;
+ 
+-  dst.s.hi = Y = W + w;
++  Y = W + w;
++
++  if (!crt_isfinite(Y))
++    return dd_add_halves(A, a, B, b);
++
++  dst.s.hi = Y;
+   dst.s.lo = (W - Y) + w;
+ 
+   return dst.ld;
+diff --git a/compiler-rt/lib/builtins/ppc/gcc_qdiv.c b/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
+index 35a3cbc3d..2f3de1152 100644
+--- a/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
++++ b/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
+@@ -8,8 +8,13 @@
+ 
+ #include "DD.h"
+ 
++// Divides a / 2 by b and doubles the quotient.
++static long double div_half(DD a, long double b) {
++  const DD halfA = {.s = {a.s.hi * 0.5, a.s.lo * 0.5}};
++  return dd_double(__gcc_qdiv(halfA.ld, b));
++}
++
+ long double __gcc_qdiv(long double a, long double b) {
+-  static const uint32_t infinityHi = UINT32_C(0x7ff00000);
+   DD dst = {.ld = a}, src = {.ld = b};
+ 
+   register double x = dst.s.hi, x1 = dst.s.lo, y = src.s.hi, y1 = src.s.lo;
+@@ -26,8 +31,11 @@ long double __gcc_qdiv(long double a, long double b) {
+     return dst.ld;
+   }
+ 
+-  const doublebits qBits = {.d = q};
+-  if (((uint32_t)(qBits.x >> 32) & infinityHi) == infinityHi) {
++  // The quotient can be finite even though q overflows, but not if x / 2 / y
++  // overflows too. Check the operands first, as 0 / 0 is invalid.
++  if (!crt_isfinite(q)) {
++    if (crt_isfinite(x) && y != 0.0 && crt_isfinite(x * 0.5 / y))
++      return div_half(dst, b);
+     dst.s.hi = q;
+     dst.s.lo = 0.0;
+     return dst.ld;
+@@ -37,6 +45,11 @@ long double __gcc_qdiv(long double a, long double b) {
+   qHi = high26bits(q);
+ 
+   yq = y * q;
++
++  // This can overflow when a is close to DBL_MAX.
++  if (!crt_isfinite(yq))
++    return div_half(dst, b);
++
+   yLo = y - yHi;
+   qLo = q - qHi;
+ 
+@@ -45,6 +58,10 @@ long double __gcc_qdiv(long double a, long double b) {
+   tmp = ((tmp + x1) - y1 * q) / y;
+   x = q + tmp;
+ 
++  // This can overflow even though q did not.
++  if (!crt_isfinite(x))
++    return div_half(dst, b);
++
+   dst.s.lo = (q - x) + tmp;
+   dst.s.hi = x;
+ 
+diff --git a/compiler-rt/lib/builtins/ppc/gcc_qmul.c b/compiler-rt/lib/builtins/ppc/gcc_qmul.c
+index 75f519aad..e6e73a065 100644
+--- a/compiler-rt/lib/builtins/ppc/gcc_qmul.c
++++ b/compiler-rt/lib/builtins/ppc/gcc_qmul.c
+@@ -8,8 +8,13 @@
+ 
+ #include "DD.h"
+ 
++// Multiplies x / 2 by y and doubles the product.
++static long double mul_half(DD x, long double y) {
++  const DD halfX = {.s = {x.s.hi * 0.5, x.s.lo * 0.5}};
++  return dd_double(__gcc_qmul(halfX.ld, y));
++}
++
+ long double __gcc_qmul(long double x, long double y) {
+-  static const uint32_t infinityHi = UINT32_C(0x7ff00000);
+   DD dst = {.ld = x}, src = {.ld = y};
+ 
+   register double A = dst.s.hi, a = dst.s.lo, B = src.s.hi, b = src.s.lo;
+@@ -26,8 +31,11 @@ long double __gcc_qmul(long double x, long double y) {
+     return dst.ld;
+   }
+ 
+-  const doublebits abBits = {.d = ab};
+-  if (((uint32_t)(abBits.x >> 32) & infinityHi) == infinityHi) {
++  // The product can be finite even though ab overflows, but not if A / 2 * B
++  // overflows too. Check the operands first, as 0 * infinity is invalid.
++  if (!crt_isfinite(ab)) {
++    if (crt_isfinite(A) && crt_isfinite(B) && crt_isfinite(A * 0.5 * B))
++      return mul_half(dst, y);
+     dst.s.hi = ab;
+     dst.s.lo = 0.0;
+     return dst.ld;
+@@ -43,6 +51,10 @@ long double __gcc_qmul(long double x, long double y) {
+   tmp += (A * b + a * B);
+   tau = ab + tmp;
+ 
++  // This can overflow even though ab did not.
++  if (!crt_isfinite(tau))
++    return mul_half(dst, y);
++
+   dst.s.lo = (ab - tau) + tmp;
+   dst.s.hi = tau;
+ 

@@ -1,0 +1,24 @@
+Not yet proposed upstream: [compiler-rt][builtins] Fix PPC __gcc_qmul of tiny
+products.
+
+__gcc_qmul adds the rounding error of A * B, computed from split products, to
+A * B. When the product is tiny, the split products underflow, and their sum
+can cancel A * B: 0x1.ep-1047 * 0x1.ep-29 returned 0 instead of 0x1p-1074.
+Below 2^-1021 a double has no room for a low double, so return A * B alone.
+
+diff --git a/compiler-rt/lib/builtins/ppc/gcc_qmul.c b/compiler-rt/lib/builtins/ppc/gcc_qmul.c
+index e6e73a065..4f1a8ce9d 100644
+--- a/compiler-rt/lib/builtins/ppc/gcc_qmul.c
++++ b/compiler-rt/lib/builtins/ppc/gcc_qmul.c
+@@ -24,8 +24,9 @@ long double __gcc_qmul(long double x, long double y) {
+ 
+   ab = A * B;
+ 
+-  // Detect special cases
+-  if (ab == 0.0) {
++  // Detect special cases. Below 2^-1021 a double has no room for a low double,
++  // and the products below, which underflow, would only spoil ab.
++  if (local_fabs(ab) < 0x1.0p-1021) {
+     dst.s.hi = ab;
+     dst.s.lo = 0.0;
+     return dst.ld;
