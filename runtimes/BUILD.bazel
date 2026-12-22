@@ -270,12 +270,6 @@ resource_directory(
     srcs = select({
         "//platforms/config:none_bpfeb": {},
         "//platforms/config:none_bpfel": {},
-        "//platforms/config:windows_x86_64_msvc": {
-            "//runtimes/compiler-rt:clang_rt.builtins.static": "clang_rt.builtins",
-        },
-        "//platforms/config:windows_aarch64_msvc": {
-            "//runtimes/compiler-rt:clang_rt.builtins.static": "clang_rt.builtins",
-        },
         "//conditions:default": {
             "//runtimes/compiler-rt:clang_rt.builtins.static": "libclang_rt.builtins",
         },

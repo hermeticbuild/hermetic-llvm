@@ -41,6 +41,10 @@ def _resource_directory_impl(ctx):
         src = src_label.files.to_list()[0]
         extension_src = src.path.split(".")[-1]
 
+        # Clang's MSVC driver looks up compiler-rt archives without the lib prefix.
+        if ctx.attr.target_triple.endswith("-windows-msvc") and out_basename.startswith("libclang_rt."):
+            out_basename = out_basename.removeprefix("lib")
+
         # we need to respect the extension since it may differ between platforms.
         out_filename = "%s.%s" % (out_basename, extension_src)
         out = ctx.actions.declare_file("%s/%s" % (staging_prefix, out_filename))

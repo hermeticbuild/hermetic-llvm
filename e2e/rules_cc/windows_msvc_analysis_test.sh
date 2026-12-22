@@ -85,12 +85,13 @@ expect_failure \
   --platforms=@llvm//platforms:windows_x86_64_msvc \
   //:windows_msvc_unsupported_feature_probe
 
-expect_failure \
-  windows-msvc-fdo-optimize \
-  "is provided by all of the following features: msvc_supported_configuration fdo_optimize" \
+bazel --bazelrc=.bazelrc build \
   "${common_flags[@]}" \
   --platforms=@llvm//platforms:windows_x86_64_msvc \
-  //:windows_msvc_fdo_optimize_probe
+  //:fdo_optimize_test \
+  //:cs_fdo_optimize_test \
+  //:windows_msvc_fdo_instrument_frontend_test \
+  //:windows_msvc_fdo_instrument_temporal_test
 
 bazel --bazelrc=.bazelrc build \
   "${common_flags[@]}" \
