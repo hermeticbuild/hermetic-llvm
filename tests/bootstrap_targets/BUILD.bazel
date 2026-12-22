@@ -1,0 +1,5 @@
+load(":bootstrap_targets_test.bzl", "bootstrap_targets_test")
+
+bootstrap_targets_test(
+    name = "bootstrap_targets_test",
+)

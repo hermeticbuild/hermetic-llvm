@@ -1,4 +1,4 @@
-load("//platforms:common.bzl", "SUPPORTED_TARGETS")
+load("//platforms:common.bzl", "SUPPORTED_TARGETS", "TARGET_BACKENDS")
 load("//toolchain/bootstrap:bootstrap_binary.bzl", "bootstrap_binaries")
 load("//toolchain/bootstrap:fdo_profile.bzl", "llvm_fdo_profile_data", "llvm_fdo_profile_workload")
 
@@ -12,6 +12,15 @@ _LLVM_FDO_EXECUTORS = {
         "cpu": "x86_64",
     },
 }
+
+# Training needs an instrumented compiler for every target, even where a module
+# requests the backend only for its own use, so the targets whose backend is
+# optional stay out of the default profile.
+_FDO_TRAINING_TARGETS = [
+    target
+    for target in SUPPORTED_TARGETS
+    if target not in TARGET_BACKENDS
+]
 
 bootstrap_binaries(
     fdo_profile = select({
@@ -37,7 +46,7 @@ bootstrap_binaries(
         workload_kind = "freestanding" if target_os in ("none", "uefi") else "hosted",
     )
     for executor, executor_config in _LLVM_FDO_EXECUTORS.items()
-    for target_os, target_cpu in SUPPORTED_TARGETS
+    for target_os, target_cpu in _FDO_TRAINING_TARGETS
 ]
 
 [
@@ -45,7 +54,7 @@ bootstrap_binaries(
         name = "llvm_fdo_profdata_linux_" + executor_cpu,
         profiles = [
             "llvm_fdo_profile_workload_linux_%s_to_%s_%s" % (executor_cpu, target_os, target_cpu)
-            for target_os, target_cpu in SUPPORTED_TARGETS
+            for target_os, target_cpu in _FDO_TRAINING_TARGETS
         ],
         visibility = ["//visibility:public"],
     )
