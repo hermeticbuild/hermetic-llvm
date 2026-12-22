@@ -14,7 +14,7 @@ def _fdo_binary_impl(ctx):
         name += ".exe"
     siblings = adjacent_runtime_files(ctx, target, executable)
     wrapper_basename = name.rsplit("/", 1)[-1]
-    output = ctx.actions.declare_file(ctx.label.name + "/" + wrapper_basename) if siblings else ctx.actions.declare_file(name)
+    output = ctx.actions.declare_file(ctx.label.name + ".fdo/" + wrapper_basename) if siblings else ctx.actions.declare_file(name)
     ctx.actions.symlink(output = output, target_file = executable, is_executable = True)
     additional_runfiles = [output]
     for sibling in siblings:

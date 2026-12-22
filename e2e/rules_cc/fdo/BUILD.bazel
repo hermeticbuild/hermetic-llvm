@@ -419,6 +419,27 @@ llvm_fdo_binary(
     ]
 ]
 
+write_file(
+    name = "windows_subpkg_main",
+    out = "windows_subpkg_main.cc",
+    content = ["int main() { return 0; }"],
+)
+
+write_file(
+    name = "windows_subpkg_settings",
+    out = "settings.ini",
+    content = ["mode=test"],
+)
+
+cc_binary(
+    name = "windows_subpkg_app",
+    srcs = [":windows_subpkg_main"],
+    data = [":windows_subpkg_settings"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+    visibility = ["//:__pkg__"],
+)
+
 cs_fdo_tests(
     compatible = _COMPATIBLE,
     shared_compatible = _SHARED_COMPATIBLE,

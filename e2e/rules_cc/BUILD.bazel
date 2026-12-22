@@ -63,6 +63,7 @@ load(
     ":fdo_optimize_test.bzl",
     "cs_fdo_optimize_test",
     "fdo_optimize_test",
+    "windows_mingw_fdo_dll_binary_test",
     "windows_msvc_cs_fdo_instrument_test",
     "windows_msvc_cs_fdo_optimize_test",
     "windows_msvc_fdo_dll_binary_test",
@@ -2398,10 +2399,19 @@ llvm_fdo_profile(
     workloads = [":windows_msvc_fdo_dll_workload"],
 )
 
+genrule(
+    name = "fdo_optimize_indexed_profile",
+    srcs = [":fdo_optimize_profile_data"],
+    outs = ["fdo_optimize_indexed.profdata"],
+    cmd = "$(execpath @llvm//tools:llvm-profdata) merge -o $@ $(execpath :fdo_optimize_profile_data)",
+    tags = ["manual"],
+    tools = ["@llvm//tools:llvm-profdata"],
+)
+
 llvm_fdo_binary(
     name = "windows_msvc_fdo_dll_optimized",
     testonly = True,
-    profile = ":fdo_optimize_profile_data",
+    profile = ":fdo_optimize_indexed_profile",
     tags = ["manual"],
     target = ":windows_msvc_fdo_dll_driver",
     target_compatible_with = [
@@ -2413,7 +2423,7 @@ llvm_fdo_binary(
 windows_msvc_fdo_dll_binary_test(
     name = "windows_msvc_fdo_dll_binary_test",
     expected_basename = "windows_msvc_fdo_dll_optimized.exe",
-    expected_short_path_suffix = "windows_msvc_fdo_dll_optimized/windows_msvc_fdo_dll_optimized.exe",
+    expected_short_path_suffix = "windows_msvc_fdo_dll_optimized.fdo/windows_msvc_fdo_dll_optimized.exe",
     expected_siblings = [
         "windows_add.dll",
         "windows_explicit_def.dll",
@@ -2424,6 +2434,39 @@ windows_msvc_fdo_dll_binary_test(
         "manual",
     ],
     target_under_test = "windows_msvc_fdo_dll_optimized",
+)
+
+llvm_fdo_binary(
+    name = "fdo",
+    testonly = True,
+    profile = ":fdo_optimize_indexed_profile",
+    tags = ["manual"],
+    target = "//fdo:windows_subpkg_app",
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+windows_msvc_fdo_dll_binary_test(
+    name = "windows_msvc_fdo_subpkg_binary_test",
+    expected_basename = "fdo.exe",
+    expected_short_path_suffix = "fdo.fdo/fdo.exe",
+    expected_siblings = ["settings.ini"],
+    tags = [
+        "analysis",
+        "manual",
+    ],
+    target_under_test = ":fdo",
+)
+
+windows_mingw_fdo_dll_binary_test(
+    name = "windows_mingw_fdo_subpkg_binary_test",
+    expected_basename = "fdo.exe",
+    expected_short_path_suffix = "fdo.fdo/fdo.exe",
+    expected_siblings = ["settings.ini"],
+    tags = [
+        "analysis",
+        "manual",
+    ],
+    target_under_test = ":fdo",
 )
 
 windows_msvc_fdo_dll_training_test(
@@ -2448,12 +2491,14 @@ test_suite(
         name + "_test"
         for name, _, _, _ in _WINDOWS_MSVC_ARTIFACT_CONFIGS
     ] + [
+        ":windows_mingw_fdo_subpkg_binary_test",
         ":windows_msvc_cs_fdo_instrument_test",
         ":windows_msvc_cs_fdo_optimize_test",
         ":windows_msvc_fdo_dll_binary_test",
         ":windows_msvc_fdo_dll_training_test",
         ":windows_msvc_fdo_instrument_frontend_test",
         ":windows_msvc_fdo_instrument_temporal_test",
+        ":windows_msvc_fdo_subpkg_binary_test",
     ],
 )
 

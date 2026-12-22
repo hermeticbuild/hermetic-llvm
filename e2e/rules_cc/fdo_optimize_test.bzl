@@ -149,11 +149,14 @@ def _msvc_fdo_dll_binary_test_impl(ctx):
         ("default_runfiles", target[DefaultInfo].default_runfiles),
         ("data_runfiles", target[DefaultInfo].data_runfiles),
     ):
-        adjacent = {
-            f.basename: True
-            for f in runfiles.files.to_list()
-            if f.dirname == exe.dirname
-        }
+        seen_short_paths = {}
+        adjacent = {}
+        for f in runfiles.files.to_list():
+            if f.short_path in seen_short_paths and seen_short_paths[f.short_path] != f:
+                fail("%s has colliding short_path %s: %s vs %s" % (label, f.short_path, seen_short_paths[f.short_path].path, f.path))
+            seen_short_paths[f.short_path] = f
+            if f.dirname == exe.dirname:
+                adjacent[f.basename] = True
         for name in ctx.attr.expected_siblings:
             if name not in adjacent:
                 fail("%s missing sibling %s next to %s (found %s)" % (label, name, exe.path, sorted(adjacent)))
@@ -167,6 +170,18 @@ windows_msvc_fdo_dll_binary_test = analysistest.make(
         "expected_siblings": attr.string_list(mandatory = True),
     },
     config_settings = _WINDOWS_MSVC_SETTINGS,
+)
+
+windows_mingw_fdo_dll_binary_test = analysistest.make(
+    _msvc_fdo_dll_binary_test_impl,
+    attrs = {
+        "expected_basename": attr.string(mandatory = True),
+        "expected_short_path_suffix": attr.string(mandatory = True),
+        "expected_siblings": attr.string_list(mandatory = True),
+    },
+    config_settings = {
+        "//command_line_option:platforms": str(Label("@llvm//platforms:windows_x86_64")),
+    },
 )
 
 def _msvc_fdo_dll_training_test_impl(ctx):
