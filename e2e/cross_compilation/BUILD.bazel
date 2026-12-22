@@ -313,6 +313,7 @@ _IBM128_TESTS = {
     "ibm128_bit_cast": "ok",
     "ibm128_bytes": "ok",
     "ibm128_copysign": "ok",
+    "ibm128_fabs_nan": "ok",
     "ibm128_floattitf": "ok",
     "ibm128_fixunstfti": "ffffffffffffff 0",
     "ibm128_fix_limits": "ok",
@@ -326,6 +327,7 @@ _IBM128_TESTS = {
 _IBM128_O2_TESTS = [
     "ibm128_bytes",
     "ibm128_copysign",
+    "ibm128_fabs_nan",
     "ibm128_ldexp",
     "ibm128_sign",
     "ibm128_sign_bit",
