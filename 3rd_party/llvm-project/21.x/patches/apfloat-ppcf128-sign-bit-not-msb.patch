@@ -1,0 +1,97 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255478
+(d3103d7fa, [APFloat] ppc_fp128 does not have its sign bit in the MSB).
+
+A ppc_fp128 has two sign bits, those of its two doubles. Its sign is that of
+the high-order double, which APFloat::bitcastToAPInt puts in the low 64 bits,
+but PPCDoubleDouble said hasSignBitInMSB. So DAGCombiner changed only the most
+significant bit for the fneg or fabs of a bitcast integer and folded an xor of
+that bit to fneg, SelectionDAG dropped vectorized fabs and fneg where only the
+low 64 bits of each element were read, and InstCombine folded integer sign-bit
+operations to fabs and fneg.
+
+diff --git a/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp b/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp
+index 91fd2d843..e9b675807 100644
+--- a/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp
+@@ -16362,6 +16362,10 @@ SDValue DAGCombiner::foldBitcastedFPLogic(SDNode *N, SelectionDAG &DAG,
+   if (!VT.isFloatingPoint())
+     return SDValue();
+ 
++  // The masks below assume the sign bit is in the MSB.
++  if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()))
++    return SDValue();
++
+   // TODO: Handle cases where the integer constant is a different scalar
+   // bitwidth to the FP.
+   if (VT.getScalarSizeInBits() != SourceVT.getScalarSizeInBits())
+@@ -28690,6 +28694,10 @@ SDValue DAGCombiner::foldSignChangeInBitcast(SDNode *N) {
+   if (IsFree || N0.getOpcode() != ISD::BITCAST || !N0.hasOneUse())
+     return SDValue();
+ 
++  // The masks below assume the sign bit is in the MSB.
++  if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()))
++    return SDValue();
++
+   SDValue Int = N0.getOperand(0);
+   EVT IntVT = Int.getValueType();
+ 
+diff --git a/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp b/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
+index 4151bdac6..8119eab06 100644
+--- a/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
+@@ -2986,10 +2986,9 @@ bool TargetLowering::SimplifyDemandedBits(
+   }
+   case ISD::FABS: {
+     SDValue Op0 = Op.getOperand(0);
+-    EVT SVT = Op0.getValueType();
+ 
+-    // The position of the sign bit for ppc_fp128 is endian-dependent.
+-    if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
++    // The logic below assumes the sign bit is in the MSB.
++    if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()))
+       break;
+ 
+     APInt SignMask = APInt::getSignMask(BitWidth);
+@@ -3044,11 +3043,9 @@ bool TargetLowering::SimplifyDemandedBits(
+   }
+   case ISD::FNEG: {
+     SDValue Op0 = Op.getOperand(0);
+-    EVT SVT = Op0.getValueType();
+ 
+     // The logic below assumes the sign bit is in the MSB.
+-    // ppc_fp128 has two sign bits (at bits 127 and 63).
+-    if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
++    if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()))
+       break;
+ 
+     APInt SignMask = APInt::getSignMask(BitWidth);
+diff --git a/llvm/lib/Support/APFloat.cpp b/llvm/lib/Support/APFloat.cpp
+index c6cddf891..c5f7fab26 100644
+--- a/llvm/lib/Support/APFloat.cpp
++++ b/llvm/lib/Support/APFloat.cpp
+@@ -165,7 +165,11 @@ static constexpr fltSemantics semFloat4E2M1FN = {
+     2, 0, 2, 4, fltNonfiniteBehavior::FiniteOnly};
+ static constexpr fltSemantics semX87DoubleExtended = {16383, -16382, 64, 80};
+ static constexpr fltSemantics semBogus = {0, 0, 0, 0};
+-static constexpr fltSemantics semPPCDoubleDouble = {-1, 0, 0, 128};
++// The sign is that of the high-order double, which bitcastToAPInt puts in the
++// low 64 bits, and fabs and fneg may change the sign bits of both doubles.
++static constexpr fltSemantics semPPCDoubleDouble = {
++    -1, 0, 0, 128, fltNonfiniteBehavior::IEEE754, fltNanEncoding::IEEE,
++    /*hasZero=*/true, /*hasSignedRepr=*/true, /*hasSignBitInMSB=*/false};
+ static constexpr fltSemantics semPPCDoubleDoubleLegacy = {1023, -1022 + 53,
+                                                           53 + 53, 128};
+ 
+diff --git a/llvm/unittests/ADT/APFloatTest.cpp b/llvm/unittests/ADT/APFloatTest.cpp
+index 7a5fd83cd..6d4cb6243 100644
+--- a/llvm/unittests/ADT/APFloatTest.cpp
++++ b/llvm/unittests/ADT/APFloatTest.cpp
+@@ -8351,7 +8351,7 @@ TEST(APFloatTest, AddOrSubtractSignificand) {
+ TEST(APFloatTest, hasSignBitInMSB) {
+   EXPECT_TRUE(APFloat::hasSignBitInMSB(APFloat::IEEEsingle()));
+   EXPECT_TRUE(APFloat::hasSignBitInMSB(APFloat::x87DoubleExtended()));
+-  EXPECT_TRUE(APFloat::hasSignBitInMSB(APFloat::PPCDoubleDouble()));
++  EXPECT_FALSE(APFloat::hasSignBitInMSB(APFloat::PPCDoubleDouble()));
+   EXPECT_TRUE(APFloat::hasSignBitInMSB(APFloat::IEEEquad()));
+   EXPECT_FALSE(APFloat::hasSignBitInMSB(APFloat::Float8E8M0FNU()));
+ }
