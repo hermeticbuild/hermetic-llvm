@@ -1,0 +1,96 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255478
+(d3103d7fa, [APFloat] ppc_fp128 does not have its sign bit in the MSB).
+
+A ppc_fp128 has two sign bits, those of its two doubles. Its sign is that of
+the high-order double, which APFloat::bitcastToAPInt puts in the low 64 bits,
+but PPCDoubleDouble said hasSignBitInMSB. So DAGCombiner changed only the most
+significant bit for the fneg or fabs of a bitcast integer and folded an xor of
+that bit to fneg, SelectionDAG dropped vectorized fabs and fneg where only the
+low 64 bits of each element were read, and InstCombine folded integer sign-bit
+operations to fabs and fneg.
+
+diff --git a/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp b/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp
+index 8cd9eb385..cde9d1e0c 100644
+--- a/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp
+@@ -17902,6 +17902,10 @@ SDValue DAGCombiner::foldBitcastedFPLogic(SDNode *N, SelectionDAG &DAG,
+   if (!VT.isFloatingPoint())
+     return SDValue();
+ 
++  // The masks below assume the sign bit is in the MSB.
++  if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()))
++    return SDValue();
++
+   // TODO: Handle cases where the integer constant is a different scalar
+   // bitwidth to the FP.
+   if (VT.getScalarSizeInBits() != SourceVT.getScalarSizeInBits())
+@@ -20108,9 +20112,8 @@ SDValue DAGCombiner::visitFCOPYSIGN(SDNode *N) {
+   if (VT != N1.getValueType())
+     return SDValue();
+ 
+-  // ppcf128 has two sign bits (in bits 127 and 63), the logic below is invalid.
+-  EVT SVT = VT.getScalarType();
+-  if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
++  // The logic below assumes the sign bit is in the MSB.
++  if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()))
+     return SDValue();
+ 
+   // If this is equivalent to a disjoint or, replace it with one. This can
+@@ -30771,6 +30774,10 @@ SDValue DAGCombiner::foldSignChangeInBitcast(SDNode *N) {
+   if (IsFree || N0.getOpcode() != ISD::BITCAST || !N0.hasOneUse())
+     return SDValue();
+ 
++  // The masks below assume the sign bit is in the MSB.
++  if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()))
++    return SDValue();
++
+   SDValue Int = N0.getOperand(0);
+   EVT IntVT = Int.getValueType();
+ 
+diff --git a/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp b/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
+index ac6812ccd..32e936f32 100644
+--- a/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
+@@ -3058,10 +3058,9 @@ bool TargetLowering::SimplifyDemandedBits(
+   }
+   case ISD::FABS: {
+     SDValue Op0 = Op.getOperand(0);
+-    EVT SVT = Op0.getValueType();
+ 
+-    // The position of the sign bit for ppc_fp128 is endian-dependent.
+-    if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
++    // The logic below assumes the sign bit is in the MSB.
++    if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()))
+       break;
+ 
+     APInt SignMask = APInt::getSignMask(BitWidth);
+@@ -3116,11 +3115,9 @@ bool TargetLowering::SimplifyDemandedBits(
+   }
+   case ISD::FNEG: {
+     SDValue Op0 = Op.getOperand(0);
+-    EVT SVT = Op0.getValueType();
+ 
+     // The logic below assumes the sign bit is in the MSB.
+-    // ppc_fp128 has two sign bits (at bits 127 and 63).
+-    if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
++    if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()))
+       break;
+ 
+     APInt SignMask = APInt::getSignMask(BitWidth);
+diff --git a/llvm/lib/Support/APFloat.cpp b/llvm/lib/Support/APFloat.cpp
+index 34e14153a..44b9c0c06 100644
+--- a/llvm/lib/Support/APFloat.cpp
++++ b/llvm/lib/Support/APFloat.cpp
+@@ -116,7 +116,11 @@ constexpr fltSemantics APFloatBase::semX87DoubleExtended = {
+     true,
+     true};
+ constexpr fltSemantics APFloatBase::semBogus = {0, 0, 0, 0};
+-constexpr fltSemantics APFloatBase::semPPCDoubleDouble = {-1, 0, 0, 128};
++// The sign is that of the high-order double, which bitcastToAPInt puts in the
++// low 64 bits, and fabs and fneg may change the sign bits of both doubles.
++constexpr fltSemantics APFloatBase::semPPCDoubleDouble = {
++    -1, 0, 0, 128, fltNonfiniteBehavior::IEEE754, fltNanEncoding::IEEE,
++    /*hasZero=*/true, /*hasSignedRepr=*/true, /*hasSignBitInMSB=*/false};
+ constexpr fltSemantics APFloatBase::semPPCDoubleDoubleLegacy = {
+     1023, -1022 + 53, 53 + 53, 128};
+ 

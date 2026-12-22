@@ -66,6 +66,7 @@ _LLVM_21_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/21.x/patches:sdag-ppcf128-fabs.patch",
     "//3rd_party/llvm-project/21.x/patches:apfloat-ppcf128-scalbn-inf.patch",
     "//3rd_party/llvm-project/21.x/patches:apfloat-ppcf128-nonfinite-low.patch",
+    "//3rd_party/llvm-project/21.x/patches:apfloat-ppcf128-sign-bit-not-msb.patch",
 ] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
 
 _LLVM_22_SOURCE_PATCHES = [
@@ -94,6 +95,7 @@ _LLVM_22_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/22.x/patches:sdag-ppcf128-fabs.patch",
     "//3rd_party/llvm-project/x.x/patches:apfloat-ppcf128-scalbn-inf.patch",
     "//3rd_party/llvm-project/22.x/patches:apfloat-ppcf128-nonfinite-low.patch",
+    "//3rd_party/llvm-project/22.x/patches:apfloat-ppcf128-sign-bit-not-msb.patch",
 ] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
 
 _LLVM_23_SOURCE_PATCHES = [
@@ -115,6 +117,7 @@ _LLVM_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/23.x/patches:sdag-ppcf128-fabs.patch",
     "//3rd_party/llvm-project/x.x/patches:apfloat-ppcf128-scalbn-inf.patch",
     "//3rd_party/llvm-project/23.x/patches:apfloat-ppcf128-nonfinite-low.patch",
+    "//3rd_party/llvm-project/23.x/patches:apfloat-ppcf128-sign-bit-not-msb.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-macho-arm64e-x1.patch",
     "//3rd_party/llvm-project/x.x/patches:clang-bazel-static-windows.patch",
     "//3rd_party/llvm-project/x.x/patches:libcxx-vcruntime-nothrow.patch",
@@ -139,6 +142,15 @@ _LLVM_23_SOURCE_PATCHES = [
 
 _FLANG_RUNTIME_23_SOURCE_PATCH = "//3rd_party/llvm-project/23.x/patches:flang-runtime-build.patch"
 
+# Patches that are rebased onto LLVM 24.
+_LLVM_24_REBASED_PATCHES = {
+    "//3rd_party/llvm-project/23.x/patches:" + name: "//3rd_party/llvm-project/x.x/patches:" + name
+    for name in [
+        "clang-ppcf128-bit-cast-byte-order.patch",
+        "apfloat-ppcf128-sign-bit-not-msb.patch",
+    ]
+}
+
 _LLVM_PATCHES_BY_MAJOR = {
     21: _LLVM_21_SOURCE_PATCHES,
     22: _LLVM_22_SOURCE_PATCHES,
@@ -151,8 +163,7 @@ _LLVM_PATCHES_BY_MAJOR = {
     # keeps the doubles of a ppc_fp128 constant bitcast in order and has the
     # ppc_fp128 fabs, scalbn and non-finite low-order double fixes.
     24: [
-        # The clang-ppcf128-bit-cast-byte-order patch is rebased onto LLVM 24.
-        "//3rd_party/llvm-project/x.x/patches:clang-ppcf128-bit-cast-byte-order.patch" if patch == "//3rd_party/llvm-project/23.x/patches:clang-ppcf128-bit-cast-byte-order.patch" else patch
+        _LLVM_24_REBASED_PATCHES.get(patch, patch)
         for patch in _LLVM_23_SOURCE_PATCHES
         if patch not in (
             "//3rd_party/llvm-project/x.x/patches:llvm-macho-arm64e-x1.patch",
