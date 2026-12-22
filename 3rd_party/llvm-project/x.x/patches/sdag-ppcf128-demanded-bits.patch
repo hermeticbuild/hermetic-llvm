@@ -1,0 +1,96 @@
+Pending upstream as tamird/llvm-project@aaa2fa204 ([SelectionDAG] Fix
+demanded bits of ppc_fp128 on little-endian targets), without its
+computeKnownBits part, for which see
+sdag-ppcf128-demanded-bits-known-bits.patch. On little-endian targets
+the high-order double of a ppc_fp128 is the low 64 bits of its integer
+view and its sign bit is bit 63, but SimplifyDemandedBits took operand 0
+of a ppc_fp128 BUILD_PAIR, its low-order double, for the low 64 bits, and
+the most significant bit for the sign bit in FCOPYSIGN. So on powerpc64le
+it replaced the double read from a ppc_fp128 argument with undef when
+only one double was read, and dropped a copysign of which only the
+high-order double was read. LLVM 24 needs it too.
+
+diff --git a/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp b/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
+index 8130a6ae37be..5fa95f156a29 100644
+--- a/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
+@@ -2850,12 +2850,21 @@ bool TargetLowering::SimplifyDemandedBits(
+     APInt MaskLo = DemandedBits.getLoBits(HalfBitWidth).trunc(HalfBitWidth);
+     APInt MaskHi = DemandedBits.getHiBits(HalfBitWidth).trunc(HalfBitWidth);
+ 
++    // Operand 0 is the low half and operand 1 the high half. A ppc_fp128 is
++    // the exception: its operand 0 is the low-order double, which sits in the
++    // high 64 bits of the integer view on little-endian targets.
++    unsigned LoIdx = 0, HiIdx = 1;
++    if (VT == MVT::ppcf128 && IsLE)
++      std::swap(LoIdx, HiIdx);
++
+     KnownBits KnownLo, KnownHi;
+ 
+-    if (SimplifyDemandedBits(Op.getOperand(0), MaskLo, KnownLo, TLO, Depth + 1))
++    if (SimplifyDemandedBits(Op.getOperand(LoIdx), MaskLo, KnownLo, TLO,
++                             Depth + 1))
+       return true;
+ 
+-    if (SimplifyDemandedBits(Op.getOperand(1), MaskHi, KnownHi, TLO, Depth + 1))
++    if (SimplifyDemandedBits(Op.getOperand(HiIdx), MaskHi, KnownHi, TLO,
++                             Depth + 1))
+       return true;
+ 
+     Known = KnownHi.concat(KnownLo);
+@@ -3385,30 +3394,48 @@ bool TargetLowering::SimplifyDemandedBits(
+   case ISD::FCOPYSIGN: {
+     SDValue Op0 = Op.getOperand(0);
+     SDValue Op1 = Op.getOperand(1);
++    EVT SVT0 = Op0.getValueType().getScalarType();
++    EVT SVT1 = Op1.getValueType().getScalarType();
+ 
+     unsigned BitWidth0 = Op0.getScalarValueSizeInBits();
+     unsigned BitWidth1 = Op1.getScalarValueSizeInBits();
+     APInt SignMask0 = APInt::getSignMask(BitWidth0);
+-    APInt SignMask1 = APInt::getSignMask(BitWidth1);
+-
+-    if (!DemandedBits.intersects(SignMask0))
++    // The sign of a ppc_fp128 is that of its high-order double, which is bit
++    // 63 of its integer view on little-endian targets.
++    APInt SignMask1 = SVT1 == MVT::ppcf128 && IsLE
++                          ? APInt::getOneBitSet(BitWidth1, 63)
++                          : APInt::getSignMask(BitWidth1);
++
++    // A copysign of a ppc_fp128 may change the signs of both of its doubles,
++    // depending on the sign of its high-order double, so every bit of the
++    // result depends on the sign operand, and its low-order double also on the
++    // sign of its high-order double.
++    bool IsPPCF128 = SVT0 == MVT::ppcf128;
++    if (!IsPPCF128 && !DemandedBits.intersects(SignMask0))
+       return TLO.CombineTo(Op, Op0);
+ 
+-    if (SimplifyDemandedBits(Op0, ~SignMask0 & DemandedBits, DemandedElts,
+-                             Known, TLO, Depth + 1) ||
++    APInt DemandedBits0 =
++        IsPPCF128 ? APInt::getAllOnes(BitWidth0) : ~SignMask0 & DemandedBits;
++    if (SimplifyDemandedBits(Op0, DemandedBits0, DemandedElts, Known, TLO,
++                             Depth + 1) ||
+         SimplifyDemandedBits(Op1, SignMask1, DemandedElts, Known2, TLO,
+                              Depth + 1))
+       return true;
+ 
+-    if (Known2.isNonNegative())
++    if (Known2.Zero.intersects(SignMask1))
+       return TLO.CombineTo(
+           Op, TLO.DAG.getNode(ISD::FABS, dl, VT, Op0, Op->getFlags()));
+ 
+-    if (Known2.isNegative())
++    if (Known2.One.intersects(SignMask1))
+       return TLO.CombineTo(
+           Op, TLO.DAG.getNode(ISD::FNEG, dl, VT,
+                               TLO.DAG.getNode(ISD::FABS, SDLoc(Op0), VT, Op0)));
+ 
++    if (IsPPCF128) {
++      Known.resetAll();
++      break;
++    }
++
+     Known.Zero &= ~SignMask0;
+     Known.One &= ~SignMask0;
+     break;

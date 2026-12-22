@@ -311,6 +311,7 @@ _IBM128_TESTS = {
     "ibm128_add": "3",
     "ibm128_arith_limits": "ok",
     "ibm128_bit_cast": "ok",
+    "ibm128_by_value": "ok",
     "ibm128_bytes": "ok",
     "ibm128_floattitf": "ok",
     "ibm128_fixunstfti": "ffffffffffffff 0",
@@ -322,6 +323,7 @@ _IBM128_TESTS = {
 
 # The bugs that these cover are in optimizations, or need constant folding.
 _IBM128_O2_TESTS = [
+    "ibm128_by_value",
     "ibm128_bytes",
     "ibm128_ldexp",
     "ibm128_sign",
