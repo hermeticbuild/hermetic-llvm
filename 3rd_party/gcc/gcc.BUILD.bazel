@@ -699,6 +699,14 @@ libstdcxx_cxxconfig_header(
     use_dual_abi = libstdcxx_use_dual_abi(),
 )
 
+# Keep platform selection off the public directory so a top-level request
+# evaluates the platform predicates only after configuration trimming.
+filegroup(
+    name = "public_header_sources",
+    srcs = _PUBLIC_HEADERS.srcs,
+    visibility = ["//visibility:private"],
+)
+
 # Generated/configured headers must precede raw GCC headers, matching the
 # include overlay order from libstdc++-v3/include/Makefile.am.
 copy_to_directory(
@@ -706,7 +714,8 @@ copy_to_directory(
     srcs = [
         ":cxxconfig_h",
         ":gthr_headers",
-    ] + _PUBLIC_HEADERS.srcs,
+        ":public_header_sources",
+    ],
     allow_overwrites = True,
     replace_prefixes = _PUBLIC_HEADERS.destinations,
     root_paths = [
