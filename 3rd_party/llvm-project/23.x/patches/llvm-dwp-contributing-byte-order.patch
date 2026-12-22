@@ -1,0 +1,70 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255212
+(d94659768, [llvm-dwp] Take the output format from the first input
+with units).
+
+llvm-dwp took the byte order, ELF machine and OS/ABI of the package from its
+first input even if that had no units, so an empty big-endian .dwo followed by
+little-endian ones produced a package with no readable units. Take them from
+the first input with units, and reject inputs with units in the other byte
+order.
+
+diff --git a/llvm/lib/DWP/DWP.cpp b/llvm/lib/DWP/DWP.cpp
+index bd4afbfcc..c9042cd84 100644
+--- a/llvm/lib/DWP/DWP.cpp
++++ b/llvm/lib/DWP/DWP.cpp
+@@ -761,6 +761,7 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+   uint16_t Version = 0;
+   uint32_t IndexVersion = 0;
+   StringRef FirstInput;
++  bool IsLittleEndian = true;
+   bool AnySectionOverflow = false;
+ 
+   DWPStringPool Strings(Out);
+@@ -770,8 +771,6 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+ 
+   std::deque<SmallString<32>> UncompressedSections;
+ 
+-  bool MachineSet = false;
+-
+   for (const auto &Input : Inputs) {
+     auto ErrOrObj = object::ObjectFile::createObjectFile(Input);
+     if (!ErrOrObj) {
+@@ -784,16 +783,13 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+     auto &Obj = *ErrOrObj->getBinary();
+     Objects.push_back(std::move(*ErrOrObj));
+ 
+-    // Set output format metadata from the first input file.
+-    if (!MachineSet) {
+-      if (auto *ELFObj = dyn_cast<ELFObjectFileBase>(&Obj)) {
+-        Out.setMachine(ELFObj->getEMachine());
+-        Out.setOSABI(ELFObj->getEIdentOSABI());
+-      } else if (Obj.isWasm()) {
+-        Out.setIsWASM(true);
+-      }
++    // Set output format metadata from the first input with units.
++    if (Version == 0) {
++      auto *ELFObj = dyn_cast<ELFObjectFileBase>(&Obj);
++      Out.setMachine(ELFObj ? ELFObj->getEMachine() : 0);
++      Out.setOSABI(ELFObj ? ELFObj->getEIdentOSABI() : 0);
++      Out.setIsWASM(Obj.isWasm());
+       Out.setIsLittleEndian(Obj.isLittleEndian());
+-      MachineSet = true;
+     }
+ 
+     UnitIndexEntry CurEntry = {};
+@@ -832,6 +828,15 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+       Version = Header.Version;
+       IndexVersion = Version < 5 ? 2 : 5;
+       FirstInput = Input;
++      IsLittleEndian = Obj.isLittleEndian();
++    } else if (IsLittleEndian != Obj.isLittleEndian()) {
++      auto ByteOrder = [](bool IsLE) {
++        return IsLE ? "little-endian" : "big-endian";
++      };
++      return make_error<DWPError>("incompatible byte order: " + Input + " (" +
++                                  ByteOrder(Obj.isLittleEndian()) + ") and " +
++                                  FirstInput.str() + " (" +
++                                  ByteOrder(IsLittleEndian) + ")");
+     } else if (Version != Header.Version) {
+       return make_error<DWPError>(
+           "incompatible DWARF compile unit version: " + Input + " (version " +
