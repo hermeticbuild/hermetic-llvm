@@ -61,6 +61,8 @@ _LLVM_21_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/21.x/patches:llvm-bazel-windows-arm64-config.patch",
     "//3rd_party/llvm-project/21.x/patches:llvm-compression-defines.patch",
     "//3rd_party/llvm-project/21.x/patches:apfloat-ppc-double-double-integer-conversions.patch",
+    # Pending upstream; LLVM 24 needs it too.
+    "//3rd_party/llvm-project/21.x/patches:clang-ppcf128-bit-cast-byte-order.patch",
 ] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
 
 _LLVM_22_SOURCE_PATCHES = [
@@ -84,6 +86,8 @@ _LLVM_22_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
     # Pending upstream.
     "//3rd_party/llvm-project/x.x/patches:apfloat-ppc-double-double-to-integer-sum.patch",
+    # Pending upstream; LLVM 24 needs it too.
+    "//3rd_party/llvm-project/22.x/patches:clang-ppcf128-bit-cast-byte-order.patch",
 ] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
 
 _LLVM_23_SOURCE_PATCHES = [
@@ -100,6 +104,8 @@ _LLVM_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:sdag-ppcf128-constant-bitcast.patch",
     # Pending upstream; LLVM 24 needs it too.
     "//3rd_party/llvm-project/x.x/patches:apfloat-ppc-double-double-to-integer-sum.patch",
+    # Pending upstream; LLVM 24 needs it too, rebased.
+    "//3rd_party/llvm-project/23.x/patches:clang-ppcf128-bit-cast-byte-order.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-macho-arm64e-x1.patch",
     "//3rd_party/llvm-project/x.x/patches:clang-bazel-static-windows.patch",
     "//3rd_party/llvm-project/x.x/patches:libcxx-vcruntime-nothrow.patch",
@@ -135,7 +141,8 @@ _LLVM_PATCHES_BY_MAJOR = {
     # LLVM 24 also restricts known bits deductions to verified FP formats and
     # keeps the doubles of a ppc_fp128 constant bitcast in order.
     24: [
-        patch
+        # The clang-ppcf128-bit-cast-byte-order patch is rebased onto LLVM 24.
+        "//3rd_party/llvm-project/x.x/patches:clang-ppcf128-bit-cast-byte-order.patch" if patch == "//3rd_party/llvm-project/23.x/patches:clang-ppcf128-bit-cast-byte-order.patch" else patch
         for patch in _LLVM_23_SOURCE_PATCHES
         if patch not in (
             "//3rd_party/llvm-project/x.x/patches:llvm-macho-arm64e-x1.patch",
