@@ -64,6 +64,7 @@ _LLVM_21_SOURCE_PATCHES = [
     # Pending upstream; LLVM 24 needs it too.
     "//3rd_party/llvm-project/21.x/patches:clang-ppcf128-bit-cast-byte-order.patch",
     "//3rd_party/llvm-project/21.x/patches:sdag-ppcf128-fabs.patch",
+    "//3rd_party/llvm-project/21.x/patches:apfloat-ppcf128-scalbn-inf.patch",
 ] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
 
 _LLVM_22_SOURCE_PATCHES = [
@@ -90,6 +91,7 @@ _LLVM_22_SOURCE_PATCHES = [
     # Pending upstream; LLVM 24 needs it too.
     "//3rd_party/llvm-project/22.x/patches:clang-ppcf128-bit-cast-byte-order.patch",
     "//3rd_party/llvm-project/22.x/patches:sdag-ppcf128-fabs.patch",
+    "//3rd_party/llvm-project/x.x/patches:apfloat-ppcf128-scalbn-inf.patch",
 ] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
 
 _LLVM_23_SOURCE_PATCHES = [
@@ -109,6 +111,7 @@ _LLVM_23_SOURCE_PATCHES = [
     # Pending upstream; LLVM 24 needs it too, rebased.
     "//3rd_party/llvm-project/23.x/patches:clang-ppcf128-bit-cast-byte-order.patch",
     "//3rd_party/llvm-project/23.x/patches:sdag-ppcf128-fabs.patch",
+    "//3rd_party/llvm-project/x.x/patches:apfloat-ppcf128-scalbn-inf.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-macho-arm64e-x1.patch",
     "//3rd_party/llvm-project/x.x/patches:clang-bazel-static-windows.patch",
     "//3rd_party/llvm-project/x.x/patches:libcxx-vcruntime-nothrow.patch",
@@ -143,7 +146,7 @@ _LLVM_PATCHES_BY_MAJOR = {
     # dsymutil determinism fixes and the llvm-dwp big-endian fix.
     # LLVM 24 also restricts known bits deductions to verified FP formats,
     # keeps the doubles of a ppc_fp128 constant bitcast in order and has the
-    # ppc_fp128 fabs fix.
+    # ppc_fp128 fabs and scalbn fixes.
     24: [
         # The clang-ppcf128-bit-cast-byte-order patch is rebased onto LLVM 24.
         "//3rd_party/llvm-project/x.x/patches:clang-ppcf128-bit-cast-byte-order.patch" if patch == "//3rd_party/llvm-project/23.x/patches:clang-ppcf128-bit-cast-byte-order.patch" else patch
@@ -159,6 +162,7 @@ _LLVM_PATCHES_BY_MAJOR = {
             "//3rd_party/llvm-project/23.x/patches:knownfpclass-verified-semantics.patch",
             "//3rd_party/llvm-project/x.x/patches:sdag-ppcf128-constant-bitcast.patch",
             "//3rd_party/llvm-project/23.x/patches:sdag-ppcf128-fabs.patch",
+            "//3rd_party/llvm-project/x.x/patches:apfloat-ppcf128-scalbn-inf.patch",
         )
     ],
 }
