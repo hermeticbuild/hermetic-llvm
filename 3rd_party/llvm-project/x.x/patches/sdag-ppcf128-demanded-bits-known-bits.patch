@@ -1,0 +1,30 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255430
+(d52c64e02, [SelectionDAG] Fix demanded bits of ppc_fp128 on
+little-endian targets).
+
+Only the computeKnownBits part: on little-endian targets, take operand 1 of a
+ppc_fp128 BUILD_PAIR, its high-order double, for the low 64 bits.
+computeKnownBits handles BUILD_PAIR since llvm/llvm-project@f47c2807a, so only
+LLVM 24 needs it.
+
+diff --git a/llvm/lib/CodeGen/SelectionDAG/SelectionDAG.cpp b/llvm/lib/CodeGen/SelectionDAG/SelectionDAG.cpp
+index a98ab5dee..29f2ab03b 100644
+--- a/llvm/lib/CodeGen/SelectionDAG/SelectionDAG.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/SelectionDAG.cpp
+@@ -4382,10 +4382,13 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
+     break;
+   }
+   case ISD::BUILD_PAIR: {
+-    // Operand 0 is the low half and operand 1 the high half,
++    // Operand 0 is the low half, except that the operand 0 of a ppc_fp128 is
++    // its low-order double, which is the high half on little-endian targets.
+     // KnownBits::concat places its argument in the low bits.
+-    Known = computeKnownBits(Op.getOperand(0), Depth + 1);
+-    Known2 = computeKnownBits(Op.getOperand(1), Depth + 1);
++    unsigned LoIdx =
++        Op.getValueType() == MVT::ppcf128 && getDataLayout().isLittleEndian();
++    Known = computeKnownBits(Op.getOperand(LoIdx), Depth + 1);
++    Known2 = computeKnownBits(Op.getOperand(1 - LoIdx), Depth + 1);
+     Known = Known2.concat(Known);
+     break;
+   }
