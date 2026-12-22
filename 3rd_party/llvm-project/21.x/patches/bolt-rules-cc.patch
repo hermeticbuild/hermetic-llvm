@@ -1,0 +1,6 @@
+--- a/bolt/BUILD.bazel
++++ b/bolt/BUILD.bazel
+@@ -5,2 +5,3 @@
+ load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
++load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+ load(":targets.bzl", "bolt_targets")

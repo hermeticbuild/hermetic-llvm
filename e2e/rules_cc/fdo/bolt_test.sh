@@ -16,3 +16,7 @@ check_calls() {
 
 check_calls "$4" 3
 check_calls "$5" 1
+awk '$2 == "main" && $5 ~ /^mark(\/[0-9]+)?$/ { calls += $NF }
+     END { exit calls != 4 }' "$6"
+LC_ALL=C sort -c "$4"
+LC_ALL=C sort -c "$5"

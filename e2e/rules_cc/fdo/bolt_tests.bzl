@@ -4,6 +4,7 @@ load("@bazel_features//:features.bzl", "bazel_features")
 load("@llvm//rules/experimental:llvm_bolt_binary.bzl", "llvm_bolt_binary")
 load("@llvm//rules/experimental:llvm_bolt_profile.bzl", "llvm_bolt_profile")
 load("@llvm//rules/experimental:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules/experimental:llvm_workload.bzl", "llvm_workload")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":failure_test.bzl", "failure_test")
@@ -73,6 +74,20 @@ def bolt_tests(*, compatible):
         tags = ["manual"],
     )
 
+    cc_binary(
+        name = "bolt_process",
+        srcs = ["bolt_process.c"],
+        features = ["emit_relocs"],
+        target_compatible_with = compatible,
+    )
+    llvm_workload(name = "fork_and_exec")
+    llvm_bolt_profile(
+        name = "process_counts",
+        program = "bolt_process",
+        workloads = ["fork_and_exec"],
+        tags = ["manual"],
+    )
+
     sh_test(
         name = "bolt_test",
         size = "small",
@@ -83,8 +98,9 @@ def bolt_tests(*, compatible):
             "$(rootpath :bolt_reuse)",
             "$(rootpath :bolt_counts)",
             "$(rootpath :bolt_export)",
+            "$(rootpath :process_counts)",
         ],
-        data = ["bolt_release", "bolt_after_fdo", "bolt_reuse", "bolt_counts", "bolt_export"],
+        data = ["bolt_release", "bolt_after_fdo", "bolt_reuse", "bolt_counts", "bolt_export", "process_counts"],
         tags = ["manual"],
         target_compatible_with = compatible,
     )

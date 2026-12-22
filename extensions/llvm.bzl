@@ -23,6 +23,8 @@ _DEFAULT_SOURCE_PATCHES = [
 ]
 
 _BEFORE_23_SOURCE_PATCHES = [
+    # https://github.com/llvm/llvm-project/commit/7ce49b34caa760403784fe2d541bf9feca4743a2
+    "//3rd_party/llvm-project/before23.x/patches:bolt-rewrite-targets.patch",
     "//3rd_party/llvm-project/before23.x/patches:llvm-extra.patch",
     "//3rd_party/llvm-project/before23.x/patches:llvm-bzl-library.patch",
     "//3rd_party/llvm-project/before23.x/patches:llvm-cov-multicall.patch",
@@ -37,6 +39,7 @@ _BEFORE_23_SOURCE_PATCHES = [
 ]
 
 _LLVM_21_SOURCE_PATCHES = [
+    "//3rd_party/llvm-project/21.x/patches:bolt-rules-cc.patch",
     "//3rd_party/llvm-project/21.x/patches:lld-coff-thinlto-lazy-index.patch",
     "//3rd_party/llvm-project/21.x/patches:lld-coff-lto-weak-alias-prevailing.patch",
     "//3rd_party/llvm-project/21.x/patches:llvm-link-multicall.patch",

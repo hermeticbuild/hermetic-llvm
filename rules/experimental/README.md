@@ -488,7 +488,10 @@ because it measures branches in the actual machine code of one executable.
   not rewrite the `.so` files. Check [runfiles and library lookup](#packaging-optimized-linux-executables)
   even when training succeeds.
 * **Training.** Workload collection needs Bazel 9+ and a worker that can
-  execute the target with `/proc/self/exe` available. It uses software
+  execute the target with `/proc/self/exe` and `/proc/self/fd` available.
+  Leave file descriptor 9 open for the output directory. Wait for children
+  before returning so plain forks can share counters. A child that executes
+  the instrumented binary again writes a separate profile. It uses software
   instrumentation, so no hardware counters are needed. The tools build
   from LLVM source on demand and can run on a different OS or CPU.
 * **Startup order.** BOLT reorders functions after the linker applies an
@@ -614,8 +617,8 @@ an optimized target named `:release`.
   finds the library, the loader fails before the program starts.
 * During **BOLT training only**, the `BoltTrain` action points
   `RUNFILES_DIR` at the original program's runfiles and adds its shared
-  library directories to `LD_LIBRARY_PATH`. The shipped executable gets
-  no such adjustment.
+  library directories (including runfiles symlinks) to `LD_LIBRARY_PATH`.
+  The shipped executable gets no such adjustment.
 
 If `bazel run` fails, inspect the wrapper executable with
 `llvm-readelf -d`. Compare the required library names (`NEEDED`) and

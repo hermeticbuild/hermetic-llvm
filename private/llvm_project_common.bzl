@@ -4,13 +4,15 @@ BOLT_RUNTIME_BUILD = Label("//3rd_party/llvm-project/x.x/bolt:runtime.BUILD.baze
 
 _MAX_OVERLAY_DIRECTORIES = 1000000
 
-def add_bolt_runtime(rctx):
-    # A Git or local override may already supply its own runtime package.
+def _add_bolt_runtime(rctx):
+    # A new //bolt/runtime package would hide sources from //bolt. Keep
+    # upstream's package boundaries intact, including for source overrides.
     if not rctx.path("bolt/runtime/instr.cpp").exists:
         return
-    if rctx.path("bolt/runtime/BUILD.bazel").exists or rctx.path("bolt/runtime/BUILD").exists:
-        return
-    rctx.file("bolt/runtime/BUILD.bazel", rctx.read(BOLT_RUNTIME_BUILD), executable = False)
+    package = "hermetic_llvm_bolt_runtime/"
+    for name in ["instr.cpp", "common.h", "config.h.in", "sys_aarch64.h", "sys_x86_64.h"]:
+        rctx.symlink(rctx.path("bolt/runtime/" + name), package + name)
+    rctx.file(package + "BUILD.bazel", rctx.read(BOLT_RUNTIME_BUILD), executable = False)
 
 def default_source_excludes():
     excludes = [
@@ -129,6 +131,7 @@ def _expose_third_party_build_files(rctx):
     rctx.file("utils/bazel/third_party_build/BUILD.bazel", """exports_files(["pfm.BUILD"])\n""", executable = False)
 
 def write_llvm_project_files(rctx):
+    _add_bolt_runtime(rctx)
     _expose_third_party_build_files(rctx)
     rctx.file("BUILD.bazel", """\
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
