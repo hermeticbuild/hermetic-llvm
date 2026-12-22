@@ -59,6 +59,7 @@ _LLVM_21_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/21.x/patches:llvm-bazel-blake3-windows-gnu.patch",
     "//3rd_party/llvm-project/21.x/patches:llvm-bazel-windows-arm64-config.patch",
     "//3rd_party/llvm-project/21.x/patches:llvm-compression-defines.patch",
+    "//3rd_party/llvm-project/21.x/patches:apfloat-double-convert-from-apint.patch",
 ] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
 
 _LLVM_22_SOURCE_PATCHES = [
