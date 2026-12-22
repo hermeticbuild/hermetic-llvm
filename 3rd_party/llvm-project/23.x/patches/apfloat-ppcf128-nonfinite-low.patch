@@ -1,0 +1,32 @@
+Backport of llvm/llvm-project@0a4504bd9 ([APFloat] Ignore non-finite
+low-order value of ppc_fp128 (#232031)). The low-order double of a
+ppc_fp128 is not significant when it is not finite, but APFloat added it in
+when it converted to the legacy 106-bit format, as it does to divide, so
+Clang folded (1, inf) / 1 to infinity rather than to 1, and with assertions
+enabled a signaling NaN low-order double crashed. LLVM 24 has it.
+
+diff --git a/llvm/lib/Support/APFloat.cpp b/llvm/lib/Support/APFloat.cpp
+index 7323f5c37675..12b0fa789f24 100644
+--- a/llvm/lib/Support/APFloat.cpp
++++ b/llvm/lib/Support/APFloat.cpp
+@@ -3813,11 +3813,15 @@ void IEEEFloat::initFromPPCDoubleDoubleLegacyAPInt(const APInt &api) {
+   // Unless we have a special case, add in second double.
+   if (isFiniteNonZero()) {
+     IEEEFloat v(APFloatBase::semIEEEdouble, APInt(64, i2));
+-    fs = v.convert(APFloatBase::semPPCDoubleDoubleLegacy, rmNearestTiesToEven,
+-                   &losesInfo);
+-    assert(fs == opOK && !losesInfo);
+-
+-    add(v, rmNearestTiesToEven);
++    // The first double determines the category, so ignore a non-canonical
++    // second double.
++    if (v.isFinite()) {
++      fs = v.convert(APFloatBase::semPPCDoubleDoubleLegacy, rmNearestTiesToEven,
++                     &losesInfo);
++      assert(fs == opOK && !losesInfo);
++
++      add(v, rmNearestTiesToEven);
++    }
+   }
+ }
+ 
