@@ -8,6 +8,30 @@ visibility("private")
 
 _RUNNER = Label("//rules/private/fdo:runner_type")
 
+WINDOWS_CONSTRAINT_ATTR = attr.label(default = "@platforms//os:windows")
+
+def adjacent_dlls(ctx, target, executable):
+    """Return runtime DLLs staged alongside a Windows executable.
+
+    Args:
+        ctx: Rule context carrying the private _windows constraint attribute.
+        target: Configured target owning executable and its default runfiles.
+        executable: Executable File whose directory is searched for sibling DLLs.
+
+    Returns:
+        List of .dll File objects in executable.dirname, or [] off Windows.
+    """
+    if not ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo]):
+        return []
+    runfiles = target[DefaultInfo].default_runfiles
+    if not runfiles:
+        return []
+    return [
+        f
+        for f in runfiles.files.to_list()
+        if f.extension.lower() == "dll" and f.dirname == executable.dirname
+    ]
+
 _TargetInfo = provider(
     doc = "Target settings used to check training and profile use.",
     fields = {
@@ -40,6 +64,10 @@ def _collect_profiles_impl(ctx):
         if library.label not in program[_TargetInfo].libraries:
             fail("%s must list %s in dynamic_deps" % (program.label, library.label))
 
+    # Isolated Windows training actions only stage program runfiles under
+    # <exe>.runfiles/, so pass sibling DLLs directly to keep them next to exe.
+    dlls = adjacent_dlls(ctx, program, ctx.executable.program)
+
     # Keep images separate (%m). Temporal profiles cannot merge at runtime,
     # so separate processes of the same image must also write distinct files.
     temporal = not ctx.attr.native_base_profile and ctx.attr._instrumentation[BuildSettingInfo].value == "ir_temporal"
@@ -58,7 +86,7 @@ def _collect_profiles_impl(ctx):
         args.add_all(workload.args, expand_directories = False)
         ctx.actions.run(
             executable = ctx.executable.program,
-            inputs = workload.inputs,
+            inputs = depset(dlls, transitive = [workload.inputs]),
             outputs = [directory],
             arguments = [args],
             # Keep training unmapped until Bazel can map paths in action env.
@@ -83,6 +111,7 @@ collect_profiles = rule(
         ),
         "workloads": attr.label_list(mandatory = True, allow_empty = False, providers = [WorkloadInfo]),
         "_instrumentation": attr.label(default = "//config:fdo_instrumentation"),
+        "_windows": WINDOWS_CONSTRAINT_ATTR,
     },
     provides = [RawProfilesInfo],
     toolchains = [_RUNNER],

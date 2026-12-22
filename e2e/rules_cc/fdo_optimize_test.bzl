@@ -120,6 +120,30 @@ windows_msvc_fdo_instrument_frontend_test = analysistest.make(
     }),
 )
 
+def _msvc_fdo_dll_binary_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    exe = target[DefaultInfo].files_to_run.executable
+    for label, runfiles in (
+        ("default_runfiles", target[DefaultInfo].default_runfiles),
+        ("data_runfiles", target[DefaultInfo].data_runfiles),
+    ):
+        adjacent = {
+            f.basename: True
+            for f in runfiles.files.to_list()
+            if f.dirname == exe.dirname
+        }
+        for dll in ctx.attr.expected_dlls:
+            if dll not in adjacent:
+                fail("%s missing sibling %s next to %s (found %s)" % (label, dll, exe.path, sorted(adjacent)))
+    return analysistest.end(env)
+
+windows_msvc_fdo_dll_binary_test = analysistest.make(
+    _msvc_fdo_dll_binary_test_impl,
+    attrs = {"expected_dlls": attr.string_list(mandatory = True)},
+    config_settings = _WINDOWS_MSVC_SETTINGS,
+)
+
 windows_msvc_cs_fdo_instrument_test = analysistest.make(
     _msvc_fdo_instrument_test_impl,
     attrs = {

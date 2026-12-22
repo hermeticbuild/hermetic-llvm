@@ -1,5 +1,6 @@
 """Build the executable variant of a profiled target."""
 
+load(":collect_profiles.bzl", "WINDOWS_CONSTRAINT_ATTR", "adjacent_dlls")
 load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs", "optimized_target", "profile_output_groups")
 load(":transitions.bzl", "prepare")
 
@@ -11,10 +12,17 @@ def _fdo_binary_impl(ctx):
     name = ctx.label.name
     if executable.extension == "exe" and not name.endswith(".exe"):
         name += ".exe"
-    output = ctx.actions.declare_file(name)
+    dlls = adjacent_dlls(ctx, target, executable)
+    output = ctx.actions.declare_file(ctx.label.name + "/" + executable.basename) if dlls else ctx.actions.declare_file(name)
     ctx.actions.symlink(output = output, target_file = executable, is_executable = True)
+    additional_runfiles = [output]
+    for dll in dlls:
+        out_dll = ctx.actions.declare_file(dll.basename, sibling = output)
+        ctx.actions.symlink(output = out_dll, target_file = dll)
+        additional_runfiles.append(out_dll)
+    runfiles = ctx.runfiles(additional_runfiles).merge(target[DefaultInfo].default_runfiles)
     providers = [
-        DefaultInfo(executable = output, runfiles = target[DefaultInfo].default_runfiles),
+        DefaultInfo(executable = output, runfiles = runfiles),
         profile_output_groups(ctx),
     ]
     if RunEnvironmentInfo in target:
@@ -23,7 +31,7 @@ def _fdo_binary_impl(ctx):
 
 _fdo_binary = rule(
     implementation = _fdo_binary_impl,
-    attrs = fdo_rule_attrs(executable = True),
+    attrs = fdo_rule_attrs(executable = True) | {"_windows": WINDOWS_CONSTRAINT_ATTR},
     cfg = prepare,
     executable = True,
 )

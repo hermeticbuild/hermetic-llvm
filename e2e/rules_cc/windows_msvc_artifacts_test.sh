@@ -256,8 +256,10 @@ for artifact_key in ${ARTIFACTS}; do
       if [[ "${basename}" == fdo_instrument_main.exe ]]; then
         found_fdo_instrument=1
       else
-        grep -a -Fq "cs_fdo_profiles/default_%m.profraw" "${artifact}" ||
+        if ! grep -a -Fq "cs_fdo_profiles/default_%m.profraw" "${artifact}" &&
+          ! grep -a -Fq 'cs_fdo_profiles\default_%m.profraw' "${artifact}"; then
           fail "ThinLTO CS-FDO binary lost __llvm_profile_filename path: ${artifact}"
+        fi
         found_cs_fdo_instrument=1
       fi
       ;;
@@ -317,7 +319,9 @@ done
 [[ "${found_thinlto}" == 1 ]] || fail "missing ThinLTO behavior executable"
 [[ "${found_fdo_instrument}" == 1 ]] || fail "missing FDO-instrumented executable"
 [[ "${found_cs_fdo_instrument}" == 1 ]] || fail "missing CS-FDO-instrumented executable"
-[[ "${found_cs_fdo_optimize}" == 1 ]] || fail "missing CS-FDO-optimized executable"
+if [[ "${EXPECT_CS_FDO_OPTIMIZE:-1}" == 1 ]]; then
+  [[ "${found_cs_fdo_optimize}" == 1 ]] || fail "missing CS-FDO-optimized executable"
+fi
 [[ "${found_dll_consumer}" == 1 ]] || fail "missing DLL consumer executable"
 [[ "${found_import_library}" == 1 ]] || fail "missing declared import library"
 [[ "${found_pdb}" == 1 ]] || fail "missing declared PDB"

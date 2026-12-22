@@ -85,14 +85,39 @@ expect_failure \
   --platforms=@llvm//platforms:windows_x86_64_msvc \
   //:windows_msvc_unsupported_feature_probe
 
+fdo_analysis_targets=(
+  //:fdo_optimize_test
+  //:windows_msvc_cs_fdo_instrument_test
+  //:windows_msvc_fdo_dll_binary_test
+  //:windows_msvc_fdo_instrument_frontend_test
+  //:windows_msvc_fdo_instrument_temporal_test
+)
+if [[ -z "$(bazel --bazelrc=.bazelrc query 'attr("target_compatible_with", "@platforms//:incompatible", //:cs_fdo_optimize_test)')" ]]; then
+  fdo_analysis_targets+=(//:cs_fdo_optimize_test)
+fi
+
 bazel --bazelrc=.bazelrc build \
   "${common_flags[@]}" \
   --platforms=@llvm//platforms:windows_x86_64_msvc \
-  //:fdo_optimize_test \
-  //:cs_fdo_optimize_test \
-  //:windows_msvc_cs_fdo_instrument_test \
-  //:windows_msvc_fdo_instrument_frontend_test \
-  //:windows_msvc_fdo_instrument_temporal_test
+  "${fdo_analysis_targets[@]}"
+
+fdo_train_aquery="$(bazel --bazelrc=.bazelrc aquery \
+  "${common_flags[@]}" \
+  --platforms=@llvm//platforms:windows_x86_64_msvc \
+  --extra_execution_platforms=@platforms//host,@llvm//platforms:windows_x86_64_msvc \
+  'mnemonic("FdoTrain", deps(//:windows_msvc_fdo_dll_training))')"
+fdo_train_exe_dir="$(grep -m1 -Eo 'bazel-out/[^], ]+/bin/windows_msvc_fdo_dll_driver\.exe' <<<"$fdo_train_aquery")"
+fdo_train_exe_dir="${fdo_train_exe_dir%/windows_msvc_fdo_dll_driver.exe}"
+if [[ -z "${fdo_train_exe_dir}" ]]; then
+  echo >&2 "FdoTrain action did not reference windows_msvc_fdo_dll_driver.exe"
+  exit 1
+fi
+for dll in cxx_shared_library.dll windows_add.dll windows_explicit_def.dll; do
+  if ! grep -Fq "${fdo_train_exe_dir}/${dll}" <<<"$fdo_train_aquery"; then
+    echo >&2 "FdoTrain action is missing adjacent DLL input: ${fdo_train_exe_dir}/${dll}"
+    exit 1
+  fi
+done
 
 bazel --bazelrc=.bazelrc build \
   "${common_flags[@]}" \

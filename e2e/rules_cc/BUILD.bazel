@@ -3,6 +3,9 @@ load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//:defs.bzl", "exec_test")
 load("@llvm//3rd_party/gcc:version.bzl", "DEFAULT_GCC_VERSION", "libstdcxx_constraint_value")
+load("@llvm//rules/experimental:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules/experimental:llvm_fdo_profile.bzl", "llvm_fdo_profile")
+load("@llvm//rules/experimental:llvm_workload.bzl", "llvm_workload")
 load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_import.bzl", "cc_import")
@@ -62,6 +65,7 @@ load(
     "fdo_optimize_test",
     "windows_msvc_cs_fdo_instrument_test",
     "windows_msvc_cs_fdo_optimize_test",
+    "windows_msvc_fdo_dll_binary_test",
     "windows_msvc_fdo_instrument_frontend_test",
     "windows_msvc_fdo_instrument_temporal_test",
 )
@@ -2290,6 +2294,7 @@ _WINDOWS_MSVC_MTD_ARTIFACTS = [
         data = [name],
         env = {
             "ARTIFACTS": "$(rlocationpaths :{})".format(name),
+            "EXPECT_CS_FDO_OPTIMIZE": "1" if bazel_features.cc.supports_starlarkified_toolchains else "0",
             "LLVM_AR": "$(rlocationpath @llvm//tools:llvm-ar)",
             "LLVM_NM": "$(rlocationpath @llvm//tools:llvm-nm)",
             "LLVM_READOBJ": "$(rlocationpath @llvm//tools:llvm-readobj)",
@@ -2348,6 +2353,65 @@ windows_msvc_cs_fdo_instrument_test(
     target_under_test = "fdo_optimize_probe",
 )
 
+cc_binary(
+    name = "windows_msvc_fdo_dll_driver",
+    testonly = True,
+    srcs = ["profile_main.cc"],
+    data = [":windows_explicit_def.dll"],
+    dynamic_deps = [":cxx_shared_library"],
+    tags = ["manual"],
+    target_compatible_with = [
+        "@llvm//constraints/windows/abi:msvc",
+        "@platforms//os:windows",
+    ],
+    deps = [
+        ":cxx_shared_library_lib",
+        ":windows_add_import",
+    ],
+)
+
+llvm_workload(
+    name = "windows_msvc_fdo_dll_workload",
+)
+
+llvm_fdo_profile(
+    name = "windows_msvc_fdo_dll_training",
+    testonly = True,
+    program = ":windows_msvc_fdo_dll_driver",
+    tags = ["manual"],
+    target_compatible_with = [
+        "@llvm//constraints/windows/abi:msvc",
+        "@platforms//os:windows",
+    ],
+    workloads = [":windows_msvc_fdo_dll_workload"],
+)
+
+llvm_fdo_binary(
+    name = "windows_msvc_fdo_dll_optimized",
+    testonly = True,
+    profile = ":fdo_optimize_profile_data",
+    tags = ["manual"],
+    target = ":windows_msvc_fdo_dll_driver",
+    target_compatible_with = [
+        "@llvm//constraints/windows/abi:msvc",
+        "@platforms//os:windows",
+    ],
+)
+
+windows_msvc_fdo_dll_binary_test(
+    name = "windows_msvc_fdo_dll_binary_test",
+    expected_dlls = [
+        "cxx_shared_library.dll",
+        "windows_add.dll",
+        "windows_explicit_def.dll",
+    ],
+    tags = [
+        "analysis",
+        "manual",
+    ],
+    target_under_test = "windows_msvc_fdo_dll_optimized",
+)
+
 test_suite(
     name = "windows_msvc_artifacts_matrix",
     tags = ["manual"],
@@ -2357,6 +2421,7 @@ test_suite(
     ] + [
         ":windows_msvc_cs_fdo_instrument_test",
         ":windows_msvc_cs_fdo_optimize_test",
+        ":windows_msvc_fdo_dll_binary_test",
         ":windows_msvc_fdo_instrument_frontend_test",
         ":windows_msvc_fdo_instrument_temporal_test",
     ],
