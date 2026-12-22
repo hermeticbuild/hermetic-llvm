@@ -399,7 +399,12 @@ _PUBLIC_HEADERS = {
 }
 
 def libstdcxx_public_headers():
-    """Return the selected files and their destinations in the include tree."""
+    """Return the selected files and their destinations in the include tree.
+
+    Returns:
+        A struct with the standalone header declarations, selected source
+        labels, and rename patterns for the installed tree.
+    """
     headers = _PUBLIC_HEADERS.values()
 
     # copy_to_directory serializes every rename into the action. Patterns
