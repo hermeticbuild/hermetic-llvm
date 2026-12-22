@@ -40,4 +40,6 @@ same_object_test = rule(
         "object": attr.label(allow_single_file = [".o"], mandatory = True),
         "via": attr.label_list(allow_empty = False),
     },
+    # The result script can run on the host even when the CRT is cross-compiled.
+    exec_groups = {"test": exec_group()},
 )
