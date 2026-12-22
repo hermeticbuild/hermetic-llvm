@@ -316,6 +316,7 @@ _IBM128_TESTS = {
     "ibm128_fixunstfti": "ffffffffffffff 0",
     "ibm128_fix_limits": "ok",
     "ibm128_ldexp": "ok",
+    "ibm128_nonfinite_low": "ok",
     "ibm128_sign": "ok",
 }
 
