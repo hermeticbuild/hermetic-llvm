@@ -1,0 +1,488 @@
+Backport of llvm/llvm-project@45f3263c6 ([APFloat] Properly implement
+DoubleAPFloat::convertFromAPInt), 0a23b22d1 ([APFloat] Properly implement
+DoubleAPFloat::roundToIntegral) and the conversion to integers from
+e722ef495 (Reapply "[APFloat] Properly implement
+DoubleAPFloat::convertToSignExtendedInteger"). LLVM 21 converted between
+integers and ppc_fp128 through the legacy 106-bit semantics, so Clang
+folded (__ibm128) of the __int128 square of 10000000000000001, which has
+107 significant bits, to a value 1 less than compiler-rt's __floattitf
+computes, and once that is exact, folded the conversion back to
+__int128 to a value 1 less than __fixtfti computes.
+
+Unlike upstream, keep LLVM 21's public interface: keep
+convertFromSignExtendedInteger and convertFromZeroExtendedInteger, with
+the IEEE implementations unchanged and the ppc_fp128 ones forwarding to
+convertFromAPInt, and leave out e722ef495's other interface changes.
+LLVM 22 has these fixes.
+
+diff --git a/llvm/include/llvm/ADT/APFloat.h b/llvm/include/llvm/ADT/APFloat.h
+index e158954..75ca150 100644
+--- a/llvm/include/llvm/ADT/APFloat.h
++++ b/llvm/include/llvm/ADT/APFloat.h
+@@ -824,6 +824,19 @@ class DoubleAPFloat final {
+ 
+   opStatus addWithSpecial(const DoubleAPFloat &LHS, const DoubleAPFloat &RHS,
+                           DoubleAPFloat &Out, roundingMode RM);
++  opStatus convertToSignExtendedInteger(MutableArrayRef<integerPart> Input,
++                                        unsigned int Width, bool IsSigned,
++                                        roundingMode RM, bool *IsExact) const;
++
++  // Convert an unsigned integer Src to a floating point number,
++  // rounding according to RM.  The sign of the floating point number is not
++  // modified.
++  opStatus convertFromUnsignedParts(const integerPart *Src,
++                                    unsigned int SrcCount, roundingMode RM);
++
++  // Handle overflow.  Sign is preserved.  We either become infinity or
++  // the largest finite number.
++  opStatus handleOverflow(roundingMode RM);
+ 
+ public:
+   LLVM_ABI DoubleAPFloat(const fltSemantics &S);
+@@ -1353,6 +1366,10 @@ public:
+   }
+   LLVM_ABI opStatus convertToInteger(APSInt &Result, roundingMode RM,
+                                      bool *IsExact) const;
++
++  // Convert a two's complement integer Input to a floating point number,
++  // rounding according to RM.  IsSigned is true if the integer is signed,
++  // in which case it must be sign-extended.
+   opStatus convertFromAPInt(const APInt &Input, bool IsSigned,
+                             roundingMode RM) {
+     APFLOAT_DISPATCH_ON_SEMANTICS(convertFromAPInt(Input, IsSigned, RM));
+@@ -1369,6 +1386,7 @@ public:
+     APFLOAT_DISPATCH_ON_SEMANTICS(
+         convertFromZeroExtendedInteger(Input, InputSize, IsSigned, RM));
+   }
++
+   LLVM_ABI Expected<opStatus> convertFromString(StringRef, roundingMode);
+   APInt bitcastToAPInt() const {
+     APFLOAT_DISPATCH_ON_SEMANTICS(bitcastToAPInt());
+diff --git a/llvm/lib/Support/APFloat.cpp b/llvm/lib/Support/APFloat.cpp
+index 5e0b29f..7b29703 100644
+--- a/llvm/lib/Support/APFloat.cpp
++++ b/llvm/lib/Support/APFloat.cpp
+@@ -4925,6 +4925,21 @@ DoubleAPFloat &DoubleAPFloat::operator=(const DoubleAPFloat &RHS) {
+   return *this;
+ }
+ 
++// Returns a result such that:
++// 1. abs(Lo) <= ulp(Hi)/2
++// 2. Hi == RTNE(Hi + Lo)
++// 3. Hi + Lo == X + Y
++//
++// Requires that log2(X) >= log2(Y).
++static std::pair<APFloat, APFloat> fastTwoSum(APFloat X, APFloat Y) {
++  if (!X.isFinite())
++    return {X, APFloat::getZero(X.getSemantics(), /*Negative=*/false)};
++  APFloat Hi = X + Y;
++  APFloat Delta = Hi - X;
++  APFloat Lo = Y - Delta;
++  return {Hi, Lo};
++}
++
+ // Implement addition, subtraction, multiplication and division based on:
+ // "Software for Doubled-Precision Floating-Point Computations",
+ // by Seppo Linnainmaa, ACM TOMS vol 7 no 3, September 1981, pages 272-283.
+@@ -5194,10 +5209,78 @@ DoubleAPFloat::fusedMultiplyAdd(const DoubleAPFloat &Multiplicand,
+ 
+ APFloat::opStatus DoubleAPFloat::roundToIntegral(APFloat::roundingMode RM) {
+   assert(Semantics == &semPPCDoubleDouble && "Unexpected Semantics");
+-  APFloat Tmp(semPPCDoubleDoubleLegacy, bitcastToAPInt());
+-  auto Ret = Tmp.roundToIntegral(RM);
+-  *this = DoubleAPFloat(semPPCDoubleDouble, Tmp.bitcastToAPInt());
+-  return Ret;
++  const APFloat &Hi = getFirst();
++  const APFloat &Lo = getSecond();
++
++  APFloat RoundedHi = Hi;
++  const opStatus HiStatus = RoundedHi.roundToIntegral(RM);
++
++  // We can reduce the problem to just the high part if the input:
++  // 1. Represents a non-finite value.
++  // 2. Has a component which is zero.
++  if (!Hi.isFiniteNonZero() || Lo.isZero()) {
++    Floats[0] = std::move(RoundedHi);
++    Floats[1].makeZero(/*Neg=*/false);
++    return HiStatus;
++  }
++
++  // Adjust `Rounded` in the direction of `TieBreaker` if `ToRound` was at a
++  // halfway point.
++  auto RoundToNearestHelper = [](APFloat ToRound, APFloat Rounded,
++                                 APFloat TieBreaker) {
++    // RoundingError tells us which direction we rounded:
++    //   - RoundingError > 0: we rounded up.
++    //   - RoundingError < 0: we rounded down.
++    // Sterbenz' lemma ensures that RoundingError is exact.
++    const APFloat RoundingError = Rounded - ToRound;
++    if (TieBreaker.isNonZero() &&
++        TieBreaker.isNegative() != RoundingError.isNegative() &&
++        abs(RoundingError).isExactlyValue(0.5))
++      Rounded.add(
++          APFloat::getOne(Rounded.getSemantics(), TieBreaker.isNegative()),
++          rmNearestTiesToEven);
++    return Rounded;
++  };
++
++  // Case 1: Hi is not an integer.
++  // Special cases are for rounding modes that are sensitive to ties.
++  if (RoundedHi != Hi) {
++    // We need to consider the case where Hi was between two integers and the
++    // rounding mode broke the tie when, in fact, Lo may have had a different
++    // sign than Hi.
++    if (RM == rmNearestTiesToAway || RM == rmNearestTiesToEven)
++      RoundedHi = RoundToNearestHelper(Hi, RoundedHi, Lo);
++
++    Floats[0] = std::move(RoundedHi);
++    Floats[1].makeZero(/*Neg=*/false);
++    return HiStatus;
++  }
++
++  // Case 2: Hi is an integer.
++  // Special cases are for rounding modes which are rounding towards or away from zero.
++  RoundingMode LoRoundingMode;
++  if (RM == rmTowardZero)
++    // When our input is positive, we want the Lo component rounded toward
++    // negative infinity to get the smallest result magnitude. Likewise,
++    // negative inputs want the Lo component rounded toward positive infinity.
++    LoRoundingMode = isNegative() ? rmTowardPositive : rmTowardNegative;
++  else
++    LoRoundingMode = RM;
++
++  APFloat RoundedLo = Lo;
++  const opStatus LoStatus = RoundedLo.roundToIntegral(LoRoundingMode);
++  if (LoRoundingMode == rmNearestTiesToAway)
++    // We need to consider the case where Lo was between two integers and the
++    // rounding mode broke the tie when, in fact, Hi may have had a different
++    // sign than Lo.
++    RoundedLo = RoundToNearestHelper(Lo, RoundedLo, Hi);
++
++  // We must ensure that the final result has no overlap between the two APFloat values.
++  std::tie(RoundedHi, RoundedLo) = fastTwoSum(RoundedHi, RoundedLo);
++
++  Floats[0] = std::move(RoundedHi);
++  Floats[1] = std::move(RoundedLo);
++  return LoStatus;
+ }
+ 
+ void DoubleAPFloat::changeSign() {
+@@ -5314,34 +5397,292 @@ APFloat::opStatus DoubleAPFloat::next(bool nextDown) {
+   return Ret;
+ }
+ 
++APFloat::opStatus DoubleAPFloat::convertToSignExtendedInteger(
++    MutableArrayRef<integerPart> Input, unsigned int Width, bool IsSigned,
++    roundingMode RM, bool *IsExact) const {
++  assert(Semantics == &semPPCDoubleDouble && "Unexpected Semantics");
++
++  // If Hi is not finite, or Lo is zero, the value is entirely represented
++  // by Hi. Delegate to the simpler single-APFloat conversion.
++  if (!getFirst().isFiniteNonZero() || getSecond().isZero())
++    return getFirst().convertToInteger(Input, Width, IsSigned, RM, IsExact);
++
++  // First, round the full double-double value to an integral value. This
++  // simplifies the rest of the function, as we no longer need to consider
++  // fractional parts.
++  *IsExact = false;
++  DoubleAPFloat Integral = *this;
++  const opStatus RoundStatus = Integral.roundToIntegral(RM);
++  if (RoundStatus == opInvalidOp)
++    return RoundStatus;
++  const APFloat &IntegralHi = Integral.getFirst();
++  const APFloat &IntegralLo = Integral.getSecond();
++
++  // If rounding results in either component being zero, the sum is trivial.
++  // Delegate to the simpler single-APFloat conversion.
++  bool HiIsExact;
++  if (IntegralHi.isZero() || IntegralLo.isZero()) {
++    const opStatus HiStatus =
++        IntegralHi.convertToInteger(Input, Width, IsSigned, RM, &HiIsExact);
++    // The conversion from an integer-valued float to an APInt may fail if the
++    // result would be out of range.  Regardless, taking this path is only
++    // possible if rounding occured during the initial `roundToIntegral`.
++    return HiStatus == opOK ? opInexact : HiStatus;
++  }
++
++  // A negative number cannot be represented by an unsigned integer.
++  // Since a double-double is canonical, if Hi is negative, the sum is negative.
++  if (!IsSigned && IntegralHi.isNegative())
++    return opInvalidOp;
++
++  // Handle the special boundary case where |Hi| is exactly the power of two
++  // that marks the edge of the integer's range (e.g., 2^63 for int64_t). In
++  // this situation, Hi itself won't fit, but the sum Hi + Lo might.
++  // `PositiveOverflowWidth` is the bit number for this boundary (N-1 for
++  // signed, N for unsigned).
++  bool LoIsExact;
++  const int HiExactLog2 = IntegralHi.getExactLog2Abs();
++  const unsigned PositiveOverflowWidth = IsSigned ? Width - 1 : Width;
++  if (HiExactLog2 >= 0 &&
++      static_cast<unsigned>(HiExactLog2) == PositiveOverflowWidth) {
++    // If Hi and Lo have the same sign, |Hi + Lo| > |Hi|, so the sum is
++    // guaranteed to overflow. E.g., for uint128_t, (2^128, 1) overflows.
++    if (IntegralHi.isNegative() == IntegralLo.isNegative())
++      return opInvalidOp;
++
++    // If the signs differ, the sum will fit. We can compute the result using
++    // properties of two's complement arithmetic without a wide intermediate
++    // integer. E.g., for uint128_t, (2^128, -1) should be 2^128 - 1.
++    [[maybe_unused]] opStatus LoStatus = IntegralLo.convertToInteger(
++        Input, Width, /*IsSigned=*/true, RM, &LoIsExact);
++    assert(LoStatus == opOK && "Unexpected failure");
++
++    // Adjust the bit pattern of Lo to account for Hi's value:
++    //  - For unsigned (Hi=2^Width): `2^Width + Lo` in `Width`-bit
++    //    arithmetic is equivalent to just `Lo`. The conversion of `Lo` above
++    //    already produced the correct final bit pattern.
++    //  - For signed (Hi=2^(Width-1)): The sum `2^(Width-1) + Lo` (where Lo<0)
++    //    can be computed by taking the two's complement pattern for `Lo` and
++    //    clearing the sign bit.
++    if (IsSigned && !IntegralHi.isNegative())
++      APInt::tcClearBit(Input.data(), PositiveOverflowWidth);
++    *IsExact = RoundStatus == opOK;
++    return RoundStatus;
++  }
++
++  // General case: Hi is not a power-of-two boundary, so we know it fits.
++  // Since we already rounded the full value, we now just need to convert the
++  // components to integers.  The rounding mode should not matter.
++  [[maybe_unused]] opStatus HiStatus = IntegralHi.convertToInteger(
++      Input, Width, IsSigned, rmTowardZero, &HiIsExact);
++  assert(HiStatus == opOK && "Unexpected failure");
++
++  // Convert Lo into a temporary integer of the same width.
++  APSInt LoResult{Width, /*isUnsigned=*/!IsSigned};
++  [[maybe_unused]] opStatus LoStatus =
++      IntegralLo.convertToInteger(LoResult, rmTowardZero, &LoIsExact);
++  assert(LoStatus == opOK && "Unexpected failure");
++
++  // Add Lo to Hi. This addition is guaranteed not to overflow because of the
++  // double-double canonicalization rule (`|Lo| <= ulp(Hi)/2`). The only case
++  // where the sum could cross the integer type's boundary is when Hi is a
++  // power of two, which is handled by the special case block above.
++  APInt::tcAdd(Input.data(), LoResult.getRawData(), /*carry=*/0, Input.size());
++
++  *IsExact = RoundStatus == opOK;
++  return RoundStatus;
++}
++
+ APFloat::opStatus
+ DoubleAPFloat::convertToInteger(MutableArrayRef<integerPart> Input,
+                                 unsigned int Width, bool IsSigned,
+                                 roundingMode RM, bool *IsExact) const {
+-  assert(Semantics == &semPPCDoubleDouble && "Unexpected Semantics");
+-  return APFloat(semPPCDoubleDoubleLegacy, bitcastToAPInt())
+-      .convertToInteger(Input, Width, IsSigned, RM, IsExact);
++  opStatus FS =
++      convertToSignExtendedInteger(Input, Width, IsSigned, RM, IsExact);
++
++  if (FS == opInvalidOp) {
++    const unsigned DstPartsCount = partCountForBits(Width);
++    assert(DstPartsCount <= Input.size() && "Integer too big");
++
++    unsigned Bits;
++    if (getCategory() == fcNaN)
++      Bits = 0;
++    else if (isNegative())
++      Bits = IsSigned;
++    else
++      Bits = Width - IsSigned;
++
++    tcSetLeastSignificantBits(Input.data(), DstPartsCount, Bits);
++    if (isNegative() && IsSigned)
++      APInt::tcShiftLeft(Input.data(), DstPartsCount, Width - 1);
++  }
++
++  return FS;
++}
++
++APFloat::opStatus DoubleAPFloat::handleOverflow(roundingMode RM) {
++  switch (RM) {
++  case APFloat::rmTowardZero:
++    makeLargest(/*Neg=*/isNegative());
++    break;
++  case APFloat::rmTowardNegative:
++    if (isNegative())
++      makeInf(/*Neg=*/true);
++    else
++      makeLargest(/*Neg=*/false);
++    break;
++  case APFloat::rmTowardPositive:
++    if (isNegative())
++      makeLargest(/*Neg=*/true);
++    else
++      makeInf(/*Neg=*/false);
++    break;
++  case APFloat::rmNearestTiesToAway:
++  case APFloat::rmNearestTiesToEven:
++    makeInf(/*Neg=*/isNegative());
++    break;
++  default:
++    llvm_unreachable("Invalid rounding mode found");
++  }
++  opStatus S = opInexact;
++  if (!getFirst().isFinite())
++    S = static_cast<opStatus>(S | opOverflow);
++  return S;
++}
++
++APFloat::opStatus DoubleAPFloat::convertFromUnsignedParts(
++    const integerPart *Src, unsigned int SrcCount, roundingMode RM) {
++  // Find the most significant bit of the source integer. APInt::tcMSB returns
++  // UINT_MAX for a zero value.
++  const unsigned SrcMSB = APInt::tcMSB(Src, SrcCount);
++  if (SrcMSB == UINT_MAX) {
++    // The source integer is 0.
++    makeZero(/*Neg=*/false);
++    return opOK;
++  }
++
++  // Create a minimally-sized APInt to represent the source value.
++  const unsigned SrcBitWidth = SrcMSB + 1;
++  APSInt SrcInt{APInt{/*numBits=*/SrcBitWidth,
++                      /*numWords=*/SrcCount, Src},
++                /*isUnsigned=*/true};
++
++  // Stage 1: Initial Approximation.
++  // Convert the source integer SrcInt to the Hi part of the DoubleAPFloat.
++  // We use round-to-nearest because it minimizes the initial error, which is
++  // crucial for the subsequent steps.
++  APFloat Hi{getFirst().getSemantics()};
++  Hi.convertFromAPInt(SrcInt, /*IsSigned=*/false, rmNearestTiesToEven);
++
++  // If the first approximation already overflows, the number is too large.
++  // NOTE: The underlying semantics are *more* conservative when choosing to
++  // overflow because their notion of ULP is much larger. As such, it is always
++  // safe to overflow at the DoubleAPFloat level if the APFloat overflows.
++  if (!Hi.isFinite())
++    return handleOverflow(RM);
++
++  // Stage 2: Exact Error Calculation.
++  // Calculate the exact error of the first approximation: Error = SrcInt - Hi.
++  // This is done by converting Hi back to an integer and subtracting it from
++  // the original source.
++  bool HiAsIntIsExact;
++  // Create an integer representation of Hi. Its width is determined by the
++  // exponent of Hi, ensuring it's just large enough. This width can exceed
++  // SrcBitWidth if the conversion to Hi rounded up to a power of two.
++  // accurately when converted back to an integer.
++  APSInt HiAsInt{static_cast<uint32_t>(ilogb(Hi) + 1), /*isUnsigned=*/true};
++  Hi.convertToInteger(HiAsInt, rmNearestTiesToEven, &HiAsIntIsExact);
++  const APInt Error = SrcInt.zext(HiAsInt.getBitWidth()) - HiAsInt;
++
++  // Stage 3: Error Approximation and Rounding.
++  // Convert the integer error into the Lo part of the DoubleAPFloat. This step
++  // captures the remainder of the original number. The rounding mode for this
++  // conversion (LoRM) may need to be adjusted from the user-requested RM to
++  // ensure the final sum (Hi + Lo) rounds correctly.
++  roundingMode LoRM = RM;
++  // Adjustments are only necessary when the initial approximation Hi was an
++  // overestimate, making the Error negative.
++  if (Error.isNegative()) {
++    if (RM == rmNearestTiesToAway) {
++      // For rmNearestTiesToAway, a tie should round away from zero. Since
++      // SrcInt is positive, this means rounding toward +infinity.
++      // A standard conversion of a negative Error would round ties toward
++      // -infinity, causing the final sum Hi + Lo to be smaller. To
++      // counteract this, we detect the tie case and override the rounding
++      // mode for Lo to rmTowardPositive.
++      const unsigned ErrorActiveBits = Error.getSignificantBits() - 1;
++      const unsigned LoPrecision = getSecond().getSemantics().precision;
++      if (ErrorActiveBits > LoPrecision) {
++        const unsigned RoundingBoundary = ErrorActiveBits - LoPrecision;
++        // A tie occurs when the bits to be truncated are of the form 100...0.
++        // This is detected by checking if the number of trailing zeros is
++        // exactly one less than the number of bits being truncated.
++        if (Error.countTrailingZeros() == RoundingBoundary - 1)
++          LoRM = rmTowardPositive;
++      }
++    } else if (RM == rmTowardZero) {
++      // For rmTowardZero, the final positive result must be truncated (rounded
++      // down). When Hi is an overestimate, Error is negative. A standard
++      // rmTowardZero conversion of Error would make it *less* negative,
++      // effectively rounding the final sum Hi + Lo *up*. To ensure the sum
++      // rounds down correctly, we force Lo to round toward -infinity.
++      LoRM = rmTowardNegative;
++    }
++  }
++
++  APFloat Lo{getSecond().getSemantics()};
++  opStatus Status = Lo.convertFromAPInt(Error, /*IsSigned=*/true, LoRM);
++
++  // Renormalize the pair (Hi, Lo) into a canonical DoubleAPFloat form where the
++  // components do not overlap. fastTwoSum performs this operation.
++  std::tie(Hi, Lo) = fastTwoSum(Hi, Lo);
++  Floats[0] = std::move(Hi);
++  Floats[1] = std::move(Lo);
++
++  // A final check for overflow is needed because fastTwoSum can cause a
++  // carry-out from Lo that pushes Hi to infinity.
++  if (!getFirst().isFinite())
++    return handleOverflow(RM);
++
++  // The largest DoubleAPFloat must be canonical. Values which are larger are
++  // not canonical and are equivalent to overflow.
++  if (getFirst().isFiniteNonZero() && Floats[0].isLargest()) {
++    DoubleAPFloat Largest{*Semantics};
++    Largest.makeLargest(/*Neg=*/false);
++    if (compare(Largest) == APFloat::cmpGreaterThan)
++      return handleOverflow(RM);
++  }
++
++  // The final status of the operation is determined by the conversion of the
++  // error term. If Lo could represent Error exactly, the entire conversion
++  // is exact. Otherwise, it's inexact.
++  return Status;
+ }
+ 
+ APFloat::opStatus DoubleAPFloat::convertFromAPInt(const APInt &Input,
+                                                   bool IsSigned,
+                                                   roundingMode RM) {
+-  assert(Semantics == &semPPCDoubleDouble && "Unexpected Semantics");
+-  APFloat Tmp(semPPCDoubleDoubleLegacy);
+-  auto Ret = Tmp.convertFromAPInt(Input, IsSigned, RM);
+-  *this = DoubleAPFloat(semPPCDoubleDouble, Tmp.bitcastToAPInt());
+-  return Ret;
++  const bool NegateInput = IsSigned && Input.isNegative();
++  APInt API = Input;
++  if (NegateInput)
++    API.negate();
++
++  const APFloat::opStatus Status =
++      convertFromUnsignedParts(API.getRawData(), API.getNumWords(), RM);
++  if (NegateInput)
++    changeSign();
++  return Status;
+ }
+ 
++// LLVM 21's interface: convert through convertFromAPInt, which is exact.
+ APFloat::opStatus
+ DoubleAPFloat::convertFromSignExtendedInteger(const integerPart *Input,
+                                               unsigned int InputSize,
+                                               bool IsSigned, roundingMode RM) {
+   assert(Semantics == &semPPCDoubleDouble && "Unexpected Semantics");
+-  APFloat Tmp(semPPCDoubleDoubleLegacy);
+-  auto Ret = Tmp.convertFromSignExtendedInteger(Input, InputSize, IsSigned, RM);
+-  *this = DoubleAPFloat(semPPCDoubleDouble, Tmp.bitcastToAPInt());
+-  return Ret;
++  return convertFromAPInt(
++      APInt(InputSize * APFloatBase::integerPartWidth, ArrayRef(Input, InputSize)),
++      IsSigned, RM);
+ }
+ 
+ APFloat::opStatus
+@@ -5349,10 +5690,9 @@ DoubleAPFloat::convertFromZeroExtendedInteger(const integerPart *Input,
+                                               unsigned int InputSize,
+                                               bool IsSigned, roundingMode RM) {
+   assert(Semantics == &semPPCDoubleDouble && "Unexpected Semantics");
+-  APFloat Tmp(semPPCDoubleDoubleLegacy);
+-  auto Ret = Tmp.convertFromZeroExtendedInteger(Input, InputSize, IsSigned, RM);
+-  *this = DoubleAPFloat(semPPCDoubleDouble, Tmp.bitcastToAPInt());
+-  return Ret;
++  return convertFromAPInt(
++      APInt(InputSize, ArrayRef(Input, partCountForBits(InputSize))), IsSigned,
++      RM);
+ }
+ 
+ unsigned int DoubleAPFloat::convertToHexString(char *DST,

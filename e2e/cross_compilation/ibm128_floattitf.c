@@ -41,6 +41,35 @@ int main(void) {
         failures++;
     }
 
+    // The reproducer from review: Clang must fold the conversion of a value
+    // with more than 106 significant bits to the same pair as __floattitf,
+    // rather than rounding it to 106 bits first.
+    static const __ibm128 square = (__ibm128)((i128)10000000000000001LL * 10000000000000001LL);
+    volatile long long root = 10000000000000001LL;
+    union {
+        __ibm128 ld;
+        double d[2];
+    } runtime = {.ld = (__ibm128)((i128)root * root)}, constant = {.ld = square};
+    if (runtime.d[0] != 0x1.3b8b5b5056e18p+106 || runtime.d[1] != -0x1.8053440fbfffep+51 ||
+        constant.d[0] != runtime.d[0] || constant.d[1] != runtime.d[1]) {
+        printf("(__ibm128)(10000000000000001^2) = (%a, %a), want (0x1.3b8b5b5056e18p+106, "
+               "-0x1.8053440fbfffep+51); folded (%a, %a)\n",
+               runtime.d[0], runtime.d[1], constant.d[0], constant.d[1]);
+        failures++;
+    }
+
+    // The reproducer from review: Clang must also fold the conversion of that
+    // pair back to __int128 exactly, as __fixtfti does at run time.
+    volatile __ibm128 copy = square;
+    const i128 exact = (i128)10000000000000001LL * 10000000000000001LL;
+    const i128 folded_back = (i128)square, runtime_back = (i128)copy;
+    if (folded_back != exact || runtime_back != exact) {
+        printf("(__int128)(__ibm128)(10000000000000001^2) - 10000000000000001^2 = %lld folded, %lld at run "
+               "time, want 0\n",
+               (long long)(folded_back - exact), (long long)(runtime_back - exact));
+        failures++;
+    }
+
     if (failures == 0)
         printf("ok\n");
     return failures != 0;
