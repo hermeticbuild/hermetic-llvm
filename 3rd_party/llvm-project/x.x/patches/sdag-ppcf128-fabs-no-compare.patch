@@ -1,0 +1,65 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255604
+(ce7295008, [SelectionDAG] Expand ppc_fp128 fabs without a compare).
+
+fabs of a ppc_fp128 compared the high-order double with its absolute value to
+decide whether to negate the low-order one. That raises an invalid operation
+exception on a signaling NaN, which fabs must not do, and negated the low-order
+double of positive NaNs. Test the sign bit as an integer instead, as copysign
+does, and share that code. Applies after the copysign patch.
+
+diff --git a/llvm/lib/CodeGen/SelectionDAG/LegalizeFloatTypes.cpp b/llvm/lib/CodeGen/SelectionDAG/LegalizeFloatTypes.cpp
+index 028fcf21a..5add1fd60 100644
+--- a/llvm/lib/CodeGen/SelectionDAG/LegalizeFloatTypes.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/LegalizeFloatTypes.cpp
+@@ -1759,18 +1759,31 @@ void DAGTypeLegalizer::ExpandFloatRes_UnaryWithTwoFPResults(
+   }
+ }
+ 
++/// Flip the sign of \p Lo if the sign bit of the integer \p SignChange is set.
++static SDValue flipSignOfLo(SelectionDAG &DAG, const SDLoc &dl, SDValue Lo,
++                            SDValue SignChange) {
++  EVT IntVT = SignChange.getValueType();
++  SDValue SignMask =
++      DAG.getConstant(APInt::getSignMask(IntVT.getSizeInBits()), dl, IntVT);
++  SDValue Flip = DAG.getNode(ISD::AND, dl, IntVT, SignChange, SignMask);
++  return DAG.getBitcast(
++      Lo.getValueType(),
++      DAG.getNode(ISD::XOR, dl, IntVT, DAG.getBitcast(IntVT, Lo), Flip));
++}
++
+ void DAGTypeLegalizer::ExpandFloatRes_FABS(SDNode *N, SDValue &Lo,
+                                            SDValue &Hi) {
+   assert(N->getValueType(0) == MVT::ppcf128 &&
+          "Logic only correct for ppcf128!");
+   SDLoc dl(N);
+-  SDValue Tmp;
+-  GetExpandedFloat(N->getOperand(0), Lo, Tmp);
+-  Hi = DAG.getNode(ISD::FABS, dl, Tmp.getValueType(), Tmp);
+-  // Lo = Hi==fabs(Hi) ? Lo : -Lo;
+-  Lo = DAG.getSelectCC(dl, Tmp, Hi, Lo,
+-                   DAG.getNode(ISD::FNEG, dl, Lo.getValueType(), Lo),
+-                   ISD::SETEQ);
++  SDValue OrigHi;
++  GetExpandedFloat(N->getOperand(0), Lo, OrigHi);
++  EVT VT = OrigHi.getValueType();
++  Hi = DAG.getNode(ISD::FABS, dl, VT, OrigHi);
++  // Flip the sign of Lo if Hi was negative. A floating-point comparison would
++  // raise an invalid operation exception on a signaling NaN.
++  Lo = flipSignOfLo(DAG, dl, Lo,
++                    DAG.getBitcast(VT.changeTypeToInteger(), OrigHi));
+ }
+ 
+ void DAGTypeLegalizer::ExpandFloatRes_FMINNUM(SDNode *N, SDValue &Lo,
+@@ -1847,11 +1860,7 @@ void DAGTypeLegalizer::ExpandFloatRes_FCOPYSIGN(SDNode *N,
+   SDValue SignChange =
+       DAG.getNode(ISD::XOR, dl, IntVT, DAG.getBitcast(IntVT, OrigHi),
+                   DAG.getBitcast(IntVT, Hi));
+-  SDValue SignMask =
+-      DAG.getConstant(APInt::getSignMask(IntVT.getSizeInBits()), dl, IntVT);
+-  SDValue Flip = DAG.getNode(ISD::AND, dl, IntVT, SignChange, SignMask);
+-  Lo = DAG.getBitcast(
+-      VT, DAG.getNode(ISD::XOR, dl, IntVT, DAG.getBitcast(IntVT, Lo), Flip));
++  Lo = flipSignOfLo(DAG, dl, Lo, SignChange);
+ }
+ 
+ void DAGTypeLegalizer::ExpandFloatRes_FCOS(SDNode *N,
