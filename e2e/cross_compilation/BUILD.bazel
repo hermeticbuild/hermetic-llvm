@@ -320,6 +320,7 @@ _IBM128_TESTS = {
     "ibm128_ldexp": "ok",
     "ibm128_nonfinite_low": "ok",
     "ibm128_sign": "ok",
+    "ibm128_sign_bit": "ok",
 }
 
 # The bugs that these cover are in optimizations, or need constant folding.
@@ -329,6 +330,7 @@ _IBM128_O2_TESTS = [
     "ibm128_copysign",
     "ibm128_ldexp",
     "ibm128_sign",
+    "ibm128_sign_bit",
 ]
 
 [

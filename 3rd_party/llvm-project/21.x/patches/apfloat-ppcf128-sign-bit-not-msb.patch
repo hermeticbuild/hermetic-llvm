@@ -1,0 +1,28 @@
+Pending upstream as tamird/llvm-project@954f459d7 ([APFloat] ppc_fp128
+does not have its sign bit in the MSB). A ppc_fp128 has two sign bits,
+those of its two doubles, and neither is the most significant bit of its
+integer view on little-endian targets, but PPCDoubleDouble said
+hasSignBitInMSB. So SelectionDAG dropped vectorized fabs and fneg of
+ppc_fp128 where only the low 64 bits of each element were read, and
+InstCombine folded integer sign-bit operations to fabs and fneg and
+folded copysign from a zero-extended integer to fabs. LLVM 24 needs it
+too.
+
+diff --git a/llvm/lib/Support/APFloat.cpp b/llvm/lib/Support/APFloat.cpp
+index 5e0b29f..597e489 100644
+--- a/llvm/lib/Support/APFloat.cpp
++++ b/llvm/lib/Support/APFloat.cpp
+@@ -165,7 +165,12 @@ static constexpr fltSemantics semFloat4E2M1FN = {
+     2, 0, 2, 4, fltNonfiniteBehavior::FiniteOnly};
+ static constexpr fltSemantics semX87DoubleExtended = {16383, -16382, 64, 80};
+ static constexpr fltSemantics semBogus = {0, 0, 0, 0};
+-static constexpr fltSemantics semPPCDoubleDouble = {-1, 0, 0, 128};
++// A ppc_fp128 has two sign bits, those of its two doubles. Which of them is
++// the most significant bit of its integer view depends on the byte order, and
++// fabs and fneg change both.
++static constexpr fltSemantics semPPCDoubleDouble = {
++    -1, 0, 0, 128, fltNonfiniteBehavior::IEEE754, fltNanEncoding::IEEE,
++    /*hasZero=*/true, /*hasSignedRepr=*/true, /*hasSignBitInMSB=*/false};
+ static constexpr fltSemantics semPPCDoubleDoubleLegacy = {1023, -1022 + 53,
+                                                           53 + 53, 128};
+ 
