@@ -23,6 +23,7 @@ load(
     "assert_msvc_tuple_features",
     "cfi_cc_binary",
     "cs_fdo_instrument_cc_binary",
+    "cs_fdo_optimize_cc_binary",
     "dfsan_cc_binary",
     "external_include_paths_glibc_alias",
     "external_include_paths_glibc_headers_test",
@@ -59,6 +60,7 @@ load(
     ":fdo_optimize_test.bzl",
     "cs_fdo_optimize_test",
     "fdo_optimize_test",
+    "windows_msvc_cs_fdo_instrument_test",
     "windows_msvc_cs_fdo_optimize_test",
     "windows_msvc_fdo_instrument_frontend_test",
     "windows_msvc_fdo_instrument_temporal_test",
@@ -128,17 +130,36 @@ _EXTERNAL_INCLUDE_PATHS_TEST_COMPATIBLE = (
 
 musl_header_generation_tests(name = "musl_header_generation_tests")
 
-# Analysis-only fixtures: their contents are never consumed by profile tools.
+# Minimal text-format profiles so llvm-profdata merge can consume them directly.
 write_file(
     name = "fdo_optimize_profile_data",
     out = "fdo_optimize.profdata",
-    content = [],
+    content = [
+        ":ir",
+        "unused_profile_fixture",
+        "# Func Hash:",
+        "0",
+        "# Num Counters:",
+        "1",
+        "# Counter Values:",
+        "1",
+    ],
 )
 
 write_file(
     name = "cs_fdo_optimize_profile_data",
     out = "cs_fdo_optimize.profdata",
-    content = [],
+    content = [
+        ":ir",
+        ":csir",
+        "unused_profile_fixture",
+        "# Func Hash:",
+        "0",
+        "# Num Counters:",
+        "1",
+        "# Counter Values:",
+        "1",
+    ],
 )
 
 fdo_profile(
@@ -154,7 +175,11 @@ fdo_profile(
 cc_binary(
     name = "fdo_optimize_probe",
     testonly = True,
-    srcs = ["profile_main.cc"],
+    srcs = ["profile_main.cc"] + _WINDOWS_MSVC_RAW_ASSEMBLY_SRCS,
+    copts = select({
+        "windows_msvc_abi": ["/WX"],
+        "//conditions:default": [],
+    }),
     features = ["thin_lto"],
     tags = ["manual"],
 )
@@ -1757,7 +1782,11 @@ exec_test(
 
 fdo_instrument_cc_binary(
     name = "fdo_instrument_main",
-    srcs = ["profile_main.cc"],
+    srcs = ["profile_main.cc"] + _WINDOWS_MSVC_RAW_ASSEMBLY_SRCS,
+    copts = select({
+        "windows_msvc_abi": ["/WX"],
+        "//conditions:default": [],
+    }),
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -1791,7 +1820,12 @@ sh_test(
 
 cs_fdo_instrument_cc_binary(
     name = "cs_fdo_instrument_main",
-    srcs = ["profile_main.cc"],
+    srcs = ["profile_main.cc"] + _WINDOWS_MSVC_RAW_ASSEMBLY_SRCS,
+    copts = select({
+        "windows_msvc_abi": ["/WX"],
+        "//conditions:default": [],
+    }),
+    features = ["thin_lto"],
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -2147,7 +2181,20 @@ _WINDOWS_MSVC_MD_ARTIFACTS = [
     "fdo_instrument_main",
     "cs_fdo_instrument_main",
     "save_temps_werror_outputs",
-]
+] + (["windows_msvc_cs_fdo_optimize_main"] if bazel_features.cc.supports_starlarkified_toolchains else [])
+
+cs_fdo_optimize_cc_binary(
+    name = "windows_msvc_cs_fdo_optimize_main",
+    testonly = True,
+    srcs = ["profile_main.cc"] + _WINDOWS_MSVC_RAW_ASSEMBLY_SRCS,
+    copts = ["/WX"],
+    features = ["thin_lto"],
+    tags = ["manual"],
+    target_compatible_with = [
+        "@llvm//constraints/windows/abi:msvc",
+        "@platforms//os:windows",
+    ],
+)
 
 _WINDOWS_MSVC_MT_ARTIFACTS = [
     "windows_msvc_com_support_ansi_mt",
@@ -2280,7 +2327,7 @@ windows_msvc_fdo_instrument_temporal_test(
         "analysis",
         "manual",
     ],
-    target_under_test = "main_default",
+    target_under_test = "fdo_optimize_probe",
 )
 
 windows_msvc_fdo_instrument_frontend_test(
@@ -2289,7 +2336,16 @@ windows_msvc_fdo_instrument_frontend_test(
         "analysis",
         "manual",
     ],
-    target_under_test = "main_default",
+    target_under_test = "fdo_optimize_probe",
+)
+
+windows_msvc_cs_fdo_instrument_test(
+    name = "windows_msvc_cs_fdo_instrument_test",
+    tags = [
+        "analysis",
+        "manual",
+    ],
+    target_under_test = "fdo_optimize_probe",
 )
 
 test_suite(
@@ -2299,6 +2355,7 @@ test_suite(
         name + "_test"
         for name, _, _, _ in _WINDOWS_MSVC_ARTIFACT_CONFIGS
     ] + [
+        ":windows_msvc_cs_fdo_instrument_test",
         ":windows_msvc_cs_fdo_optimize_test",
         ":windows_msvc_fdo_instrument_frontend_test",
         ":windows_msvc_fdo_instrument_temporal_test",

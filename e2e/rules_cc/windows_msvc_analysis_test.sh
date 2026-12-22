@@ -90,6 +90,7 @@ bazel --bazelrc=.bazelrc build \
   --platforms=@llvm//platforms:windows_x86_64_msvc \
   //:fdo_optimize_test \
   //:cs_fdo_optimize_test \
+  //:windows_msvc_cs_fdo_instrument_test \
   //:windows_msvc_fdo_instrument_frontend_test \
   //:windows_msvc_fdo_instrument_temporal_test
 

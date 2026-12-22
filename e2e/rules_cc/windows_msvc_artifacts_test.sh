@@ -40,6 +40,7 @@ found_assembly=0
 found_thinlto=0
 found_fdo_instrument=0
 found_cs_fdo_instrument=0
+found_cs_fdo_optimize=0
 found_dll_consumer=0
 found_import_library=0
 found_pdb=0
@@ -255,8 +256,13 @@ for artifact_key in ${ARTIFACTS}; do
       if [[ "${basename}" == fdo_instrument_main.exe ]]; then
         found_fdo_instrument=1
       else
+        grep -a -Fq "cs_fdo_profiles/default_%m.profraw" "${artifact}" ||
+          fail "ThinLTO CS-FDO binary lost __llvm_profile_filename path: ${artifact}"
         found_cs_fdo_instrument=1
       fi
+      ;;
+    windows_msvc_cs_fdo_optimize_main.exe)
+      found_cs_fdo_optimize=1
       ;;
     windows_msvc_behavior_debug.exe)
       debug_executable="${artifact}"
@@ -311,6 +317,7 @@ done
 [[ "${found_thinlto}" == 1 ]] || fail "missing ThinLTO behavior executable"
 [[ "${found_fdo_instrument}" == 1 ]] || fail "missing FDO-instrumented executable"
 [[ "${found_cs_fdo_instrument}" == 1 ]] || fail "missing CS-FDO-instrumented executable"
+[[ "${found_cs_fdo_optimize}" == 1 ]] || fail "missing CS-FDO-optimized executable"
 [[ "${found_dll_consumer}" == 1 ]] || fail "missing DLL consumer executable"
 [[ "${found_import_library}" == 1 ]] || fail "missing declared import library"
 [[ "${found_pdb}" == 1 ]] || fail "missing declared PDB"

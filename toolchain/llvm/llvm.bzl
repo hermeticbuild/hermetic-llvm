@@ -194,6 +194,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         "@rules_cc//cc/toolchains/actions:c_compile": ":clang-cl",
         "@rules_cc//cc/toolchains/actions:cpp_compile": ":clang-cl",
         "@rules_cc//cc/toolchains/actions:linkstamp_compile": ":clang-cl",
+        "@rules_cc//cc/toolchains/actions:llvm_profdata": ":llvm-profdata",
         "@rules_cc//cc/toolchains/actions:lto_backend": ":clang-cl",
         "@rules_cc//cc/toolchains/actions:preprocess_assemble": ":clang-cl",
         "@rules_cc//cc/toolchains/actions:cpp_header_parsing": ":clang-cl",
