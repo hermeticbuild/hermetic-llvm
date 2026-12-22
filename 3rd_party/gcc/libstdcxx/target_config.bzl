@@ -329,11 +329,14 @@ def libstdcxx_config_h_policy_defines(gcc_version):
 # These adapters turn configure.host-style directory fields into the exact
 # config headers and sources consumed by libstdc++-v3/include/Makefile.am and
 # libstdc++-v3/src/*/Makefile.am.
-def _gcc_config_header_label(field, basename):
-    return select({
+def _gcc_config_header_paths(field, basename):
+    return {
         Label(config): "libstdc++-v3/config/{}/{}".format(_field_value(values, field), basename)
         for config, values in _SUPPORTED_TARGETS.items()
-    }, no_match_error = _NO_MATCH_ERROR)
+    }
+
+def _gcc_config_header_label(field, basename):
+    return select(_gcc_config_header_paths(field, basename), no_match_error = _NO_MATCH_ERROR)
 
 def _gcc_config_source_label(field, basename):
     return select({
@@ -362,47 +365,94 @@ def _gcc_libgcc_header_label(field):
         for config, values in _SUPPORTED_TARGETS.items()
     }, no_match_error = _NO_MATCH_ERROR)
 
+def _header(destination, path, directory_field = None):
+    if directory_field == None:
+        src = "libstdc++-v3/" + path
+        paths = {Label(config): src for config in _SUPPORTED_TARGETS}
+    else:
+        paths = _gcc_config_header_paths(directory_field, path)
+        src = select(paths, no_match_error = _NO_MATCH_ERROR)
+    return struct(destination = destination, src = src, paths = paths)
+
+# Installed paths from libstdc++-v3/include/Makefile.am.
+_PUBLIC_HEADERS = {
+    "allocator_h": _header("bits/c++allocator.h", "config/allocator/new_allocator_base.h"),
+    "atomic_word_h": _header("bits/atomic_word.h", "atomic_word.h", "atomic_word_dir"),
+    "basic_file_h": _header("bits/basic_file.h", "config/io/basic_file_stdio.h"),
+    "bits_opt_random_h": _header("bits/opt_random.h", "bits/opt_random.h", "cpu_opt_dir"),
+    "c_locale_h": _header("bits/c++locale.h", "c_locale.h", "locale_dir"),
+    "cpu_defines_h": _header("bits/cpu_defines.h", "cpu_defines.h", "cpu_defines_dir"),
+    "cstdio_h": _header("bits/c++io.h", "config/io/c_io_stdio.h"),
+    "ctype_base_h": _header("bits/ctype_base.h", "ctype_base.h", "os_include_dir"),
+    "ctype_inline_h": _header("bits/ctype_inline.h", "ctype_inline.h", "os_include_dir"),
+    "cxxabi_tweaks_h": _header("bits/cxxabi_tweaks.h", "cxxabi_tweaks.h", "abi_tweaks_dir"),
+    "error_constants_h": _header("bits/error_constants.h", "error_constants.h", "error_constants_dir"),
+    "ext_opt_random_h": _header("ext/opt_random.h", "ext/opt_random.h", "cpu_opt_dir"),
+    "messages_members_h": _header("bits/messages_members.h", "messages_members.h", "locale_dir"),
+    "os_defines_h": _header("bits/os_defines.h", "os_defines.h", "os_include_dir"),
+    "precompiled_extcxx_h": _header("bits/extc++.h", "include/precompiled/extc++.h"),
+    "precompiled_stdcxx_h": _header("bits/stdc++.h", "include/precompiled/stdc++.h"),
+    "precompiled_stdtr1cxx_h": _header("bits/stdtr1c++.h", "include/precompiled/stdtr1c++.h"),
+    "time_members_h": _header("bits/time_members.h", "time_members.h", "locale_dir"),
+}
+
+def libstdcxx_public_headers():
+    """Return the selected files and their destinations in the include tree."""
+    headers = _PUBLIC_HEADERS.values()
+    return struct(
+        individual = _PUBLIC_HEADERS,
+        srcs = select({
+            platform: [header.paths[platform] for header in headers]
+            for platform in [Label(config) for config in _SUPPORTED_TARGETS]
+        }, no_match_error = _NO_MATCH_ERROR),
+        destinations = {
+            path: header.destination
+            for header in headers
+            for path in header.paths.values()
+        },
+    )
+
 def libstdcxx_ctype_base_h():
-    return _gcc_config_header_label("os_include_dir", "ctype_base.h")
+    return _PUBLIC_HEADERS["ctype_base_h"].src
 
 def libstdcxx_ctype_inline_h():
-    return _gcc_config_header_label("os_include_dir", "ctype_inline.h")
+    return _PUBLIC_HEADERS["ctype_inline_h"].src
 
 def libstdcxx_os_defines_h():
-    return _gcc_config_header_label("os_include_dir", "os_defines.h")
+    return _PUBLIC_HEADERS["os_defines_h"].src
 
 def libstdcxx_atomic_word_h():
-    return _gcc_config_header_label("atomic_word_dir", "atomic_word.h")
+    return _PUBLIC_HEADERS["atomic_word_h"].src
 
 def libstdcxx_atomicity_h():
     return _gcc_config_header_label("atomicity_dir", "atomicity.h")
 
 def libstdcxx_cxxabi_tweaks_h():
-    return _gcc_config_header_label("abi_tweaks_dir", "cxxabi_tweaks.h")
+    return _PUBLIC_HEADERS["cxxabi_tweaks_h"].src
 
 def libstdcxx_cpu_defines_h():
-    return _gcc_config_header_label("cpu_defines_dir", "cpu_defines.h")
+    return _PUBLIC_HEADERS["cpu_defines_h"].src
 
 def libstdcxx_error_constants_h():
-    return _gcc_config_header_label("error_constants_dir", "error_constants.h")
+    return _PUBLIC_HEADERS["error_constants_h"].src
 
 def libstdcxx_bits_opt_random_h():
-    return _gcc_config_header_label("cpu_opt_dir", "bits/opt_random.h")
+    return _PUBLIC_HEADERS["bits_opt_random_h"].src
 
 def libstdcxx_ext_opt_random_h():
-    return _gcc_config_header_label("cpu_opt_dir", "ext/opt_random.h")
+    return _PUBLIC_HEADERS["ext_opt_random_h"].src
 
 def libstdcxx_c_locale_h():
-    return _gcc_config_header_label("locale_dir", "c_locale.h")
+    return _PUBLIC_HEADERS["c_locale_h"].src
 
 def libstdcxx_c_locale_internal_h():
     return _gcc_config_header_label("locale_dir", "c++locale_internal.h")
 
 def libstdcxx_messages_members_h():
-    return _gcc_config_header_label("locale_dir", "messages_members.h")
+    return _PUBLIC_HEADERS["messages_members_h"].src
 
 def libstdcxx_time_members_h():
-    return _gcc_config_header_label("locale_dir", "time_members.h")
+    return _PUBLIC_HEADERS["time_members_h"].src
 
 def libstdcxx_ctype_configure_char_cc():
     return _gcc_config_source_label("os_include_dir", "ctype_configure_char.cc")
