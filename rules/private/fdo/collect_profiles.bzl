@@ -10,16 +10,16 @@ _RUNNER = Label("//rules/private/fdo:runner_type")
 
 WINDOWS_CONSTRAINT_ATTR = attr.label(default = "@platforms//os:windows")
 
-def adjacent_dlls(ctx, target, executable):
-    """Return runtime DLLs staged alongside a Windows executable.
+def adjacent_runtime_files(ctx, target, executable):
+    """Return regular runfiles staged alongside a Windows executable.
 
     Args:
         ctx: Rule context carrying the private _windows constraint attribute.
         target: Configured target owning executable and its default runfiles.
-        executable: Executable File whose directory is searched for sibling DLLs.
+        executable: Executable File whose directory is searched for siblings.
 
     Returns:
-        List of .dll File objects in executable.dirname, or [] off Windows.
+        List of regular File objects in executable.dirname excluding executable, or [] off Windows.
     """
     if not ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo]):
         return []
@@ -29,7 +29,7 @@ def adjacent_dlls(ctx, target, executable):
     return [
         f
         for f in runfiles.files.to_list()
-        if f.extension.lower() == "dll" and f.dirname == executable.dirname
+        if f != executable and not f.is_directory and f.dirname == executable.dirname
     ]
 
 _TargetInfo = provider(
@@ -65,8 +65,8 @@ def _collect_profiles_impl(ctx):
             fail("%s must list %s in dynamic_deps" % (program.label, library.label))
 
     # Isolated Windows training actions only stage program runfiles under
-    # <exe>.runfiles/, so pass sibling DLLs directly to keep them next to exe.
-    dlls = adjacent_dlls(ctx, program, ctx.executable.program)
+    # <exe>.runfiles/, so pass sibling runtime files directly next to exe.
+    runtime_files = adjacent_runtime_files(ctx, program, ctx.executable.program)
 
     # Keep images separate (%m). Temporal profiles cannot merge at runtime,
     # so separate processes of the same image must also write distinct files.
@@ -86,7 +86,7 @@ def _collect_profiles_impl(ctx):
         args.add_all(workload.args, expand_directories = False)
         ctx.actions.run(
             executable = ctx.executable.program,
-            inputs = depset(dlls, transitive = [workload.inputs]),
+            inputs = depset(runtime_files, transitive = [workload.inputs]),
             outputs = [directory],
             arguments = [args],
             # Keep training unmapped until Bazel can map paths in action env.
