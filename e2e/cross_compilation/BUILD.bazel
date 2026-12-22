@@ -315,12 +315,14 @@ _IBM128_TESTS = {
     "ibm128_floattitf": "ok",
     "ibm128_fixunstfti": "ffffffffffffff 0",
     "ibm128_fix_limits": "ok",
+    "ibm128_ldexp": "ok",
     "ibm128_sign": "ok",
 }
 
 # The bugs that these cover are in optimizations, or need constant folding.
 _IBM128_O2_TESTS = [
     "ibm128_bytes",
+    "ibm128_ldexp",
     "ibm128_sign",
 ]
 
