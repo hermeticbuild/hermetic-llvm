@@ -551,3 +551,45 @@ sh_test(
     env = {"TWICE": "3"},
     target_compatible_with = _COMPATIBLE,
 )
+
+cc_binary(
+    name = "indirect",
+    srcs = ["indirect.cc"],
+)
+
+llvm_workload(
+    name = "indirect_a",
+    args = ["alpha"],
+)
+
+llvm_workload(
+    name = "indirect_z",
+    args = ["beta"],
+    weight = 3,
+)
+
+llvm_fdo_profile(
+    name = "indirect_profile",
+    program = ":indirect",
+    target_compatible_with = _COMPATIBLE,
+    workloads = [
+        ":indirect_a",
+        ":indirect_z",
+    ],
+)
+
+# The heavier workload sorts second and introduces a new indirect target.
+sh_test(
+    name = "indirect_weight_test",
+    size = "small",
+    srcs = ["indirect_test.sh"],
+    args = [
+        "$(rootpath @llvm//tools:llvm-profdata)",
+        "$(rootpath :indirect_profile)",
+    ],
+    data = [
+        ":indirect_profile",
+        "@llvm//tools:llvm-profdata",
+    ],
+    target_compatible_with = _COMPATIBLE,
+)
