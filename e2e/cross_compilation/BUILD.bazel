@@ -311,6 +311,8 @@ _IBM128_TESTS = {
     "ibm128_add": "3",
     "ibm128_arith_limits": "ok",
     "ibm128_floattitf": "ok",
+    "ibm128_fixunstfti": "ffffffffffffff 0",
+    "ibm128_fix_limits": "ok",
 }
 
 [
