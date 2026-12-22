@@ -1,4 +1,4 @@
-load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary")
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@llvm//constraints/libc:libc_versions.bzl", "LIBCS")
@@ -11,6 +11,7 @@ load("@rules_qemu//qemu:qemu_binary.bzl", "qemu_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":crt.bzl", "static_crt_alias")
 load(":external_include_paths.bzl", "external_include_paths_alias")
+load(":fission.bzl", "fission_cc_binary")
 
 string_flag(
     name = "test_glibc_versions",
@@ -318,3 +319,78 @@ QEMU_MUSL_PLATFORMS = {
     )
     for platform, cfg in QEMU_MUSL_PLATFORMS.items()
 ]
+
+fission_cc_binary(
+    name = "fission_hello",
+    srcs = ["hello.c"],
+    tags = ["manual"],
+)
+
+# The ELF format llvm-dwarfdump reports for each platform's package.
+_FISSION_PLATFORMS = {
+    "linux_ppc_musl": "elf64-powerpc",
+    "linux_ppc64le_musl": "elf64-powerpcle",
+}
+
+# llvm-dwp must write each target's split DWARF in its own byte order. Like
+# hello_linux_ppc_musl_qemu_test, these need a source-built compiler:
+#   bazel test //:fission_hello_linux_ppc_musl_dwp_test \
+#     --extra_toolchains=@llvm//toolchain/bootstrap:all \
+#     --@llvm//toolchain:bootstrap_stage=stage1_from_source
+[
+    platform_transition_filegroup(
+        name = "fission_hello_{}_dwp".format(platform),
+        srcs = [":fission_hello.dwp"],
+        tags = ["manual"],
+        target_platform = "@llvm//platforms:{}".format(platform),
+    )
+    for platform in _FISSION_PLATFORMS
+]
+
+# llvm-dwarfdump runs on the execution platform, so verify in a build action.
+[
+    genrule(
+        name = "fission_hello_{}_dwp_verify".format(platform),
+        srcs = [":fission_hello_{}_dwp".format(platform)],
+        outs = ["fission_hello_{}_dwp_verify.txt".format(platform)],
+        cmd = "$(execpath :verify_dwp.sh) $(execpath @llvm-project//llvm:llvm-dwarfdump) $(execpath :fission_hello_{}_dwp) {} $@".format(platform, file_format),
+        tags = ["manual"],
+        tools = [
+            ":verify_dwp.sh",
+            "@llvm-project//llvm:llvm-dwarfdump",
+        ],
+    )
+    for platform, file_format in _FISSION_PLATFORMS.items()
+]
+
+[
+    build_test(
+        name = "fission_hello_{}_dwp_test".format(platform),
+        tags = ["manual"],
+        targets = [":fission_hello_{}_dwp_verify".format(platform)],
+    )
+    for platform in _FISSION_PLATFORMS
+]
+
+# The first input with units decides the byte order of a package: an empty
+# big-endian .dwo must not make llvm-dwp write little-endian units under a
+# big-endian index, and inputs with units in both byte orders are rejected.
+genrule(
+    name = "dwp_byte_order_verify",
+    srcs = ["dwp_unit.s"],
+    outs = ["dwp_byte_order_verify.txt"],
+    cmd = "$(execpath :verify_dwp_byte_order.sh) $(execpath @llvm-project//llvm:llvm-mc) $(execpath @llvm-project//llvm:llvm-dwp) $(execpath @llvm-project//llvm:llvm-dwarfdump) $(execpath :dwp_unit.s) $@",
+    tags = ["manual"],
+    tools = [
+        ":verify_dwp_byte_order.sh",
+        "@llvm-project//llvm:llvm-dwarfdump",
+        "@llvm-project//llvm:llvm-dwp",
+        "@llvm-project//llvm:llvm-mc",
+    ],
+)
+
+build_test(
+    name = "dwp_byte_order_test",
+    tags = ["manual"],
+    targets = [":dwp_byte_order_verify"],
+)

@@ -1,0 +1,28 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255508
+(c5c8a8134, [llvm-dwp] Drop the sections of inputs without units).
+
+llvm-dwp copied sections of an input without units into the package without
+advancing the contribution offsets, so the index entries of later inputs
+pointed into the wrong data. No index entry can refer to such sections, so
+leave them out.
+
+diff --git a/llvm/lib/DWP/DWP.cpp b/llvm/lib/DWP/DWP.cpp
+index 2321384..11e9f6f 100644
+--- a/llvm/lib/DWP/DWP.cpp
++++ b/llvm/lib/DWP/DWP.cpp
+@@ -793,6 +793,15 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+       Out.setIsLittleEndian(IsLittleEndian);
+     }
+ 
++    // No index entry would refer to the sections of an input without units.
++    // handleSection reports errors in names.
++    if (none_of(Obj.sections(), [](const SectionRef &Section) {
++          Expected<StringRef> Name = Section.getName();
++          return errorToBool(Name.takeError()) ||
++                 Name->ends_with("debug_info.dwo");
++        }))
++      continue;
++
+     UnitIndexEntry CurEntry = {};
+ 
+     StringRef CurStrSection;
