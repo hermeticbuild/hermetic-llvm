@@ -29,10 +29,18 @@ static NOINLINE unsigned long long low_double(__ibm128 x) {
     return v;
 }
 
+// __builtin_copysignl would convert to long double, which is double on musl.
 static NOINLINE unsigned long long high_double_of_copysign(__ibm128 x, __ibm128 y) {
-    const __ibm128 c = __builtin_copysignl(x, y);
+    const __ibm128 c = __builtin_elementwise_copysign(x, y);
     unsigned long long v;
     memcpy(&v, &c, sizeof v);
+    return v;
+}
+
+static NOINLINE unsigned long long low_double_of_copysign(__ibm128 x, __ibm128 y) {
+    const __ibm128 c = __builtin_elementwise_copysign(x, y);
+    unsigned long long v;
+    memcpy(&v, (const char *)&c + 8, sizeof v);
     return v;
 }
 
@@ -72,8 +80,11 @@ int main(void) {
     __ibm128 y;
     memcpy(&y, y_parts, sizeof y);
 
+    // copysign(x, y) = -x = (-1, -2^-60).
     failures += check("high double of copysign(x, y)", high_double_of_copysign(x, y),
                       bits_of(-1.0));
+    failures += check("low double of copysign(x, y)", low_double_of_copysign(x, y),
+                      bits_of(-0x1p-60));
     failures += check("copysign(2, y)", bits_of(copysign_of_double(2.0, y)), bits_of(-2.0));
 
     if (failures == 0)

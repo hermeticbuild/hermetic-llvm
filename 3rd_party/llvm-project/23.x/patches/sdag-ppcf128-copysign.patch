@@ -1,0 +1,56 @@
+Pending upstream as tamird/llvm-project@83435d2c5 ([SelectionDAG]
+Expand ppc_fp128 copysign inline). copysign of a ppc_fp128 was lowered
+to a call to copysignl, but long double is double on musl, so musl's
+copysignl took the sign from the low-order double of x. Expand it
+inline instead: copy the sign onto the high-order double, and flip the
+sign of the low-order double if that flipped the high-order one.
+LLVM 24 needs it too: it has no ppc_fp128 copysign libcall on musl.
+
+diff --git a/llvm/lib/CodeGen/SelectionDAG/LegalizeFloatTypes.cpp b/llvm/lib/CodeGen/SelectionDAG/LegalizeFloatTypes.cpp
+index 25cc420..c3b9e03 100644
+--- a/llvm/lib/CodeGen/SelectionDAG/LegalizeFloatTypes.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/LegalizeFloatTypes.cpp
+@@ -1870,12 +1870,37 @@ void DAGTypeLegalizer::ExpandFloatRes_FCEIL(SDNode *N,
+ 
+ void DAGTypeLegalizer::ExpandFloatRes_FCOPYSIGN(SDNode *N,
+                                                 SDValue &Lo, SDValue &Hi) {
+-  ExpandFloatRes_Binary(N, GetFPLibCall(N->getValueType(0),
+-                                        RTLIB::COPYSIGN_F32,
+-                                        RTLIB::COPYSIGN_F64,
+-                                        RTLIB::COPYSIGN_F80,
+-                                        RTLIB::COPYSIGN_F128,
+-                                        RTLIB::COPYSIGN_PPCF128), Lo, Hi);
++  if (N->getValueType(0) != MVT::ppcf128) {
++    ExpandFloatRes_Binary(N, GetFPLibCall(N->getValueType(0),
++                                          RTLIB::COPYSIGN_F32,
++                                          RTLIB::COPYSIGN_F64,
++                                          RTLIB::COPYSIGN_F80,
++                                          RTLIB::COPYSIGN_F128,
++                                          RTLIB::COPYSIGN_PPCF128), Lo, Hi);
++    return;
++  }
++
++  // The sign of a ppc_fp128 is that of its high-order double. Copy the sign
++  // onto the high-order double, and flip the sign of the low-order double if
++  // that flipped the sign of the high-order double, so that the value keeps
++  // its magnitude. There need not be a ppc_fp128 copysign libcall: long
++  // double may be another type.
++  SDLoc dl(N);
++  SDValue OrigHi;
++  GetExpandedFloat(N->getOperand(0), Lo, OrigHi);
++  EVT VT = OrigHi.getValueType();
++  Hi = DAG.getNode(ISD::FCOPYSIGN, dl, VT, OrigHi, N->getOperand(1));
++
++  EVT IntVT = VT.changeTypeToInteger();
++  SDValue SignMask =
++      DAG.getConstant(APInt::getSignMask(IntVT.getSizeInBits()), dl, IntVT);
++  SDValue Flip = DAG.getNode(ISD::AND, dl, IntVT,
++                             DAG.getNode(ISD::XOR, dl, IntVT,
++                                         DAG.getBitcast(IntVT, OrigHi),
++                                         DAG.getBitcast(IntVT, Hi)),
++                             SignMask);
++  Lo = DAG.getBitcast(
++      VT, DAG.getNode(ISD::XOR, dl, IntVT, DAG.getBitcast(IntVT, Lo), Flip));
+ }
+ 
+ void DAGTypeLegalizer::ExpandFloatRes_FCOS(SDNode *N,
