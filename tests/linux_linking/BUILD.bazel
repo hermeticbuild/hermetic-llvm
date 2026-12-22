@@ -170,26 +170,27 @@ exec_test(
 )
 
 static_inputs(
-    name = "static_runtime_crti",
-    srcs = ["//runtimes:crti_object"],
+    name = "static_runtime_crtbegin",
+    srcs = ["//runtimes/compiler-rt:clang_rt.crtbegin.object"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
 shared_inputs(
-    name = "shared_runtime_crti",
-    srcs = ["//runtimes:crti_object"],
+    name = "shared_runtime_crtbegin",
+    srcs = ["//runtimes/compiler-rt:clang_rt.crtbegin.object"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
 same_object_test(
     name = "startup_object_test",
     size = "small",
+    archive = "//runtimes/compiler-rt:clang_rt.crtbegin",
     # Dependencies on the out attribute must see the same reset as the rule.
-    object = "//runtimes:crti.o",
+    object = "@llvm-project//compiler-rt:crtbegin.o",
     target_compatible_with = ["@platforms//os:linux"],
     via = [
-        ":shared_runtime_crti",
-        ":static_runtime_crti",
-        "//runtimes:crti_object",
+        ":shared_runtime_crtbegin",
+        ":static_runtime_crtbegin",
+        "//runtimes/compiler-rt:clang_rt.crtbegin.object",
     ],
 )
