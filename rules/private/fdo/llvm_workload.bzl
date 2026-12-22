@@ -63,7 +63,7 @@ environment variables. Reuse a workload across programs and rounds.
         "env": attr.string_dict(doc = "Environment variables for this run. Training reserves LLVM_PROFILE_FILE for the raw profiles."),
         "weight": attr.int(
             default = 1,
-            doc = "Positive integer multiplying this run's counts when workloads are merged.",
+            doc = "Positive integer multiplying this run's compiler profile counts, as if it ran that many times. llvm_bolt_profile accepts only 1.",
         ),
     },
     provides = [WorkloadInfo],

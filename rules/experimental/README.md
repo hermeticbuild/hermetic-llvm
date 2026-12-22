@@ -118,12 +118,13 @@ bazel build //:word_count_optimized --output_groups=+fdo_profile
   path because LLVM interprets it in profile filenames.
 * Choose inputs that represent real use. For example, if the program runs
   as a service, give it a bounded request sequence and a way to exit.
-* `weight` multiplies a workload's counts before they are added, using
-  `llvm-profdata merge --weighted-input`. It must be a positive integer and
-  defaults to 1. A count of 2 with weight 3 plus a count of 3 with weight 1
-  gives 9. Weights are not normalized into percentages. They apply at the
-  final merge, so changing them reuses training and, with several workloads,
-  each workload's index.
+* `weight` multiplies a workload's compiler profile counts, as if it ran
+  that many times. It must be a positive integer and defaults to 1. A count
+  of 2 with weight 3 plus a count of 3 with weight 1 gives 9. Weights are not
+  normalized into percentages. BOLT profiles reject any other weight than 1.
+  Within one training round, changing a weight reuses each workload's run
+  and unweighted index. With `context_sensitive = True`, the weighted base
+  profile builds the second-round program, so that round trains again.
 
 ### Cross-language builds
 
