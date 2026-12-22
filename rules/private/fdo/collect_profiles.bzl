@@ -1,22 +1,12 @@
 """Execute a target-configured program on a compatible worker."""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load(":providers.bzl", "RawProfilesInfo", "WorkloadInfo")
 load(":transitions.bzl", "instrument")
 
 visibility("private")
 
 _RUNNER = Label("//rules/private/fdo:runner_type")
-
-# Follow rules_cc's private cc_common.escape_label convention. LLVM also
-# interprets '%' in LLVM_PROFILE_FILE, even in directory names.
-_PATH_ESCAPE_REPLACEMENTS = {
-    "_": "_U",
-    "/": "_S",
-    "\\": "_B",
-    ":": "_C",
-    "@": "_A",
-    "%": "_P",
-}
 
 _TargetInfo = provider(
     doc = "Target settings used to check training and profile use.",
@@ -40,12 +30,9 @@ def require_features(target, features):
         if feature in target[_TargetInfo].disabled_features:
             fail("FDO on %s requires the %s feature" % (target.label, feature))
 
-def _escape_label(label):
-    return "".join([_PATH_ESCAPE_REPLACEMENTS.get(c, c) for c in str(label).elems()])
-
 def _collect_profiles_impl(ctx):
     [program] = ctx.attr.program
-    required = ["cs_fdo_instrument", "fdo_optimize"] if ctx.attr.base_profile else ["fdo_instrument"]
+    required = ["cs_fdo_instrument", "fdo_optimize"] if ctx.attr.native_base_profile else ["fdo_instrument"]
     require_features(program, required)
     if ctx.attr.library:
         [library] = ctx.attr.library
@@ -53,13 +40,17 @@ def _collect_profiles_impl(ctx):
         if library.label not in program[_TargetInfo].libraries:
             fail("%s must list %s in dynamic_deps" % (program.label, library.label))
 
+    # Keep images separate (%m). Temporal profiles cannot merge at runtime,
+    # so separate processes of the same image must also write distinct files.
+    temporal = not ctx.attr.native_base_profile and ctx.attr._instrumentation[BuildSettingInfo].value == "ir_temporal"
+    filename = "%m-%p.profraw" if temporal else "%m.profraw"
     directories = []
     weights = []
     for target in sorted(ctx.attr.workloads, key = lambda t: str(t.label)):
         workload = target[WorkloadInfo]
 
         # Give each workload a stable path when other workloads change.
-        key = _escape_label(target.label)
+        key = workload.key
         directory = ctx.actions.declare_directory("%s.raw/%s" % (ctx.label.name, key))
         if "%" in directory.path:
             fail("LLVM_PROFILE_FILE interprets '%' in the output path: " + directory.path)
@@ -72,9 +63,8 @@ def _collect_profiles_impl(ctx):
             inputs = workload.inputs,
             outputs = [directory],
             arguments = [args],
-            # A driver and its shared libraries can each write a profile.
             # Keep training unmapped until Bazel can map paths in action env.
-            env = dict(workload.env, LLVM_PROFILE_FILE = directory.path + "/%m.profraw"),
+            env = dict(workload.env, LLVM_PROFILE_FILE = directory.path + "/" + filename),
             mnemonic = "FdoTrain",
             progress_message = "Training %s with %s" % (program.label, target.label),
             toolchain = _RUNNER,
@@ -85,8 +75,8 @@ def _collect_profiles_impl(ctx):
 collect_profiles = rule(
     implementation = _collect_profiles_impl,
     attrs = {
-        "base_profile": attr.label(),
         "library": attr.label(cfg = instrument, aspects = [fdo_target]),
+        "native_base_profile": attr.label(),
         "program": attr.label(
             mandatory = True,
             executable = True,
@@ -94,6 +84,7 @@ collect_profiles = rule(
             aspects = [fdo_target],
         ),
         "workloads": attr.label_list(mandatory = True, allow_empty = False, providers = [WorkloadInfo]),
+        "_instrumentation": attr.label(default = "//config:fdo_instrumentation"),
     },
     provides = [RawProfilesInfo],
     toolchains = [_RUNNER],

@@ -1,23 +1,12 @@
 name: Configure BuildBuddy API key
-description: >
-  Overrides the local BuildBuddy API key from .bazelrc with the CI or release
-  key, which are secret and allowed to write to the remote cache.
-
-  Bazel reads ~/.bazelrc after the workspace .bazelrc, and BuildBuddy uses the
-  last x-buildbuddy-api-key header it receives, so the key configured here
-  takes precedence for every Bazel invocation in the job.
+description: Configure BuildBuddy for Bazel invocations in this job.
 
 inputs:
   api-key:
-    description: >
-      Secret BuildBuddy API key. When empty (e.g. on pull requests, which
-      cannot use the environments holding the keys), the local key from
-      .bazelrc is used.
-    required: false
-    default: ""
-  required:
-    description: Fail instead of falling back to the local key when api-key is empty.
-    required: false
+    description: Secret BuildBuddy API key.
+    required: true
+  upload-local-results:
+    description: Upload locally executed actions to the remote cache.
     default: "false"
 
 runs:
@@ -27,19 +16,20 @@ runs:
       shell: bash
       env:
         BUILDBUDDY_API_KEY: ${{ inputs.api-key }}
-        BUILDBUDDY_API_KEY_REQUIRED: ${{ inputs.required }}
+        UPLOAD_LOCAL_RESULTS: ${{ inputs.upload-local-results }}
       run: |
         if [[ -z "${BUILDBUDDY_API_KEY}" ]]; then
-          if [[ "${BUILDBUDDY_API_KEY_REQUIRED}" == "true" ]]; then
-            echo "::error::No BuildBuddy API key with cache write access is available to this job."
-            exit 1
-          fi
-          echo "No BuildBuddy API key with cache write access is available; using the CAS-only key from .bazelrc."
-          exit 0
+          echo "::error::Missing BuildBuddy API key."
+          exit 1
         fi
 
+        umask 077
         cat >> "${HOME}/.bazelrc" <<EOF
-        common --remote_header=x-buildbuddy-api-key=${BUILDBUDDY_API_KEY}
-        common --bes_header=x-buildbuddy-api-key=${BUILDBUDDY_API_KEY}
-        common --remote_upload_local_results
+        common:hermeticbuild --config=buildbuddy
+        common:buildbuddy --remote_header=x-buildbuddy-api-key=${BUILDBUDDY_API_KEY}
+        common:buildbuddy --bes_header=x-buildbuddy-api-key=${BUILDBUDDY_API_KEY}
         EOF
+
+        if [[ "${UPLOAD_LOCAL_RESULTS}" == "true" ]]; then
+          echo "common --remote_upload_local_results" >> "${HOME}/.bazelrc"
+        fi

@@ -30,10 +30,12 @@ load(
     "fission_cc_binary",
     "fuzzer_asan_cc_binary",
     "fuzzer_cc_binary",
+    "glibc_2_17_cc_test",
     "glibc_2_17_opt_cc_test",
     "lsan_cc_binary",
     "lsan_cc_test",
     "msan_cc_binary",
+    "musl_cc_test",
     "nsan_cc_binary",
     "opt_binary",
     "profile_cc_binary",
@@ -54,6 +56,7 @@ load(
     "llvm_coverage_not_instrumented_test",
 )
 load(":fdo_optimize_test.bzl", "cs_fdo_optimize_test", "fdo_optimize_test")
+load(":freestanding_link_test.bzl", "gnu_freestanding_link_test", "musl_freestanding_link_test")
 load(":module_map_flags_test.bzl", "module_map_flags_test")
 load(":musl_header_generation_tests.bzl", "musl_header_generation_tests")
 load(":runtime_library_search_directories_test.bzl", "runtime_library_search_directories_test")
@@ -392,6 +395,8 @@ _DEFAULT_LIBSTDCXX_CONSTRAINT = "@llvm//constraints/cxxstdlib:" + libstdcxx_cons
         name = "libstdcxx_runtime_{}".format(linkage),
         testonly = True,
         srcs = ["@llvm//runtimes/libstdcxx/tests:link_smoke_sources"],
+        copts = ["-pthread"],
+        linkopts = ["-pthread"],
         linkstatic = linkage == "static",
         tags = ["manual"],
         target_compatible_with = select({
@@ -898,6 +903,58 @@ cc_test(
         ":windows_msvc_generated_def_import",
     ],
 )
+
+cc_test(
+    name = "freestanding_test",
+    size = "small",
+    srcs = ["start_x86_64.S"],
+    features = ["-static_link_cpp_runtimes"],
+    linkopts = [
+        "-nostdlib",
+        "-static",
+    ],
+    linkstatic = True,
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)
+
+gnu_freestanding_link_test(
+    name = "gnu_freestanding_link_test",
+    tags = ["analysis"],
+    target_under_test = ":freestanding_test",
+)
+
+musl_freestanding_link_test(
+    name = "musl_freestanding_link_test",
+    tags = ["analysis"],
+    target_under_test = ":freestanding_test",
+)
+
+# Link each consumer separately, with no application flags for pthread, dl or rt.
+[
+    runtime_test(
+        name = libc + "_" + runtime + "_test",
+        size = "small",
+        srcs = [src],
+        linkstatic = True,
+        target_compatible_with = ["@platforms//os:linux"] + select({
+            "@platforms//cpu:aarch64": [],
+            "@platforms//cpu:x86_64": [],
+            "//conditions:default": ["@platforms//:incompatible"],
+        }),
+    )
+    for libc, runtime_test in [
+        ("gnu", glibc_2_17_cc_test),
+        ("musl", musl_cc_test),
+    ]
+    for runtime, src in [
+        ("libunwind", "libunwind_test.c"),
+        ("libcxxabi", "libcxxabi_test.cc"),
+        ("libcxx", "libcxx_test.cc"),
+    ]
+]
 
 # dynamic linker + static runtime libs (even tho -static)
 # but because musl adds -static-pie, no dynamic linker at all.

@@ -1,4 +1,4 @@
-"""Configure training rounds and final profile use."""
+"""Bazel configurations for profile training and optimization."""
 
 load("@bazel_features//:features.bzl", "bazel_features")
 
@@ -12,7 +12,7 @@ _CS_PROFILE = "//command_line_option:cs_fdo_profile"
 _CS_GENERATE = "//command_line_option:cs_fdo_instrument"
 _INSTRUMENTATION = "//config:fdo_instrumentation"
 
-_CONFLICTS = [
+_FDO_OPTIONS = [
     _PROFILE,
     _GENERATE,
     "//command_line_option:fdo_optimize",
@@ -20,18 +20,21 @@ _CONFLICTS = [
     _CS_GENERATE,
     "//command_line_option:cs_fdo_absolute_path",
     "//command_line_option:xbinary_fdo",
-    "//command_line_option:collect_code_coverage",
 ]
+_COVERAGE = "//command_line_option:collect_code_coverage"
+_CONFLICTS = _FDO_OPTIONS + [_COVERAGE]
 
 def _prepare_impl(settings, attr):
     for option in _CONFLICTS:
         if settings[option]:
             fail("Cannot combine an FDO wrapper with %s" % option)
-    if attr.cs_profile:
-        if not bazel_features.cc.supports_starlarkified_toolchains:
-            fail("Context-sensitive FDO requires Bazel 9 or later for native profile merging")
-        if settings[_INSTRUMENTATION] != "ir":
-            fail("Context-sensitive FDO requires IR instrumentation. Omit --@llvm//config:fdo_instrumentation=frontend")
+    if attr.native_cs_profile and not bazel_features.cc.supports_starlarkified_toolchains:
+        fail("Context-sensitive FDO requires Bazel 9 or later for native profile merging")
+
+    # The instrumentation setting governs training. Supplied profiles carry
+    # counts from an earlier build that may have used a different setting.
+    if attr.context_sensitive and settings[_INSTRUMENTATION] != "ir":
+        fail("Context-sensitive FDO training requires --@llvm//config:fdo_instrumentation=ir")
     return {_MODE: "opt"}
 
 # Resolve select() on the wrapper's target in the same configuration as
@@ -42,24 +45,46 @@ prepare = transition(
     outputs = [_MODE],
 )
 
+# The final build consumes both profiles through the C++ toolchain when
+# context-sensitive optimization is enabled.
 optimize = transition(
-    implementation = lambda settings, attr: {_PROFILE: attr.profile, _CS_PROFILE: attr.cs_profile},
+    implementation = lambda settings, attr: {
+        _PROFILE: attr.native_profile,
+        _CS_PROFILE: attr.native_cs_profile,
+    },
     inputs = [],
     outputs = [_PROFILE, _CS_PROFILE],
 )
 
-# The base profile is reached from both late training and final use.
-# Clear both configurations before resolving the producer's toolchain,
-# or it can depend on the profile it is about to generate.
+# Clear profile use and instrumentation before resolving the producer's toolchain.
+_COLLECT = {option: None for option in _FDO_OPTIONS}
+
 collect = transition(
-    implementation = lambda settings, attr: {_PROFILE: None, _CS_PROFILE: None, _CS_GENERATE: None},
+    implementation = lambda settings, attr: _COLLECT,
     inputs = [],
-    outputs = [_PROFILE, _CS_PROFILE, _CS_GENERATE],
+    outputs = _FDO_OPTIONS,
 )
 
+# A standalone profile can be requested directly or through an instrumented
+# or optimized program. Resolve the collector's select()s in opt in every case.
+def _train_impl(settings, attr):
+    if settings[_COVERAGE]:
+        fail("Cannot combine FDO training with coverage")
+    return _COLLECT | {
+        _MODE: "opt",
+        _INSTRUMENTATION: attr.instrumentation or settings[_INSTRUMENTATION],
+    }
+
+train = transition(
+    implementation = _train_impl,
+    inputs = [_COVERAGE, _INSTRUMENTATION],
+    outputs = _FDO_OPTIONS + [_MODE, _INSTRUMENTATION],
+)
+
+# The program and its shared library must use the same instrumentation.
 def _instrument_impl(_settings, attr):
-    if attr.base_profile:
-        return {_PROFILE: attr.base_profile, _GENERATE: None, _CS_GENERATE: "."}
+    if attr.native_base_profile:
+        return {_PROFILE: attr.native_base_profile, _GENERATE: None, _CS_GENERATE: "."}
     return {_PROFILE: None, _GENERATE: ".", _CS_GENERATE: None}
 
 instrument = transition(

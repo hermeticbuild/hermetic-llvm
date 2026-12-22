@@ -1,6 +1,16 @@
 LLVM_PROJECT_OVERLAY = "utils/bazel/llvm-project-overlay"
 
+BOLT_RUNTIME_BUILD = Label("//3rd_party/llvm-project/x.x/bolt:runtime.BUILD.bazel")
+
 _MAX_OVERLAY_DIRECTORIES = 1000000
+
+def add_bolt_runtime(rctx):
+    # A Git or local override may already supply its own runtime package.
+    if not rctx.path("bolt/runtime/instr.cpp").exists:
+        return
+    if rctx.path("bolt/runtime/BUILD.bazel").exists or rctx.path("bolt/runtime/BUILD").exists:
+        return
+    rctx.file("bolt/runtime/BUILD.bazel", rctx.read(BOLT_RUNTIME_BUILD), executable = False)
 
 def default_source_excludes():
     excludes = [

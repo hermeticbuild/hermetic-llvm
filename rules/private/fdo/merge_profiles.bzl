@@ -1,7 +1,7 @@
 """Index each workload independently and combine the resulting profiles."""
 
 load(":providers.bzl", "RawProfilesInfo")
-load(":transitions.bzl", "collect")
+load(":transitions.bzl", "train")
 
 visibility("private")
 
@@ -54,9 +54,10 @@ def _merge_profiles_impl(ctx):
 
 merge_profiles = rule(
     implementation = _merge_profiles_impl,
-    cfg = collect,
+    cfg = train,
     attrs = {
         "collection": attr.label(mandatory = True, providers = [RawProfilesInfo]),
+        "instrumentation": attr.string(),
         "out": attr.output(mandatory = True),
         "_profdata": attr.label(
             default = "//tools:llvm-profdata",

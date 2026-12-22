@@ -3,7 +3,21 @@
 load("@bazel_lib//lib:strings.bzl", "split_args")
 load(":providers.bzl", "WorkloadInfo")
 
-visibility("//rules")
+visibility("//rules/experimental")
+
+# Follow rules_cc's private cc_common.escape_label convention. LLVM also
+# interprets '%' in LLVM_PROFILE_FILE, even in directory names.
+_PATH_ESCAPE_REPLACEMENTS = {
+    "_": "_U",
+    "/": "_S",
+    "\\": "_B",
+    ":": "_C",
+    "@": "_A",
+    "%": "_P",
+}
+
+def _escape_label(label):
+    return "".join([_PATH_ESCAPE_REPLACEMENTS.get(c, c) for c in str(label).elems()])
 
 def _argument(ctx, arg, files):
     if "$(" not in arg:
@@ -30,16 +44,23 @@ def _llvm_workload_impl(ctx):
         args = [_argument(ctx, arg, files) for arg in ctx.attr.args],
         env = ctx.attr.env,
         inputs = depset(ctx.files.data),
+        key = _escape_label(ctx.label),
         weight = ctx.attr.weight,
     )]
 
 llvm_workload = rule(
     implementation = _llvm_workload_impl,
-    doc = "Describe one training run. The optimization rule supplies the program.",
+    doc = """Describe one invocation of a program during profile training.
+
+Pass this target in the workloads of llvm_fdo_profile, llvm_fdo_binary,
+llvm_fdo_shared_library, llvm_bolt_profile or llvm_bolt_binary.
+Each round runs the program with these arguments, input files and
+environment variables. Reuse a workload across programs and rounds.
+""",
     attrs = {
         "args": attr.string_list(doc = "One argument per item. Use $(execpath label) for a file in data."),
         "data": attr.label_list(allow_files = True, doc = "Inputs available to the program."),
-        "env": attr.string_dict(doc = "Environment variables for this run."),
+        "env": attr.string_dict(doc = "Environment variables for this run. Training reserves LLVM_PROFILE_FILE for the raw profiles."),
         "weight": attr.int(
             default = 1,
             doc = "Positive integer multiplying this run's counts when workloads are merged.",

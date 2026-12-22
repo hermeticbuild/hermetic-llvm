@@ -77,6 +77,34 @@ runtime toolchains: its public `toolchain_args` selects complete generic or
 Windows runtime compositions, while concrete runtime compiler/linker semantics
 remain in argument implementation packages.
 
+### Linux runtime linking
+
+Prefer giving Clang the target files and search paths it expects from an
+upstream installation. Keep those files in the sandbox and let the driver
+decide when to use them. For instance, an early explicit `-lc` can steal
+symbols from a user's later library and survives `-nodefaultlibs`.
+
+Clang selects startup files, math, compiler-rt and libc. The complete
+toolchain uses `-nostdlib++` and `--unwindlib=none` because rules_cc passes
+the selected C++ and unwind artifacts explicitly. Disabling
+`static_link_cpp_runtimes` omits both sets of artifacts in either linkage
+mode. The narrower `nostdlibxx` setting keeps the unwinder.
+
+The Linux libc search directory supplies `dl`, `pthread` and `rt`, including
+empty compatibility archives where libc provides the APIs. This satisfies
+the upstream checks for [libunwind](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/libunwind/CMakeLists.txt#L348-L355),
+[libc++abi](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/libcxxabi/CMakeLists.txt#L475-L479)
+and [libc++](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/libcxx/CMakeLists.txt#L600-L607).
+We enable their private `#pragma comment(lib, ...)` guards when building
+the runtimes. LLD reads the resulting ELF `.deplibs` entries when it extracts
+an archive member. Shared runtimes resolve their dependencies at their own link.
+
+For example, on glibc 2.17 an application calling `dlopen` needs `-ldl`
+even if the link includes an unused `libunwind.a` or uses `libunwind.so`.
+Extracting `libunwind.cpp.o` from the archive requests both `dl` and
+`pthread`. Driver options such as `-nodefaultlibs` still allow requests
+from explicitly linked objects.
+
 ### WASI semantic routing
 
 `//constraints/wasi:variant` selects the coherent WASI profile: `p1` (the

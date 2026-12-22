@@ -589,6 +589,14 @@ cc_library(
         "_LIBCPP_REMOVE_TRANSITIVE_INCLUDES",
         "_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER",
     ] + select({
+        # Match the private definitions in libcxx/CMakeLists.txt. Only
+        # objects using the corresponding pragmas request these libraries.
+        "@platforms//os:linux": [
+            "_LIBCPP_LINK_PTHREAD_LIB",
+            "_LIBCPP_LINK_RT_LIB",
+        ],
+        "//conditions:default": [],
+    }) + select({
         "@llvm//config:runtimes_optimization_mode_debug": [],
         "//conditions:default": ["NDEBUG"],
     }) + select({

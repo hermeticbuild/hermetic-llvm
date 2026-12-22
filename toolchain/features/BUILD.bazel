@@ -690,12 +690,27 @@ cc_args(
     args = ["-static"],
 )
 
+cc_args(
+    name = "emit_relocs_args",
+    actions = _FINAL_LINK_ACTIONS,
+    args = ["-Wl,--emit-relocs"],
+)
+
+cc_feature(
+    name = "emit_relocs",
+    args = [":emit_relocs_args"],
+    feature_name = "emit_relocs",
+)
+
 cc_feature(
     name = "fdo_instrument",
     args = [
         "//toolchain/args:fdo_instrument_args",
         "//toolchain/args:profile_runtime_windows_linker_flags",
-    ],
+    ] + select({
+        "//config:fdo_instrumentation_ir_temporal": ["//toolchain/args:temporal_profile"],
+        "//conditions:default": [],
+    }),
     overrides = "@rules_cc//cc/toolchains/features/legacy:fdo_instrument",
 )
 

@@ -10,6 +10,8 @@ bzl_library(
     srcs = ["glibc.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        "//:http_bsdtar_archive",
+        "//3rd_party/libc/glibc:helpers",
         "//constraints/libc:libc_versions",
         "//platforms:common",
         "@bazel_features//:features",

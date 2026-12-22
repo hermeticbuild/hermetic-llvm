@@ -1,14 +1,21 @@
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
-load("@llvm//rules:llvm_fdo_shared_library.bzl", "llvm_fdo_shared_library")
-load("@llvm//rules:llvm_workload.bzl", "llvm_workload")
+load("@llvm//:defs.bzl", "exec_test")
+load("@llvm//rules/experimental:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules/experimental:llvm_fdo_profile.bzl", "llvm_fdo_profile")
+load("@llvm//rules/experimental:llvm_fdo_shared_library.bzl", "llvm_fdo_shared_library")
+load("@llvm//rules/experimental:llvm_order_file.bzl", "llvm_order_file")
+load("@llvm//rules/experimental:llvm_profdata_order.bzl", "llvm_profdata_order")
+load("@llvm//rules/experimental:llvm_workload.bzl", "llvm_workload")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(":bolt_tests.bzl", "bolt_tests")
 load(":cs_fdo_tests.bzl", "cs_fdo_tests")
 load(":failure_test.bzl", "failure_test")
+load(":temporal.bzl", "temporal_profile")
 load(":weights_test.bzl", "weights_test")
 
 _COMPATIBLE = select({
@@ -25,8 +32,10 @@ _SHARED_COMPATIBLE = _COMPATIBLE + select({
 cc_library(
     name = "math",
     srcs = ["math.cc"],
-    # Keep the shared callee intact until after base IR instrumentation.
     copts = [
+        # Allow the linker to reorder functions even in fastbuild.
+        "-ffunction-sections",
+        # Keep the shared callee intact until after base IR instrumentation.
         "-mllvm",
         "-disable-preinline",
     ],
@@ -183,6 +192,24 @@ llvm_fdo_shared_library(
     target_compatible_with = _SHARED_COMPATIBLE,
 )
 
+llvm_fdo_profile(
+    name = "driver_profile",
+    library = ":shared",
+    program = ":driver",
+    target_compatible_with = _SHARED_COMPATIBLE,
+    workloads = [
+        ":one",
+        ":two_%m",
+    ],
+)
+
+llvm_fdo_shared_library(
+    name = "from_driver",
+    profile = ":driver_profile",
+    target = ":shared",
+    target_compatible_with = _SHARED_COMPATIBLE,
+)
+
 llvm_fdo_binary(
     name = "mixed",
     profile = ":optimized_counts",
@@ -210,6 +237,7 @@ failure_test(
     )
     for name, library in [
         ("consumer", ":optimized_shared"),
+        ("driver_consumer", ":from_driver"),
         ("reused_consumer", ":reused_shared"),
     ]
 ]
@@ -217,6 +245,7 @@ failure_test(
 _CASES = [
     ("optimized", "optimized", _COMPATIBLE),
     ("optimized_shared", "consumer", _SHARED_COMPATIBLE),
+    ("from_driver", "driver_consumer", _SHARED_COMPATIBLE),
     ("reused", "reused", _COMPATIBLE),
     ("reused_shared", "reused_consumer", _SHARED_COMPATIBLE),
 ]
@@ -252,10 +281,151 @@ _CASES = [
     for target, executable, compatible in _CASES
 ]
 
+_ORDER_COMPATIBLE = select({
+    "@platforms//os:linux": [],
+    "@platforms//os:macos": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+llvm_order_file(
+    name = "fixed_layout",
+    src = select({
+        "@platforms//os:macos": "startup.macos.order",
+        "//conditions:default": "startup.order",
+    }),
+    target_compatible_with = _ORDER_COMPATIBLE,
+)
+
+cc_binary(
+    name = "ordered",
+    srcs = ["main.cc"],
+    target_compatible_with = _ORDER_COMPATIBLE,
+    deps = [
+        ":fixed_layout",
+        ":math",
+    ],
+)
+
+cc_shared_library(
+    name = "ordered_shared",
+    target_compatible_with = _SHARED_COMPATIBLE,
+    deps = [
+        ":fixed_layout",
+        ":math",
+    ],
+)
+
+cc_test(
+    name = "ordered_driver_test",
+    size = "small",
+    srcs = ["main.cc"],
+    dynamic_deps = [":ordered_shared"],
+    linkstatic = True,
+    target_compatible_with = _SHARED_COMPATIBLE,
+    deps = [":math"],
+)
+
+temporal_profile(
+    name = "wrapper_profile",
+    srcs = [":optimized_counts"],
+    target_compatible_with = _COMPATIBLE,
+)
+
+llvm_fdo_profile(
+    name = "startup_profile",
+    instrumentation = "ir_temporal",
+    program = select({
+        ":opt": ":app",
+        "//conditions:default": ":stub",
+    }),
+    target_compatible_with = _COMPATIBLE,
+    workloads = [
+        ":one",
+        ":two_%m",
+    ],
+)
+
+llvm_profdata_order(
+    name = "startup_order",
+    profile = ":startup_profile",
+    target_compatible_with = _COMPATIBLE,
+)
+
+llvm_order_file(
+    name = "startup_layout",
+    src = ":startup_order",
+    target_compatible_with = _COMPATIBLE,
+)
+
+cc_binary(
+    name = "startup",
+    srcs = ["main.cc"],
+    target_compatible_with = _COMPATIBLE,
+    deps = [
+        ":math",
+        ":startup_layout",
+    ],
+)
+
+llvm_fdo_binary(
+    name = "startup_release",
+    profile = ":startup_profile",
+    target = ":startup",
+    target_compatible_with = _COMPATIBLE,
+)
+
+[
+    sh_test(
+        name = name,
+        size = "small",
+        srcs = ["temporal_profile_test.sh"],
+        args = [
+            "$(rootpath @llvm//tools:llvm-profdata)",
+            "$(rootpath %s)" % profile,
+            "$(rootpath :startup_release)",
+        ],
+        data = [
+            ":startup_release",
+            profile,
+            "@llvm//tools:llvm-profdata",
+        ],
+        target_compatible_with = _COMPATIBLE,
+    )
+    for name, profile in [
+        ("temporal_profile_test", ":wrapper_profile"),
+        ("startup_profile_test", ":startup_profile"),
+    ]
+]
+
+# llvm-nm runs on the execution platform even when inspecting a foreign image.
+[
+    exec_test(
+        sh_test,
+        name = name + "_test",
+        size = "small",
+        srcs = ["order_test.sh"],
+        args = [
+            "$(rootpath @llvm//tools:llvm-nm)",
+            "$(rootpath %s)" % name,
+            expected,
+        ],
+        data = [name],
+        target_compatible_with = compatible,
+        tools = ["@llvm//tools:llvm-nm"],
+    )
+    for name, expected, compatible in [
+        ("ordered", "second,first,twice", _ORDER_COMPATIBLE),
+        ("ordered_shared", "second,first,twice", _SHARED_COMPATIBLE),
+        ("startup", "twice,first,second", _COMPATIBLE),
+    ]
+]
+
 cs_fdo_tests(
     compatible = _COMPATIBLE,
     shared_compatible = _SHARED_COMPATIBLE,
 )
+
+bolt_tests(compatible = _SHARED_COMPATIBLE)
 
 llvm_workload(
     name = "heavy",

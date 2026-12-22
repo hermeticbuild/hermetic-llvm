@@ -55,179 +55,10 @@ This ecosystem simplifies the process by cross-compiling all target-specific com
 
 ### Profile-guided optimization
 
-Use `--fdo_instrument=<directory>` to build an instrumented binary. The
-toolchain defaults to IR instrumentation. To collect frontend counters, run
-
-```sh
-bazel build --fdo_instrument=profiles --@llvm//config:fdo_instrumentation=frontend //:app
-```
-
-Running the binary writes raw profiles under `profiles/` relative to its working
-directory. `LLVM_PROFILE_FILE` overrides the output location. Both modes use
-`--fdo_profile` for the optimized build.
-
-`--@llvm//config:fdo_instrumentation` accepts `ir` and `frontend`. It only
-affects `--fdo_instrument`. Coverage and `--cs_fdo_instrument` are independent.
-
-### Profile-guided optimization with workloads
-
-Wrap an existing C++ binary and describe how to run it.
-Building the wrapper instruments the binary, runs each workload, combines
-the counts and rebuilds the binary in `opt` mode. The wrapper resolves
-`select()` on `target` in `opt` mode for both builds. Training uses IR
-counters by default and honors `--@llvm//config:fdo_instrumentation=frontend`.
-Building the original target alone still skips training.
-
-The examples were tested with Bazel 8.9 and 9.3. The runner relies on
-target-matching toolchains, which require at least Bazel 8.2. MSVC targets
-are unsupported because the staged profiling library has a different name
-from the one clang-cl requests.
-
-```starlark
-load("@llvm//rules:llvm_fdo_binary.bzl", "llvm_fdo_binary")
-load("@llvm//rules:llvm_workload.bzl", "llvm_workload")
-load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
-
-cc_binary(
-    name = "word_count",
-    srcs = ["word_count.cc"],
-)
-
-llvm_workload(
-    name = "large",
-    data = ["large.txt"],
-    args = ["$(execpath large.txt)"],
-)
-
-llvm_workload(
-    name = "unicode",
-    data = ["unicode.txt"],
-    args = ["--utf8", "$(execpath unicode.txt)"],
-    env = {"WORD_COUNT_THREADS": "1"},
-)
-
-llvm_fdo_binary(
-    name = "word_count_optimized",
-    target = ":word_count",
-    workloads = [":large", ":unicode"],
-)
-```
-
-```sh
-bazel build //:word_count_optimized
-bazel build //:word_count_optimized --output_groups=+fdo_profile
-```
-
-The second command also requests the indexed `.profdata` file. The wrapper
-preserves runfiles and the run environment. Its executable has the wrapper's
-name, which can change `argv[0]`. Supply run arguments explicitly.
-
-* Each workload runs once per training round. Pass one argument per list item.
-  A whole `$(execpath label)` argument resolves to a single file declared in
-  `data`. There is no shell expansion. The collector sets `LLVM_PROFILE_FILE`.
-  The program must exit successfully and flush its counters. Counts add
-  across workloads, so choose representative inputs and check performance
-  on separate data. Keep `%` out of the wrapper name and package path
-  because LLVM interprets it in profile filenames.
-* `weight` multiplies a workload's counts before they are added, using
-  `llvm-profdata merge --weighted-input`. It must be a positive integer and
-  defaults to 1. A count of 2 with weight 3 plus a count of 3 with weight 1
-  gives 9. Weights are not normalized into percentages. They apply at the
-  final merge, so changing them reuses training and, with several workloads,
-  each workload's index.
-* Training runs on an execution platform matching the target. Cross-compiling
-  needs a compatible worker. To run workloads locally on a compatible host
-  while compiling remotely, use `--strategy=FdoTrain=sandboxed`. The wrapper's
-  `exec_properties`, `exec_compatible_with` and execution tags apply to both
-  training and profile merging.
-* The wrappers set `--fdo_profile` and, for training, `--fdo_instrument`. Leave profile
-  generation, profile use and coverage flags unset on the command line.
-  The program and its C++ dependencies must support native FDO. The wrapper
-  may be `testonly`, but the program and workload inputs must be usable by
-  the non-test C++ toolchain.
-
-For a `cc_shared_library`, load `llvm_fdo_shared_library` from
-`@llvm//rules:llvm_fdo_shared_library.bzl`.
-When training, its `driver` must list the original library in `dynamic_deps` and
-exercise it during training. Downstream binaries can then put the optimized
-label in their own `dynamic_deps`. The library keeps its original linking
-identity. This requires dynamic linking support, which excludes musl here.
-See the [executable and shared library example](e2e/rules_cc/fdo/BUILD.bazel).
-
-#### Reuse an existing profile
-
-Both wrappers accept `profile` in place of `workloads`. Supply an indexed LLVM
-`.profdata` file or a non-test target that produces exactly one such file.
-Omit `driver` for shared libraries.
-
-```starlark
-llvm_fdo_binary(
-    name = "word_count_release",
-    target = ":word_count",
-    profile = "word_count.profdata",
-)
-```
-
-The wrapper skips instrumentation, training and merging. A checked-in profile
-lets you cross-compile without a worker that can run the target. Use a
-profile representative of the target build. LLVM may discard counts for
-functions whose control flow has changed. The `fdo_profile` output group
-exposes the supplied file. A `filegroup` with `output_group = "fdo_profile"`
-can also pass a training wrapper's profile to another target.
-
-Separately built toolchain runtimes, startup objects and the implicit libc++
-header module no longer inherit application FDO settings, including profiles
-supplied on the command line. Instrumented programs still link the LLVM
-profiling runtime.
-
-#### Context-sensitive FDO (Bazel 9+)
-
-Two callers can take opposite branches through the same function. After
-inlining, Clang can optimize each copy using its own counts. Set
-`context_sensitive = True` on either wrapper to run the same workloads
-twice in one build. The first IR profile guides inlining. The second round
-measures the inlined code. Leave the instrumentation mode at its default
-(`ir`). For a shared library, the same driver runs in both rounds.
-
-```starlark
-llvm_fdo_binary(
-    name = "word_count_trained",
-    target = ":word_count",
-    context_sensitive = True,
-    workloads = [":large", ":unicode"],
-)
-```
-
-```sh
-bazel build //:word_count_trained --output_groups=+fdo_profile,+cs_fdo_profile
-```
-
-Each output group contains one indexed file. To reuse the pair, pass
-`fdo_profile` as `profile` and `cs_fdo_profile` as `cs_profile`. Omit
-`workloads`, `driver` and `context_sensitive`. Bazel merges the two inputs
-for optimization. Supplying a single combined file through `profile` alone
-leaves ThinLTO backends without the context-sensitive profile.
-
-```starlark
-filegroup(
-    name = "base_counts",
-    srcs = [":word_count_trained"],
-    output_group = "fdo_profile",
-)
-
-filegroup(
-    name = "inlined_counts",
-    srcs = [":word_count_trained"],
-    output_group = "cs_fdo_profile",
-)
-
-llvm_fdo_binary(
-    name = "word_count_release_cs",
-    target = ":word_count",
-    profile = ":base_counts",
-    cs_profile = ":inlined_counts",
-)
-```
+Use representative workloads or existing profiles to optimize binaries and
+shared libraries. The [profiling guide and rule reference](rules/experimental/README.md)
+show how to combine compiler FDO, startup ordering and BOLT with the
+experimental rules.
 
 ### Suppressing the default C++ standard library
 
@@ -249,12 +80,27 @@ change optimization policy or MSVC CRT selection (`/MT` versus `/MD`).
 On MSVC targets the library opt-out removes the toolchain's libc++ default
 library; it does not use the broader `/NODEFAULTLIB` or `/Zl` options.
 
+For a freestanding Linux executable with your own entry point, use
+`features = ["-static_link_cpp_runtimes"]` to omit both the C++ library and
+the unwinder, and `linkopts = ["-nostdlib", "-static"]` to suppress Clang's
+startup files and default libraries on a static link. The toolchain keeps
+library search paths available for explicit link options. See the
+[`freestanding_test` example](e2e/rules_cc/BUILD.bazel#L907-L921) and
+[Linux link policy](toolchain/README.md#linux-runtime-linking).
+
+On Linux, declare an application's own library requirements explicitly.
+For example, use `copts = ["-pthread"]` and `linkopts = ["-pthread"]` for
+threaded code, and `linkopts = ["-ldl"]` for `dlopen`. On glibc before 2.34,
+relying on a C++ runtime to pull these libraries in can break when switching
+between static and shared runtimes.
+
 ### Header checks and modules
 
 The toolchain supports the following opt-in features. Set `features` on a target or package to enable them selectively, or use the command-line flags below. Pass each feature as a separate `--features` flag.
 
 | Option | Purpose |
 | --- | --- |
+| `features = ["emit_relocs"]` | Retain relocations on Linux executable and shared library links for post-link tools such as [BOLT](rules/experimental/README.md#post-link-optimization-with-bolt). |
 | `--features=parse_headers` | Check headers as standalone translation units to catch missing includes. |
 | `--features=layering_check` | Require direct dependencies for included headers and check access to private headers. |
 | `--process_headers_in_dependencies` | Run enabled header checks in dependencies too. This is off by default and does not enable `parse_headers` itself. |
@@ -617,6 +463,30 @@ llvm.configure(targets = ["RISCV"])
 ```
 
 Requests from all modules are combined. Prebuilt compilers are unaffected.
+
+### Building another LLVM source
+
+`llvm.from_archive` and `llvm.from_git` replace the release's source, such as
+with a fork. By default they apply only their own `patches`. To have
+`llvm.from_archive` first apply the patches the release's own source gets, set
+`default_patches`, and skip any that the source already contains. These apply
+with `-p1` regardless of `patch_args`, which applies only to `patches`. A patch
+in `patches` that matches an applied default patch fails the fetch; a default
+patch that `remote_patches` also supplies is not detected, so exclude it:
+
+```starlark
+llvm.version(llvm_version = "23.1.8")
+llvm.from_archive(
+    urls = ["https://github.com/rust-lang/llvm-project/archive/<commit>.tar.gz"],
+    strip_prefix = "llvm-project-<commit>",
+    integrity = "sha256-...",
+    default_patches = True,
+    exclude_default_patches = [
+        "@llvm//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
+    ],
+    patches = ["//:my-fix.patch"],
+)
+```
 
 ### Starlark LLVM version variables
 
