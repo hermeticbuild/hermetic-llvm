@@ -1,0 +1,420 @@
+Fix PowerPC double-double arithmetic near DBL_MAX in compiler-rt.
+
+__gcc_qadd and __gcc_qsub checked for overflow up front by computing
+A + (B + (a + b)), which can overflow when A and B have opposite signs
+even though the sum is finite, so (DBL_MAX - DBL_MAX / 9) - DBL_MAX
+returned -inf. __gcc_qdiv's remainder x - y * q overflowed when x is
+close to DBL_MAX, so DBL_MAX / (DBL_MAX / 9) returned NaN. __gcc_qmul
+and __gcc_qdiv returned an infinity whenever the high doubles' product
+or quotient overflowed, even when the result is finite, and returned
+{inf, -inf} or {inf, finite} when only the result overflowed. All four
+now compute the result as before, and only if it is infinite or NaN,
+compute it again from x / 2 and double it, so every result that was
+finite is unchanged. When the computed high double is DBL_MAX or
+infinite, they decide exactly whether the result reaches the overflow
+threshold, DBL_MAX + 2^970: for a sum or quotient with a floating-point
+expansion of a few doubles, and for a product, whose deciding bits can
+be anywhere from 2^1026 down to 2^-2148, with a fixed-point integer; so
+a result such as (1.5, -0x1p-1074) * 0x1.5555555555555p+1023, which is
+just below the threshold, is the largest double-double. A result that
+overflows is an infinity with a zero low double.
+
+Pending upstream as https://github.com/llvm/llvm-project/pull/255298;
+LLVM 24 does not have it yet.
+
+diff --git a/compiler-rt/lib/builtins/ppc/DD.h b/compiler-rt/lib/builtins/ppc/DD.h
+index 553cbc3..3b04af7 100644
+--- a/compiler-rt/lib/builtins/ppc/DD.h
++++ b/compiler-rt/lib/builtins/ppc/DD.h
+@@ -45,6 +45,60 @@ static __inline ALWAYS_INLINE int different_sign(double x, double y) {
+   return result;
+ }
+ 
++// Near the overflow threshold, the high double of a double-double result can
++// round to infinity even though the result is finite, or round to DBL_MAX even
++// though the result overflows. A double-double overflows when its high double
++// rounds to infinity, that is, when its magnitude is at least DBL_MAX + 2^970;
++// the largest finite one is (DBL_MAX, 0x1.fffffffffffffp+969). To decide, the
++// arithmetic routines compute the sign of their exact result minus that
++// threshold.
++//
++// For a sum or a quotient, that difference is a sum of a few doubles. Returns
++// whether x[0] + ... + x[n - 1] >= 0 exactly, for n <= 8 finite doubles. It
++// accumulates them in a nonoverlapping expansion, adding each to every
++// component with an error-free two-sum and dropping zeros, so that the last
++// component has the sign of the sum. Additions of subnormals are exact, so
++// underflow does not matter, but callers must order the terms so that no term
++// plus the sum of those before it, or of some of their smallest components,
++// overflows.
++static __inline int dd_sum_nonnegative(const double *x, int n) {
++  double e[8]; // Components in increasing magnitude.
++  int m = 0;
++  for (int i = 0; i < n; ++i) {
++    double q = x[i];
++    int k = 0;
++    for (int j = 0; j < m; ++j) {
++      const double s = q + e[j], v = s - q;
++      const double err = (q - (s - v)) + (e[j] - v);
++      if (err != 0.0)
++        e[k++] = err;
++      q = s;
++    }
++    if (q != 0.0)
++      e[k++] = q;
++    m = k;
++  }
++  return m == 0 || e[m - 1] > 0.0;
++}
++
++// Given a result r whose high double is +-DBL_MAX or +-infinity, and whether
++// the exact result reaches the overflow threshold, returns +-infinity with a
++// zero low double if it does. Otherwise returns r if it is finite, and the
++// largest finite double-double of its sign if r overflowed, which is within
++// the routine's error of the exact result.
++static __inline ALWAYS_INLINE long double dd_near_overflow(DD r,
++                                                           int overflows) {
++  const double sign = __builtin_copysign(1.0, r.s.hi);
++  if (overflows) {
++    r.s.hi = sign * __builtin_inf();
++    r.s.lo = 0.0;
++  } else if (local_fabs(r.s.hi) > 0x1.fffffffffffffp+1023) {
++    r.s.hi = sign * 0x1.fffffffffffffp+1023;
++    r.s.lo = sign * 0x1.fffffffffffffp+969;
++  }
++  return r.ld;
++}
++
+ long double __gcc_qadd(long double, long double);
+ long double __gcc_qsub(long double, long double);
+ long double __gcc_qmul(long double, long double);
+diff --git a/compiler-rt/lib/builtins/ppc/gcc_qadd.c b/compiler-rt/lib/builtins/ppc/gcc_qadd.c
+index 6e1e63c..5eee673 100644
+--- a/compiler-rt/lib/builtins/ppc/gcc_qadd.c
++++ b/compiler-rt/lib/builtins/ppc/gcc_qadd.c
+@@ -6,6 +6,7 @@
+ // This file implements the PowerPC 128-bit double-double add operation.
+ // This implementation is shamelessly cribbed from Apple's DDRT, circa 1993(!)
+ 
++#include "../int_math.h"
+ #include "DD.h"
+ 
+ long double __gcc_qadd(long double x, long double y) {
+@@ -32,17 +33,6 @@ long double __gcc_qadd(long double x, long double y) {
+     return dst.ld;
+   }
+ 
+-  // If the computation overflows:
+-  // This may be playing things a little bit fast and loose, but it will do for
+-  // a start.
+-  const double testForOverflow = A + (B + (a + b));
+-  const doublebits testbits = {.d = testForOverflow};
+-  if (((uint32_t)(testbits.x >> 32) & infinityHi) == infinityHi) {
+-    dst.s.hi = testForOverflow;
+-    dst.s.lo = 0.0;
+-    return dst.ld;
+-  }
+-
+   double H, h;
+   double T, t;
+   double W, w;
+@@ -67,8 +57,36 @@ long double __gcc_qadd(long double x, long double y) {
+   else
+     w = T + Y;
+ 
+-  dst.s.hi = Y = W + w;
+-  dst.s.lo = (W - Y) + w;
++  Y = W + w;
++
++  // An intermediate overflows, making Y infinite or NaN, only if the sum is
++  // close to overflowing. Check here rather than up front, as sums such as
++  // (DBL_MAX - DBL_MAX / 9) - DBL_MAX are finite even though some associations
++  // of their parts overflow. Then add the halves of the operands, which does
++  // not overflow, and double the result. Halving a low double is inexact only
++  // when it is subnormal, far below the precision of a result this large.
++  if (!crt_isfinite(Y)) {
++    DD halfX = {.s = {A * 0.5, a * 0.5}};
++    DD halfY = {.s = {src.s.hi * 0.5, src.s.lo * 0.5}};
++    dst.ld = __gcc_qadd(halfX.ld, halfY.ld);
++    dst.s.hi *= 2.0;
++    dst.s.lo *= 2.0;
++  } else {
++    dst.s.hi = Y;
++    dst.s.lo = (W - Y) + w;
++  }
++
++  // Near the overflow threshold, decide from the exact sum whether it
++  // overflows. Subtracting DBL_MAX from the larger high double and then adding
++  // the smaller does not overflow, as their sum is close to DBL_MAX.
++  if (local_fabs(dst.s.hi) >= 0x1.fffffffffffffp+1023) {
++    const double sign = __builtin_copysign(1.0, dst.s.hi);
++    const double sA = sign * A, sB = sign * B;
++    const double big = sA > sB ? sA : sB, small = sA > sB ? sB : sA;
++    const double x[] = {
++        big, -0x1.fffffffffffffp+1023, small, -0x1p+970, sign * a, sign * b};
++    return dd_near_overflow(dst, dd_sum_nonnegative(x, 6));
++  }
+ 
+   return dst.ld;
+ }
+diff --git a/compiler-rt/lib/builtins/ppc/gcc_qdiv.c b/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
+index 35a3cbc..1596144 100644
+--- a/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
++++ b/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
+@@ -6,13 +6,14 @@
+ // This file implements the PowerPC 128-bit double-double division operation.
+ // This implementation is shamelessly cribbed from Apple's DDRT, circa 1993(!)
+ 
++#include "../int_math.h"
+ #include "DD.h"
+ 
+ long double __gcc_qdiv(long double a, long double b) {
+-  static const uint32_t infinityHi = UINT32_C(0x7ff00000);
+   DD dst = {.ld = a}, src = {.ld = b};
+ 
+   register double x = dst.s.hi, x1 = dst.s.lo, y = src.s.hi, y1 = src.s.lo;
++  const double aHi = x, aLo = x1;
+ 
+   double yHi, yLo, qHi, qLo;
+   double yq, tmp, q;
+@@ -20,14 +21,7 @@ long double __gcc_qdiv(long double a, long double b) {
+   q = x / y;
+ 
+   // Detect special cases
+-  if (q == 0.0) {
+-    dst.s.hi = q;
+-    dst.s.lo = 0.0;
+-    return dst.ld;
+-  }
+-
+-  const doublebits qBits = {.d = q};
+-  if (((uint32_t)(qBits.x >> 32) & infinityHi) == infinityHi) {
++  if (q == 0.0 || y == 0.0 || !crt_isfinite(x) || !crt_isfinite(y)) {
+     dst.s.hi = q;
+     dst.s.lo = 0.0;
+     return dst.ld;
+@@ -45,8 +39,41 @@ long double __gcc_qdiv(long double a, long double b) {
+   tmp = ((tmp + x1) - y1 * q) / y;
+   x = q + tmp;
+ 
+-  dst.s.lo = (q - x) + tmp;
+-  dst.s.hi = x;
++  // x / y can overflow even though the quotient is finite, as when y1 is
++  // positive, and y * q can round past DBL_MAX when x is close to it, as in
++  // DBL_MAX / (DBL_MAX / 9). Either makes x infinite or NaN; then divide a / 2
++  // instead and double the result. Halving x1 is inexact only when it is
++  // subnormal, far below the precision of a result this large. If x / 2 / y
++  // overflows too, so does the quotient.
++  if (!crt_isfinite(x)) {
++    DD halfA = {.s = {aHi * 0.5, aLo * 0.5}};
++    dst.s.hi = halfA.s.hi / src.s.hi;
++    dst.s.lo = 0.0;
++    if (!crt_isfinite(dst.s.hi))
++      return dst.ld;
++    dst.ld = __gcc_qdiv(halfA.ld, b);
++    dst.s.hi *= 2.0;
++    dst.s.lo *= 2.0;
++  } else {
++    dst.s.hi = x;
++    dst.s.lo = (q - x) + tmp;
++  }
++
++  // Near the overflow threshold, the quotient overflows if and only if
++  // |a| >= (DBL_MAX + 2^970) * |b| = (2^1024 - 2^970) * |b|. |b| is at most
++  // about 1 here, so each term below is an exact double, and subtracting
++  // 2^1024 * |b| in halves first keeps the partial sums finite.
++  if (local_fabs(dst.s.hi) >= 0x1.fffffffffffffp+1023) {
++    const double aSign = __builtin_copysign(1.0, aHi);
++    const double bSign = __builtin_copysign(1.0, src.s.hi);
++    // -2^1023 * |b|, in two parts.
++    const double nHi = -0x1p+1023 * bSign * src.s.hi;
++    const double nLo = -0x1p+1023 * bSign * src.s.lo;
++    const double terms[] = {aSign * aHi,    nHi,           nHi,
++                            aSign * aLo,    nLo,           nLo,
++                            -0x1p-53 * nHi, -0x1p-53 * nLo};
++    return dd_near_overflow(dst, dd_sum_nonnegative(terms, 8));
++  }
+ 
+   return dst.ld;
+ }
+diff --git a/compiler-rt/lib/builtins/ppc/gcc_qmul.c b/compiler-rt/lib/builtins/ppc/gcc_qmul.c
+index 75f519a..667d1fb 100644
+--- a/compiler-rt/lib/builtins/ppc/gcc_qmul.c
++++ b/compiler-rt/lib/builtins/ppc/gcc_qmul.c
+@@ -6,10 +6,54 @@
+ // This file implements the PowerPC 128-bit double-double multiply operation.
+ // This implementation is shamelessly cribbed from Apple's DDRT, circa 1993(!)
+ 
++#include "../int_math.h"
+ #include "DD.h"
+ 
++// For a product, the difference between the exact result and the overflow
++// threshold is a sum of products of doubles, from about 2^1026 down to products
++// of subnormal low doubles, about 2^-2148, any of which can decide its sign, so
++// no scaling makes them all exact doubles. Instead, add them up in a two's
++// complement fixed-point accumulator whose bit i has weight 2^(i - 2148), which
++// holds a few products of two doubles below 2^1050 exactly. Returns whether
++// x[0] * y[0] + ... + x[n - 1] * y[n - 1] >= 0, for finite x[i] and y[i]. This
++// runs only near overflow, so keep its frame off the fast path.
++static __attribute__((noinline)) int
++sum_of_products_nonnegative(const double *x, const double *y, int n) {
++  uint32_t acc[100] = {0}; // Least significant limb first.
++  for (int i = 0; i < n; ++i) {
++    const doublebits bx = {.d = x[i]}, by = {.d = y[i]};
++    const int biasedX = (int)(bx.x >> 52) & 0x7ff;
++    const int biasedY = (int)(by.x >> 52) & 0x7ff;
++    const uint64_t fraction = (UINT64_C(1) << 52) - 1;
++    // x[i] * y[i] = mx * my * 2^(bit - 2148), with integers mx and my.
++    const uint64_t mx = (bx.x & fraction) | (uint64_t)(biasedX != 0) << 52;
++    const uint64_t my = (by.x & fraction) | (uint64_t)(biasedY != 0) << 52;
++    const int bit = (biasedX ? biasedX : 1) + (biasedY ? biasedY : 1) - 2;
++    const int negate = (int)((bx.x ^ by.x) >> 63);
++    // mx * my in three overlapping parts, each below 2^64, 32 bits apart.
++    const uint64_t part[3] = {(mx & 0xffffffff) * (my & 0xffffffff),
++                              (mx & 0xffffffff) * (my >> 32) +
++                                  (mx >> 32) * (my & 0xffffffff),
++                              (mx >> 32) * (my >> 32)};
++    for (int j = 0; j < 3; ++j) {
++      // Add or subtract part[j] * 2^(b - 2148), as three 32-bit words.
++      const int b = bit + 32 * j, shift = b % 32;
++      const uint64_t high = (part[j] >> 1) >> (31 - shift);
++      const uint32_t w[3] = {(uint32_t)(part[j] << shift), (uint32_t)high,
++                             (uint32_t)(high >> 32)};
++      uint64_t carry = 0;
++      for (int k = b / 32, m = 0; k < 100 && (m < 3 || carry); ++k, ++m) {
++        const uint64_t d = (m < 3 ? w[m] : 0) + carry;
++        const uint64_t t = negate ? (uint64_t)acc[k] - d : (uint64_t)acc[k] + d;
++        acc[k] = (uint32_t)t;
++        carry = negate ? t >> 63 : t >> 32;
++      }
++    }
++  }
++  return !(acc[99] >> 31);
++}
++
+ long double __gcc_qmul(long double x, long double y) {
+-  static const uint32_t infinityHi = UINT32_C(0x7ff00000);
+   DD dst = {.ld = x}, src = {.ld = y};
+ 
+   register double A = dst.s.hi, a = dst.s.lo, B = src.s.hi, b = src.s.lo;
+@@ -20,14 +64,7 @@ long double __gcc_qmul(long double x, long double y) {
+   ab = A * B;
+ 
+   // Detect special cases
+-  if (ab == 0.0) {
+-    dst.s.hi = ab;
+-    dst.s.lo = 0.0;
+-    return dst.ld;
+-  }
+-
+-  const doublebits abBits = {.d = ab};
+-  if (((uint32_t)(abBits.x >> 32) & infinityHi) == infinityHi) {
++  if (ab == 0.0 || !crt_isfinite(A) || !crt_isfinite(B)) {
+     dst.s.hi = ab;
+     dst.s.lo = 0.0;
+     return dst.ld;
+@@ -43,8 +80,34 @@ long double __gcc_qmul(long double x, long double y) {
+   tmp += (A * b + a * B);
+   tau = ab + tmp;
+ 
+-  dst.s.lo = (ab - tau) + tmp;
+-  dst.s.hi = tau;
++  // An intermediate overflows, making tau infinite or NaN, only if the product
++  // is close to overflowing; it can still be finite, as when A * B overflows
++  // but a is negative. Then multiply x / 2 instead and double the result.
++  // Halving a is inexact only when it is subnormal, far below the precision of
++  // a result this large. If A / 2 * B overflows too, so does the product.
++  if (!crt_isfinite(tau)) {
++    dst.s.hi = (A * 0.5) * B;
++    dst.s.lo = 0.0;
++    if (!crt_isfinite(dst.s.hi))
++      return dst.ld;
++    DD halfX = {.s = {A * 0.5, a * 0.5}};
++    dst.ld = __gcc_qmul(halfX.ld, y);
++    dst.s.hi *= 2.0;
++    dst.s.lo *= 2.0;
++  } else {
++    dst.s.hi = tau;
++    dst.s.lo = (ab - tau) + tmp;
++  }
++
++  // Near the overflow threshold, decide from the exact product whether it
++  // overflows. A / 2 * B did not overflow, so the product is below 2^1026.
++  if (local_fabs(dst.s.hi) >= 0x1.fffffffffffffp+1023) {
++    const double A1 = __builtin_copysign(1.0, dst.s.hi) * A;
++    const double a1 = __builtin_copysign(1.0, dst.s.hi) * a;
++    const double x[] = {A1, A1, a1, a1, -0x1.fffffffffffffp+1023, -0x1p+970};
++    const double y[] = {B, b, B, b, 1.0, 1.0};
++    return dd_near_overflow(dst, sum_of_products_nonnegative(x, y, 6));
++  }
+ 
+   return dst.ld;
+ }
+diff --git a/compiler-rt/lib/builtins/ppc/gcc_qsub.c b/compiler-rt/lib/builtins/ppc/gcc_qsub.c
+index ac08120..de16c31 100644
+--- a/compiler-rt/lib/builtins/ppc/gcc_qsub.c
++++ b/compiler-rt/lib/builtins/ppc/gcc_qsub.c
+@@ -6,6 +6,7 @@
+ // This file implements the PowerPC 128-bit double-double add operation.
+ // This implementation is shamelessly cribbed from Apple's DDRT, circa 1993(!)
+ 
++#include "../int_math.h"
+ #include "DD.h"
+ 
+ long double __gcc_qsub(long double x, long double y) {
+@@ -32,17 +33,6 @@ long double __gcc_qsub(long double x, long double y) {
+     return dst.ld;
+   }
+ 
+-  // If the computation overflows:
+-  // This may be playing things a little bit fast and loose, but it will do for
+-  // a start.
+-  const double testForOverflow = A + (B + (a + b));
+-  const doublebits testbits = {.d = testForOverflow};
+-  if (((uint32_t)(testbits.x >> 32) & infinityHi) == infinityHi) {
+-    dst.s.hi = testForOverflow;
+-    dst.s.lo = 0.0;
+-    return dst.ld;
+-  }
+-
+   double H, h;
+   double T, t;
+   double W, w;
+@@ -67,8 +57,36 @@ long double __gcc_qsub(long double x, long double y) {
+   else
+     w = T + Y;
+ 
+-  dst.s.hi = Y = W + w;
+-  dst.s.lo = (W - Y) + w;
++  Y = W + w;
++
++  // An intermediate overflows, making Y infinite or NaN, only if the sum is
++  // close to overflowing. Check here rather than up front, as sums such as
++  // (DBL_MAX - DBL_MAX / 9) - DBL_MAX are finite even though some associations
++  // of their parts overflow. Then add the halves of the operands, which does
++  // not overflow, and double the result. Halving a low double is inexact only
++  // when it is subnormal, far below the precision of a result this large.
++  if (!crt_isfinite(Y)) {
++    DD halfX = {.s = {A * 0.5, a * 0.5}};
++    DD halfY = {.s = {src.s.hi * 0.5, src.s.lo * 0.5}};
++    dst.ld = __gcc_qsub(halfX.ld, halfY.ld);
++    dst.s.hi *= 2.0;
++    dst.s.lo *= 2.0;
++  } else {
++    dst.s.hi = Y;
++    dst.s.lo = (W - Y) + w;
++  }
++
++  // Near the overflow threshold, decide from the exact difference whether it
++  // overflows. Subtracting DBL_MAX from the larger high double and then adding
++  // the smaller does not overflow, as their sum is close to DBL_MAX.
++  if (local_fabs(dst.s.hi) >= 0x1.fffffffffffffp+1023) {
++    const double sign = __builtin_copysign(1.0, dst.s.hi);
++    const double sA = sign * A, sB = sign * B;
++    const double big = sA > sB ? sA : sB, small = sA > sB ? sB : sA;
++    const double x[] = {
++        big, -0x1.fffffffffffffp+1023, small, -0x1p+970, sign * a, sign * b};
++    return dd_near_overflow(dst, dd_sum_nonnegative(x, 6));
++  }
+ 
+   return dst.ld;
+ }

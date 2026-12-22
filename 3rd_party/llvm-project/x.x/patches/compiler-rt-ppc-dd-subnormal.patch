@@ -1,0 +1,91 @@
+Fix PowerPC double-double qdiv and qmul of tiny operands in compiler-rt.
+
+__gcc_qdiv's remainder products underflow when x or y is below 2^-969,
+so (0x1.d158p-1057) / (-0x1.336bea4711ap-1029) lost its low double,
+with a relative error of up to 2^-18; and without contraction into fused
+multiply-adds, the split of a subnormal operand into halves is uneven,
+so __gcc_qmul and __gcc_qdiv lost bits too. Scale tiny operands up by
+2^1000 or 2^500, which is exact, and for __gcc_qmul scale the result
+back down and renormalize it. __gcc_qadd and __gcc_qsub are exact for
+tiny operands.
+
+Pending upstream as https://github.com/llvm/llvm-project/pull/255396;
+LLVM 24 does not have it yet.
+
+diff --git a/compiler-rt/lib/builtins/ppc/gcc_qdiv.c b/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
+index 1596144..55d09dd 100644
+--- a/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
++++ b/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
+@@ -27,6 +27,23 @@ long double __gcc_qdiv(long double a, long double b) {
+     return dst.ld;
+   }
+ 
++  // When x or y is tiny, the products in the remainder x - y * q lose their
++  // low bits to underflow, or y's split into halves is uneven, losing the low
++  // double of the quotient. Scale both operands up by the same power of two,
++  // which is exact and does not change the quotient. If one of them is at
++  // least 2^520 here, the other is not tiny, or the quotient would be zero or
++  // infinite, so nothing overflows.
++  if (local_fabs(x) < 0x1.0p-969 || local_fabs(y) < 0x1.0p-969) {
++    const double scale = local_fabs(x) < 0x1.0p20 && local_fabs(y) < 0x1.0p20
++                             ? 0x1.0p1000
++                             : 0x1.0p500;
++    x *= scale;
++    x1 *= scale;
++    y *= scale;
++    y1 *= scale;
++    q = x / y;
++  }
++
+   yHi = high26bits(y);
+   qHi = high26bits(q);
+ 
+diff --git a/compiler-rt/lib/builtins/ppc/gcc_qmul.c b/compiler-rt/lib/builtins/ppc/gcc_qmul.c
+index 667d1fb..51ea119 100644
+--- a/compiler-rt/lib/builtins/ppc/gcc_qmul.c
++++ b/compiler-rt/lib/builtins/ppc/gcc_qmul.c
+@@ -70,6 +70,27 @@ long double __gcc_qmul(long double x, long double y) {
+     return dst.ld;
+   }
+ 
++  // When A or B is tiny, the products below lose their low bits to underflow,
++  // or its split into halves is uneven, losing the low double of the product.
++  // Scale it up by a power of two, so that the product stays below 2^555, and
++  // scale the result back down at the end, which is exact unless the result is
++  // tiny too.
++  double scale = 1.0;
++  if (local_fabs(A) < 0x1.0p-969 || local_fabs(B) < 0x1.0p-969) {
++    const double up = local_fabs(A) < 0x1.0p20 && local_fabs(B) < 0x1.0p20
++                          ? 0x1.0p1000
++                          : 0x1.0p500;
++    if (local_fabs(A) < local_fabs(B)) {
++      A *= up;
++      a *= up;
++    } else {
++      B *= up;
++      b *= up;
++    }
++    ab = A * B;
++    scale = 1.0 / up;
++  }
++
+   // Generic cases handled here.
+   aHi = high26bits(A);
+   bHi = high26bits(B);
+@@ -95,8 +116,14 @@ long double __gcc_qmul(long double x, long double y) {
+     dst.s.hi *= 2.0;
+     dst.s.lo *= 2.0;
+   } else {
+-    dst.s.hi = tau;
+-    dst.s.lo = (ab - tau) + tmp;
++    dst.s.hi = tau * scale;
++    dst.s.lo = ((ab - tau) + tmp) * scale;
++    if (scale < 1.0) {
++      // Scaling down rounds only a tiny result; renormalize it.
++      const double hi = dst.s.hi + dst.s.lo;
++      dst.s.lo = (dst.s.hi - hi) + dst.s.lo;
++      dst.s.hi = hi;
++    }
+   }
+ 
+   // Near the overflow threshold, decide from the exact product whether it
