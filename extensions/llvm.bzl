@@ -59,6 +59,7 @@ _LLVM_21_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/21.x/patches:llvm-bazel-blake3-windows-gnu.patch",
     "//3rd_party/llvm-project/21.x/patches:llvm-bazel-windows-arm64-config.patch",
     "//3rd_party/llvm-project/21.x/patches:llvm-compression-defines.patch",
+    "//3rd_party/llvm-project/21.x/patches:apfloat-ppc-double-double-integer-conversions.patch",
 ] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
 
 _LLVM_22_SOURCE_PATCHES = [
@@ -80,6 +81,8 @@ _LLVM_22_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/22.x/patches:llvm-bazel-blake3-windows-gnu.patch",
     "//3rd_party/llvm-project/22.x/patches:llvm-bazel-windows-arm64-config.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
+    # Pending upstream.
+    "//3rd_party/llvm-project/x.x/patches:apfloat-ppc-double-double-to-integer-sum.patch",
 ] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
 
 _LLVM_23_SOURCE_PATCHES = [
@@ -93,6 +96,8 @@ _LLVM_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/23.x/patches:llvm-dwp-contributing-byte-order.patch",
     "//3rd_party/llvm-project/23.x/patches:knownfpclass-verified-semantics.patch",
     "//3rd_party/llvm-project/x.x/patches:sdag-ppcf128-constant-bitcast.patch",
+    # Pending upstream; LLVM 24 needs it too.
+    "//3rd_party/llvm-project/x.x/patches:apfloat-ppc-double-double-to-integer-sum.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-macho-arm64e-x1.patch",
     "//3rd_party/llvm-project/x.x/patches:clang-bazel-static-windows.patch",
     "//3rd_party/llvm-project/x.x/patches:libcxx-vcruntime-nothrow.patch",
