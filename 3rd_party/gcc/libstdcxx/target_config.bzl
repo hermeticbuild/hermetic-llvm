@@ -368,11 +368,13 @@ def _gcc_libgcc_header_label(field):
 def _header(destination, path, directory_field = None):
     if directory_field == None:
         src = "libstdc++-v3/" + path
+        source_pattern = src
         paths = {Label(config): src for config in _SUPPORTED_TARGETS}
     else:
+        source_pattern = "libstdc++-v3/config/**/" + path
         paths = _gcc_config_header_paths(directory_field, path)
         src = select(paths, no_match_error = _NO_MATCH_ERROR)
-    return struct(destination = destination, src = src, paths = paths)
+    return struct(destination = destination, src = src, paths = paths, source_pattern = source_pattern)
 
 # Installed paths from libstdc++-v3/include/Makefile.am.
 _PUBLIC_HEADERS = {
@@ -399,17 +401,21 @@ _PUBLIC_HEADERS = {
 def libstdcxx_public_headers():
     """Return the selected files and their destinations in the include tree."""
     headers = _PUBLIC_HEADERS.values()
+
+    # copy_to_directory serializes every rename into the action. Patterns
+    # keep other platforms' directory choices out of that input. They only
+    # rename files already selected by srcs.
+    destinations = {header.source_pattern: header.destination for header in headers}
+    if len(destinations) != len(headers):
+        fail("Each installed libstdc++ header must have a distinct source pattern.")
+
     return struct(
         individual = _PUBLIC_HEADERS,
         srcs = select({
             platform: [header.paths[platform] for header in headers]
             for platform in [Label(config) for config in _SUPPORTED_TARGETS]
         }, no_match_error = _NO_MATCH_ERROR),
-        destinations = {
-            path: header.destination
-            for header in headers
-            for path in header.paths.values()
-        },
+        destinations = destinations,
     )
 
 def libstdcxx_ctype_base_h():
