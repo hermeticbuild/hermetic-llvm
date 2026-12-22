@@ -1,0 +1,25 @@
+Backport of llvm/llvm-project@5753f78eb ([APFloat] Canonicalize PPC
+double-double infinity in scalbn (#242965)). scalbn scaled the two doubles
+of a ppc_fp128 on their own, so LLVM folded ldexp of (2^1000, -2^10) by 100
+to (inf, -2^110), which does not compare equal to infinity, rather than to
+(inf, 0). LLVM 24 has it.
+
+diff --git a/llvm/lib/Support/APFloat.cpp b/llvm/lib/Support/APFloat.cpp
+index 5e0b29ffb259..49f18c994b76 100644
+--- a/llvm/lib/Support/APFloat.cpp
++++ b/llvm/lib/Support/APFloat.cpp
+@@ -5434,8 +5434,13 @@ int DoubleAPFloat::getExactLog2Abs() const {
+ DoubleAPFloat scalbn(const DoubleAPFloat &Arg, int Exp,
+                      APFloat::roundingMode RM) {
+   assert(Arg.Semantics == &semPPCDoubleDouble && "Unexpected Semantics");
+-  return DoubleAPFloat(semPPCDoubleDouble, scalbn(Arg.Floats[0], Exp, RM),
++  DoubleAPFloat Result(semPPCDoubleDouble, scalbn(Arg.Floats[0], Exp, RM),
+                        scalbn(Arg.Floats[1], Exp, RM));
++  // Canonicalize infinities when the high component overflows.
++  if (Result.getFirst().isInfinity())
++    Result.makeInf(Result.getFirst().isNegative());
++
++  return Result;
+ }
+ 
+ DoubleAPFloat frexp(const DoubleAPFloat &Arg, int &Exp,
