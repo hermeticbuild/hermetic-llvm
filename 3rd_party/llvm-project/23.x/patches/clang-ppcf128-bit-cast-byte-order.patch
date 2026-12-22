@@ -1,0 +1,162 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255415
+(c19bcd2c0, [clang] Keep the doubles of a bit-cast ppc_fp128 in
+memory order).
+
+On big-endian PowerPC, both of Clang's constant evaluators bit-cast a
+ppc_fp128 with its two doubles swapped, because APFloat::bitcastToAPInt puts
+the high-order double in the low 64 bits of the integer but the target stores
+that integer high-order bytes first, so
+__builtin_bit_cast(struct { double d[2]; }, (__ibm128)1.0) was (0, 1) rather
+than (1, 0). Swap the halves on big-endian targets, as
+llvm/llvm-project@1e60b852a does for SelectionDAG.
+
+diff --git a/clang/lib/AST/ByteCode/Floating.h b/clang/lib/AST/ByteCode/Floating.h
+index f848538a7..eebb0533d 100644
+--- a/clang/lib/AST/ByteCode/Floating.h
++++ b/clang/lib/AST/ByteCode/Floating.h
+@@ -13,6 +13,7 @@
+ #ifndef LLVM_CLANG_AST_INTERP_FLOATING_H
+ #define LLVM_CLANG_AST_INTERP_FLOATING_H
+ 
++#include "../ExprConstShared.h"
+ #include "Primitives.h"
+ #include "clang/AST/APValue.h"
+ #include "llvm/ADT/APFloat.h"
+@@ -181,15 +182,17 @@ public:
+ 
+   static void bitcastFromMemory(const std::byte *Buff,
+                                 const llvm::fltSemantics &Sem,
+-                                Floating *Result) {
++                                bool TargetIsBigEndian, Floating *Result) {
+     size_t Size = APFloat::semanticsSizeInBits(Sem);
+     llvm::APInt API(Size, true);
+     llvm::LoadIntFromMemory(API, (const uint8_t *)Buff, Size / 8);
+-    Result->copy(APFloat(Sem, API));
++    Result->copy(
++        APFloat(Sem, ConvertFloatBitsForTarget(API, Sem, TargetIsBigEndian)));
+   }
+ 
+-  void bitcastToMemory(std::byte *Buff) const {
+-    llvm::APInt API = getValue().bitcastToAPInt();
++  void bitcastToMemory(std::byte *Buff, bool TargetIsBigEndian) const {
++    llvm::APInt API = ConvertFloatBitsForTarget(
++        getValue().bitcastToAPInt(), getSemantics(), TargetIsBigEndian);
+     llvm::StoreIntToMemory(API, (uint8_t *)Buff, bitWidth() / 8);
+   }
+ 
+diff --git a/clang/lib/AST/ByteCode/Interp.h b/clang/lib/AST/ByteCode/Interp.h
+index 201679017..d34d2da0d 100644
+--- a/clang/lib/AST/ByteCode/Interp.h
++++ b/clang/lib/AST/ByteCode/Interp.h
+@@ -32,6 +32,7 @@
+ #include "State.h"
+ #include "clang/AST/ASTContext.h"
+ #include "clang/AST/Expr.h"
++#include "clang/Basic/TargetInfo.h"
+ #include "llvm/ADT/APFloat.h"
+ #include "llvm/ADT/APSInt.h"
+ #include "llvm/ADT/ScopeExit.h"
+@@ -4020,7 +4021,9 @@ inline bool BitCastPrim(InterpState &S, CodePtr OpPC, bool TargetIsUCharOrByte,
+     if constexpr (std::is_same_v<T, Floating>) {
+       assert(Sem);
+       Floating Result = S.allocFloat(*Sem);
+-      Floating::bitcastFromMemory(Buff.data(), *Sem, &Result);
++      Floating::bitcastFromMemory(
++          Buff.data(), *Sem, S.getASTContext().getTargetInfo().isBigEndian(),
++          &Result);
+       S.Stk.push<Floating>(Result);
+     } else if constexpr (needsAlloc<T>()) {
+       T Result = S.allocAP<T>(ResultBitWidth);
+diff --git a/clang/lib/AST/ByteCode/InterpBuiltinBitCast.cpp b/clang/lib/AST/ByteCode/InterpBuiltinBitCast.cpp
+index f136301c0..73b3f7e6f 100644
+--- a/clang/lib/AST/ByteCode/InterpBuiltinBitCast.cpp
++++ b/clang/lib/AST/ByteCode/InterpBuiltinBitCast.cpp
+@@ -337,7 +337,7 @@ bool clang::interp::readPointerToBuffer(const Context &Ctx,
+               llvm::APFloatBase::getSizeInBits(F.getAPFloat().getSemantics()));
+           assert(NumBits.isFullByte());
+           assert(NumBits.getQuantity() <= FullBitWidth.getQuantity());
+-          F.bitcastToMemory(Buff.get());
++          F.bitcastToMemory(Buff.get(), TargetEndianness == Endian::Big);
+           // Now, only (maybe) swap the actual size of the float, excluding
+           // the padding bits.
+           if (llvm::sys::IsBigEndianHost)
+@@ -444,7 +444,8 @@ bool clang::interp::DoBitCastPtr(InterpState &S, CodePtr OpPC,
+             swapBytes(M.get(), NumBits.roundToBytes());
+ 
+           Floating R = S.allocFloat(Semantics);
+-          Floating::bitcastFromMemory(M.get(), Semantics, &R);
++          Floating::bitcastFromMemory(M.get(), Semantics,
++                                      TargetEndianness == Endian::Big, &R);
+           P.deref<Floating>() = R;
+           P.initialize();
+           return Result::Success;
+diff --git a/clang/lib/AST/ExprConstShared.h b/clang/lib/AST/ExprConstShared.h
+index 7ba307166..281f75d04 100644
+--- a/clang/lib/AST/ExprConstShared.h
++++ b/clang/lib/AST/ExprConstShared.h
+@@ -22,6 +22,7 @@ namespace llvm {
+ class APFloat;
+ class APSInt;
+ class APInt;
++struct fltSemantics;
+ }
+ namespace clang {
+ class QualType;
+@@ -106,6 +107,15 @@ uint8_t GFNIAffine(uint8_t XByte, const llvm::APInt &AQword,
+ llvm::APSInt NormalizeRotateAmount(const llvm::APSInt &Value,
+                                    const llvm::APSInt &Amount);
+ 
++/// Convert between the bits of an APFloat and the integer with the same object
++/// representation on the target. They differ only for ppc_fp128 on big-endian
++/// targets: the high-order double is at the lower address, but
++/// APFloat::bitcastToAPInt puts it in the low 64 bits. The conversion is its
++/// own inverse.
++llvm::APInt ConvertFloatBitsForTarget(const llvm::APInt &Bits,
++                                      const llvm::fltSemantics &Sem,
++                                      bool TargetIsBigEndian);
++
+ std::optional<llvm::APFloat>
+ EvalScalarMinMaxFp(const llvm::APFloat &A, const llvm::APFloat &B,
+                    std::optional<llvm::APSInt> RoundingMode, bool IsMin);
+diff --git a/clang/lib/AST/ExprConstant.cpp b/clang/lib/AST/ExprConstant.cpp
+index 120af89a9..148bf553d 100644
+--- a/clang/lib/AST/ExprConstant.cpp
++++ b/clang/lib/AST/ExprConstant.cpp
+@@ -8012,7 +8012,9 @@ class APValueToBufferConverter {
+   }
+ 
+   bool visitFloat(const APFloat &Val, QualType Ty, CharUnits Offset) {
+-    APSInt AsInt(Val.bitcastToAPInt());
++    APSInt AsInt(
++        ConvertFloatBitsForTarget(Val.bitcastToAPInt(), Val.getSemantics(),
++                                  Info.Ctx.getTargetInfo().isBigEndian()));
+     return visitInt(AsInt, Ty, Offset);
+   }
+ 
+@@ -8117,7 +8119,10 @@ class BufferToAPValueConverter {
+     if (T->isRealFloatingType()) {
+       const llvm::fltSemantics &Semantics =
+           Info.Ctx.getFloatTypeSemantics(QualType(T, 0));
+-      return APValue(APFloat(Semantics, Val));
++      return APValue(
++          APFloat(Semantics,
++                  ConvertFloatBitsForTarget(
++                      Val, Semantics, Info.Ctx.getTargetInfo().isBigEndian())));
+     }
+ 
+     return unsupportedType(QualType(T, 0));
+@@ -20971,6 +20976,14 @@ void HandleComplexComplexDiv(APFloat A, APFloat B, APFloat C, APFloat D,
+   }
+ }
+ 
++APInt ConvertFloatBitsForTarget(const APInt &Bits,
++                                const llvm::fltSemantics &Sem,
++                                bool TargetIsBigEndian) {
++  if (TargetIsBigEndian && &Sem == &APFloat::PPCDoubleDouble())
++    return Bits.rotl(64);
++  return Bits;
++}
++
+ APSInt NormalizeRotateAmount(const APSInt &Value, const APSInt &Amount) {
+   // Normalize shift amount to [0, BitWidth) range to match runtime behavior
+   APSInt NormAmt = Amount;
