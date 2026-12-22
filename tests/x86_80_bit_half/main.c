@@ -1,6 +1,7 @@
-// Converts between long double (x87 80-bit) and _Float16, which on x86
-// lowers to calls of compiler-rt's __extendhfxf2 and __truncxfhf2. The
-// volatile variables keep clang from folding the conversions at compile time.
+// Converts between long double (x87 80-bit) and _Float16, which on x86_64
+// lowers to calls of compiler-rt's __extendhfxf2 and __truncxfhf2. On macOS,
+// clang widens through float instead, calling __extendhfsf2. The volatile
+// variables keep clang from folding the conversions at compile time.
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -23,7 +24,7 @@ int main(void) {
 
     volatile long double ld = 1.5L;
     volatile _Float16 h = (_Float16)ld;  // __truncxfhf2
-    volatile long double back = h;       // __extendhfxf2
+    volatile long double back = h;       // __extendhfxf2, or __extendhfsf2 on macOS
     if (back != 1.5L) {
         printf("long double -> _Float16 -> long double gave %Lf\n", (long double)back);
         failed = 1;
