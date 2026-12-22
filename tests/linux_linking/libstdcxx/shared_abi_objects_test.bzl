@@ -14,6 +14,8 @@ _linux = analysis_test_transition(settings = {
     "//command_line_option:platforms": [
         str(Label("//runtimes/libstdcxx/tests:linux_x86_64_" + libstdcxx_constraint_value(DEFAULT_GCC_VERSION))),
     ],
+    # Expose individual archive members as inputs to the shared-link action.
+    "//command_line_option:start_end_lib": True,
 })
 
 def _shared_abi_objects_test_impl(ctx):
