@@ -1,0 +1,137 @@
+Make llvm-dwp take the byte order, ELF machine and OS/ABI of the package
+from the first input with units rather than from the first input, and
+reject inputs with units in the other byte order. Otherwise an empty
+big-endian .dwo followed by little-endian ones produces a package with
+no readable units. Also leave out the pass-through sections of inputs
+without units, which were copied without advancing the contribution
+offsets, so later units' index entries pointed into the wrong data.
+
+Pending upstream as https://github.com/llvm/llvm-project/pull/255212;
+LLVM 24 does not have it yet.
+
+diff --git a/llvm/lib/DWP/DWP.cpp b/llvm/lib/DWP/DWP.cpp
+index bd4afbf..8da7176 100644
+--- a/llvm/lib/DWP/DWP.cpp
++++ b/llvm/lib/DWP/DWP.cpp
+@@ -683,7 +683,8 @@ static Error handleSection(
+     std::vector<StringRef> &CurTypesSection,
+     std::vector<StringRef> &CurInfoSection, StringRef &AbbrevSection,
+     StringRef &CurCUIndexSection, StringRef &CurTUIndexSection,
+-    SectionLengths &SectionLength) {
++    SectionLengths &SectionLength,
++    SmallVectorImpl<std::pair<DWPSectionId, StringRef>> &PassThrough) {
+   if (Section.isBSS())
+     return Error::success();
+ 
+@@ -740,9 +741,8 @@ static Error handleSection(
+     CurInfoSection.push_back(Contents);
+     break;
+   default:
+-    // Pass-through: emit directly to output (zero-copy).
+-    Out.switchSection(SectionId);
+-    Out.emitBytes(Contents);
++    // Pass-through: emitted once the input is known to have units.
++    PassThrough.emplace_back(SectionId, Contents);
+     break;
+   }
+   return Error::success();
+@@ -761,8 +761,18 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+   uint16_t Version = 0;
+   uint32_t IndexVersion = 0;
+   StringRef FirstInput;
++  bool IsLittleEndian = true;
+   bool AnySectionOverflow = false;
+ 
++  // Sets the output format metadata from Obj.
++  auto SetFormat = [&](const object::ObjectFile &Obj) {
++    auto *ELFObj = dyn_cast<ELFObjectFileBase>(&Obj);
++    Out.setMachine(ELFObj ? ELFObj->getEMachine() : 0);
++    Out.setOSABI(ELFObj ? ELFObj->getEIdentOSABI() : 0);
++    Out.setIsWASM(Obj.isWasm());
++    Out.setIsLittleEndian(Obj.isLittleEndian());
++  };
++
+   DWPStringPool Strings(Out);
+ 
+   SmallVector<OwningBinary<object::ObjectFile>, 128> Objects;
+@@ -770,8 +780,6 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+ 
+   std::deque<SmallString<32>> UncompressedSections;
+ 
+-  bool MachineSet = false;
+-
+   for (const auto &Input : Inputs) {
+     auto ErrOrObj = object::ObjectFile::createObjectFile(Input);
+     if (!ErrOrObj) {
+@@ -784,17 +792,10 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+     auto &Obj = *ErrOrObj->getBinary();
+     Objects.push_back(std::move(*ErrOrObj));
+ 
+-    // Set output format metadata from the first input file.
+-    if (!MachineSet) {
+-      if (auto *ELFObj = dyn_cast<ELFObjectFileBase>(&Obj)) {
+-        Out.setMachine(ELFObj->getEMachine());
+-        Out.setOSABI(ELFObj->getEIdentOSABI());
+-      } else if (Obj.isWasm()) {
+-        Out.setIsWASM(true);
+-      }
+-      Out.setIsLittleEndian(Obj.isLittleEndian());
+-      MachineSet = true;
+-    }
++    // The first input with units sets the output format metadata below; if no
++    // input has units, the first input does.
++    if (Objects.size() == 1)
++      SetFormat(Obj);
+ 
+     UnitIndexEntry CurEntry = {};
+ 
+@@ -810,15 +811,19 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+     // This information is later on used to calculate the contributions,
+     // i.e. offset and length, of each compile/type unit to a section.
+     SectionLengths SectionLength;
++    SmallVector<std::pair<DWPSectionId, StringRef>, 8> PassThrough;
+ 
+     for (const auto &Section : Obj.sections())
+       if (auto Err = handleSection(
+               KnownSections, Section, Out, UncompressedSections,
+               ContributionOffsets, CurEntry, CurStrSection, CurStrOffsetSection,
+               CurTypesSection, CurInfoSection, AbbrevSection, CurCUIndexSection,
+-              CurTUIndexSection, SectionLength))
++              CurTUIndexSection, SectionLength, PassThrough))
+         return Err;
+ 
++    // An input without units contributes nothing: no index entry would refer
++    // to its sections, and copying them would shift the contributions of later
++    // inputs.
+     if (CurInfoSection.empty())
+       continue;
+ 
+@@ -832,6 +837,16 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+       Version = Header.Version;
+       IndexVersion = Version < 5 ? 2 : 5;
+       FirstInput = Input;
++      IsLittleEndian = Obj.isLittleEndian();
++      SetFormat(Obj);
++    } else if (IsLittleEndian != Obj.isLittleEndian()) {
++      auto ByteOrder = [](bool IsLE) {
++        return IsLE ? "little-endian" : "big-endian";
++      };
++      return make_error<DWPError>("incompatible byte order: " + Input + " (" +
++                                  ByteOrder(Obj.isLittleEndian()) + ") and " +
++                                  FirstInput.str() + " (" +
++                                  ByteOrder(IsLittleEndian) + ")");
+     } else if (Version != Header.Version) {
+       return make_error<DWPError>(
+           "incompatible DWARF compile unit version: " + Input + " (version " +
+@@ -839,6 +854,11 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+           utostr(Version) + ")");
+     }
+ 
++    for (auto [SectionId, Contents] : PassThrough) {
++      Out.switchSection(SectionId);
++      Out.emitBytes(Contents);
++    }
++
+     writeStringsAndOffsets(Out, Strings, CurStrSection, CurStrOffsetSection,
+                            Header.Version, SectionLength, StrOffsetsOptValue,
+                            Inputs.size() == 1, Obj.isLittleEndian());
