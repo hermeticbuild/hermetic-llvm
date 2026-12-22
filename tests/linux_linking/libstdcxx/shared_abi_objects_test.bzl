@@ -2,13 +2,13 @@
 
 load("//3rd_party/gcc:version.bzl", "DEFAULT_GCC_VERSION", "libstdcxx_constraint_value")
 
-_ObjectInputsInfo = provider("Object files consumed by a target's actions.", fields = ["objects"])
-
-def _object_inputs_impl(target, _ctx):
-    objects = {f: True for a in target.actions for f in a.inputs.to_list() if f.extension == "o"}
-    return [_ObjectInputsInfo(objects = objects)]
-
-_object_inputs = aspect(implementation = _object_inputs_impl)
+def _object_inputs(target):
+    return {
+        obj: True
+        for action in target.actions
+        for obj in action.inputs.to_list()
+        if obj.extension == "o"
+    }
 
 _linux = analysis_test_transition(settings = {
     "//command_line_option:platforms": [
@@ -19,8 +19,8 @@ _linux = analysis_test_transition(settings = {
 })
 
 def _shared_abi_objects_test_impl(ctx):
-    archive = ctx.attr.archive[0][_ObjectInputsInfo].objects
-    shared = ctx.attr.shared[0][_ObjectInputsInfo].objects
+    archive = _object_inputs(ctx.attr.archive[0])
+    shared = _object_inputs(ctx.attr.shared[0])
     if not archive:
         return [AnalysisTestResultInfo(success = False, message = "libsupc++.a has no object inputs")]
 
@@ -35,8 +35,10 @@ def _shared_abi_objects_test_impl(ctx):
 shared_abi_objects_test = rule(
     implementation = _shared_abi_objects_test_impl,
     analysis_test = True,
+    # The generated test script reports the analysis result without running target code.
+    exec_groups = {"test": exec_group()},
     attrs = {
-        "archive": attr.label(cfg = _linux, aspects = [_object_inputs], mandatory = True),
-        "shared": attr.label(cfg = _linux, aspects = [_object_inputs], mandatory = True),
+        "archive": attr.label(cfg = _linux, mandatory = True),
+        "shared": attr.label(cfg = _linux, mandatory = True),
     },
 )
