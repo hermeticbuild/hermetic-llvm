@@ -460,32 +460,73 @@ llvm_fdo_binary(
     workloads = [":heavy"],
 )
 
+llvm_fdo_profile(
+    name = "heavy_light_profile",
+    program = ":app",
+    tags = ["manual"],
+    target_compatible_with = _COMPATIBLE,
+    workloads = [
+        ":heavy",
+        ":light",
+    ],
+)
+
+llvm_fdo_profile(
+    name = "heavy_profile",
+    program = ":app",
+    tags = ["manual"],
+    target_compatible_with = _COMPATIBLE,
+    workloads = [":heavy"],
+)
+
+# Each index stays unweighted and reusable. Only the weighted one is scaled.
 weights_test(
     name = "weighted_merge_test",
-    inputs = [
-        "--weighted-input 3,heavy",
-        "--weighted-input 1,light",
+    actions = [
+        "FdoIndex heavy",
+        "FdoWeight --weighted-input 3,heavy",
+        "FdoIndex light",
+        "FdoMerge heavy light",
     ],
     target_compatible_with = _COMPATIBLE,
-    target_under_test = ":weighted",
+    target_under_test = ":heavy_light_profile",
 )
 
 weights_test(
     name = "weighted_single_test",
-    inputs = ["--weighted-input 3,heavy"],
-    target_compatible_with = _COMPATIBLE,
-    target_under_test = ":weighted_single",
-)
-
-# Without weights the inputs stay plain. two_%m is escaped in paths.
-weights_test(
-    name = "unweighted_merge_test",
-    inputs = [
-        "one",
-        "two_U_Pm",
+    actions = [
+        "FdoIndex heavy",
+        "FdoWeight --weighted-input 3,heavy",
     ],
     target_compatible_with = _COMPATIBLE,
-    target_under_test = ":optimized",
+    target_under_test = ":heavy_profile",
+)
+
+# Without weights the actions match unweighted training. two_%m is escaped in paths.
+weights_test(
+    name = "unweighted_merge_test",
+    actions = [
+        "FdoIndex one",
+        "FdoIndex two_U_Pm",
+        "FdoMerge one two_U_Pm",
+    ],
+    target_compatible_with = _SHARED_COMPATIBLE,
+    target_under_test = ":driver_profile",
+)
+
+weights_test(
+    name = "unweighted_single_test",
+    actions = ["FdoIndex indirect_Ua"],
+    target_compatible_with = _COMPATIBLE,
+    target_under_test = ":indirect_a_profile",
+)
+
+llvm_fdo_profile(
+    name = "indirect_a_profile",
+    program = ":indirect",
+    tags = ["manual"],
+    target_compatible_with = _COMPATIBLE,
+    workloads = [":indirect_a"],
 )
 
 llvm_workload(

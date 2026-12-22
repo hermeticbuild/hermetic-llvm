@@ -6,5 +6,5 @@ set -euo pipefail
 profile="$("$1" show --counts --ic-targets --function dispatch "$2")"
 echo "$profile"
 [[ "$profile" == *"Block counts: [4]"* ]]
-grep -Eq '\[ *[0-9]+, alpha, 1 \]' <<<"$profile"
-grep -Eq '\[ *[0-9]+, beta, 3 \]' <<<"$profile"
+grep -Eq '\[ *[0-9]+, alpha, +1 \]' <<<"$profile"
+grep -Eq '\[ *[0-9]+, beta, +3 \]' <<<"$profile"
