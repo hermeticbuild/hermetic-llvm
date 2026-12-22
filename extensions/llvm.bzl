@@ -67,6 +67,7 @@ _LLVM_21_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/21.x/patches:apfloat-ppcf128-scalbn-inf.patch",
     "//3rd_party/llvm-project/21.x/patches:apfloat-ppcf128-nonfinite-low.patch",
     "//3rd_party/llvm-project/21.x/patches:apfloat-ppcf128-sign-bit-not-msb.patch",
+    "//3rd_party/llvm-project/23.x/patches:sdag-ppcf128-copysign.patch",
 ] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
 
 _LLVM_22_SOURCE_PATCHES = [
@@ -96,6 +97,7 @@ _LLVM_22_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:apfloat-ppcf128-scalbn-inf.patch",
     "//3rd_party/llvm-project/22.x/patches:apfloat-ppcf128-nonfinite-low.patch",
     "//3rd_party/llvm-project/22.x/patches:apfloat-ppcf128-sign-bit-not-msb.patch",
+    "//3rd_party/llvm-project/23.x/patches:sdag-ppcf128-copysign.patch",
 ] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
 
 _LLVM_23_SOURCE_PATCHES = [
@@ -118,6 +120,7 @@ _LLVM_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:apfloat-ppcf128-scalbn-inf.patch",
     "//3rd_party/llvm-project/23.x/patches:apfloat-ppcf128-nonfinite-low.patch",
     "//3rd_party/llvm-project/23.x/patches:apfloat-ppcf128-sign-bit-not-msb.patch",
+    "//3rd_party/llvm-project/23.x/patches:sdag-ppcf128-copysign.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-macho-arm64e-x1.patch",
     "//3rd_party/llvm-project/x.x/patches:clang-bazel-static-windows.patch",
     "//3rd_party/llvm-project/x.x/patches:libcxx-vcruntime-nothrow.patch",
@@ -148,6 +151,7 @@ _LLVM_24_REBASED_PATCHES = {
     for name in [
         "clang-ppcf128-bit-cast-byte-order.patch",
         "apfloat-ppcf128-sign-bit-not-msb.patch",
+        "sdag-ppcf128-copysign.patch",
     ]
 }
 

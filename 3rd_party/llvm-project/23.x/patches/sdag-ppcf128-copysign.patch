@@ -1,0 +1,44 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255477
+(8df8b0539, [SelectionDAG] Expand ppc_fp128 copysign inline).
+
+copysign of a ppc_fp128 was lowered to a call to copysignl, but long double is
+double on musl, so musl's copysignl took the sign from the low-order double of
+x. Expand it inline instead: copy the sign onto the high-order double, and flip
+the sign of the low-order double if that flipped the high-order one.
+
+diff --git a/llvm/lib/CodeGen/SelectionDAG/LegalizeFloatTypes.cpp b/llvm/lib/CodeGen/SelectionDAG/LegalizeFloatTypes.cpp
+index 25cc420c4..6fb48e791 100644
+--- a/llvm/lib/CodeGen/SelectionDAG/LegalizeFloatTypes.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/LegalizeFloatTypes.cpp
+@@ -1870,12 +1870,25 @@ void DAGTypeLegalizer::ExpandFloatRes_FCEIL(SDNode *N,
+ 
+ void DAGTypeLegalizer::ExpandFloatRes_FCOPYSIGN(SDNode *N,
+                                                 SDValue &Lo, SDValue &Hi) {
+-  ExpandFloatRes_Binary(N, GetFPLibCall(N->getValueType(0),
+-                                        RTLIB::COPYSIGN_F32,
+-                                        RTLIB::COPYSIGN_F64,
+-                                        RTLIB::COPYSIGN_F80,
+-                                        RTLIB::COPYSIGN_F128,
+-                                        RTLIB::COPYSIGN_PPCF128), Lo, Hi);
++  assert(N->getValueType(0) == MVT::ppcf128 &&
++         "Logic only correct for ppcf128!");
++  SDLoc dl(N);
++  SDValue OrigHi;
++  GetExpandedFloat(N->getOperand(0), Lo, OrigHi);
++  EVT VT = OrigHi.getValueType();
++  Hi = DAG.getNode(ISD::FCOPYSIGN, dl, VT, OrigHi, N->getOperand(1));
++
++  // Flip the sign of Lo if the sign of Hi changed, to keep the magnitude of the
++  // sum.
++  EVT IntVT = VT.changeTypeToInteger();
++  SDValue SignChange =
++      DAG.getNode(ISD::XOR, dl, IntVT, DAG.getBitcast(IntVT, OrigHi),
++                  DAG.getBitcast(IntVT, Hi));
++  SDValue SignMask =
++      DAG.getConstant(APInt::getSignMask(IntVT.getSizeInBits()), dl, IntVT);
++  SDValue Flip = DAG.getNode(ISD::AND, dl, IntVT, SignChange, SignMask);
++  Lo = DAG.getBitcast(
++      VT, DAG.getNode(ISD::XOR, dl, IntVT, DAG.getBitcast(IntVT, Lo), Flip));
+ }
+ 
+ void DAGTypeLegalizer::ExpandFloatRes_FCOS(SDNode *N,
