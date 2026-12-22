@@ -1634,34 +1634,40 @@ cc_runtime_stage0_static_library(
 # Header search directory layout mirrors libstdc++-v3/include/Makefile.am:
 # generated/configured headers are overlaid by the targets below,
 # while this package contributes raw installed headers.
+_RAW_HEADER_SRCS = [
+    ":libstdcxx_c_compatibility_headers",
+    ":libstdcxx_c_global_headers",
+    ":libstdcxx_std_headers",
+    ":libstdcxx_structured_headers",
+    ":libsupcxx_headers",
+]
+
+_RAW_HEADER_ROOT_PATHS = [
+    "libstdcxx_generated/include",
+    "libstdc++-v3/include/std",
+    "libstdc++-v3/include/c_global",
+    "libstdc++-v3/include/c_compatibility",
+    "libstdc++-v3/include",
+    "libstdc++-v3/libsupc++",
+]
+
+_RAW_HEADER_REPLACE_PREFIXES = {
+    "atomic_lockfree_defines.h": "bits/atomic_lockfree_defines.h",
+    "cxxabi_forced.h": "bits/cxxabi_forced.h",
+    "cxxabi_init_exception.h": "bits/cxxabi_init_exception.h",
+    "exception.h": "bits/exception.h",
+    "exception_defines.h": "bits/exception_defines.h",
+    "exception_ptr.h": "bits/exception_ptr.h",
+    "hash_bytes.h": "bits/hash_bytes.h",
+    "nested_exception.h": "bits/nested_exception.h",
+}
+
 copy_to_directory(
     name = "libstdcxx_raw_headers_include_search_directory",
-    srcs = [
-        ":libstdcxx_c_compatibility_headers",
-        ":libstdcxx_c_global_headers",
-        ":libstdcxx_std_headers",
-        ":libstdcxx_structured_headers",
-        ":libsupcxx_headers",
-    ],
+    srcs = _RAW_HEADER_SRCS,
     allow_overwrites = True,
-    replace_prefixes = {
-        "atomic_lockfree_defines.h": "bits/atomic_lockfree_defines.h",
-        "cxxabi_forced.h": "bits/cxxabi_forced.h",
-        "cxxabi_init_exception.h": "bits/cxxabi_init_exception.h",
-        "exception.h": "bits/exception.h",
-        "exception_defines.h": "bits/exception_defines.h",
-        "exception_ptr.h": "bits/exception_ptr.h",
-        "hash_bytes.h": "bits/hash_bytes.h",
-        "nested_exception.h": "bits/nested_exception.h",
-    },
-    root_paths = [
-        "libstdcxx_generated/include",
-        "libstdc++-v3/include/std",
-        "libstdc++-v3/include/c_global",
-        "libstdc++-v3/include/c_compatibility",
-        "libstdc++-v3/include",
-        "libstdc++-v3/libsupc++",
-    ],
+    replace_prefixes = _RAW_HEADER_REPLACE_PREFIXES,
+    root_paths = _RAW_HEADER_ROOT_PATHS,
 )
 
 copy_to_directory(
@@ -1681,15 +1687,10 @@ copy_to_directory(
 # compatibility aliases from libstdc++-v3/include/Makefile.am.
 copy_to_directory(
     name = "headers_include_search_directory",
-    srcs = [
-        ":libstdcxx_ext_compat_headers_include_search_directory",
-        ":libstdcxx_raw_headers_include_search_directory",
-    ],
+    srcs = [":libstdcxx_ext_compat_headers_include_search_directory"] + _RAW_HEADER_SRCS,
     allow_overwrites = True,
-    replace_prefixes = {
-        "libstdcxx_ext_compat_headers_include_search_directory": "",
-        "libstdcxx_raw_headers_include_search_directory": "",
-    },
+    replace_prefixes = _RAW_HEADER_REPLACE_PREFIXES,
+    root_paths = ["libstdcxx_ext_compat_headers_include_search_directory"] + _RAW_HEADER_ROOT_PATHS,
 )
 
 cc_library(
