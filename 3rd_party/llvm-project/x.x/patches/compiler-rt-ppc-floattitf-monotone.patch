@@ -1,0 +1,67 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255299
+(77b8f46d4, [compiler-rt][builtins] Make PPC __floattitf monotone).
+
+__floattitf converted the two 64-bit halves of its argument separately and
+added the results, which rounds, so -2^117 - 1025 converted to a greater value
+than -2^117 - 1024. Instead, add the integer rounded to double and the exact
+remainder rounded to double, and renormalize the pair.
+
+diff --git a/compiler-rt/lib/builtins/ppc/floattitf.c b/compiler-rt/lib/builtins/ppc/floattitf.c
+index 6deac6498..9662778e0 100644
+--- a/compiler-rt/lib/builtins/ppc/floattitf.c
++++ b/compiler-rt/lib/builtins/ppc/floattitf.c
+@@ -11,36 +11,27 @@
+ //
+ //===----------------------------------------------------------------------===//
+ 
+-#include <stdint.h>
+-
+-// Conversions from signed and unsigned 64-bit int to long double.
+-long double __floatditf(int64_t);
+-long double __floatunditf(uint64_t);
++#include "DD.h"
+ 
+ // Convert a signed 128-bit integer to long double.
+-// This uses the following property:  Let hi and lo be 64-bits each,
+-// and let signed_val_k() and unsigned_val_k() be the value of the
+-// argument interpreted as a signed or unsigned k-bit integer. Then,
+-//
+-// signed_val_128(hi,lo) = signed_val_64(hi) * 2^64 + unsigned_val_64(lo)
+-// = (long double)hi * 2^64 + (long double)lo,
+ //
+-// where (long double)hi and (long double)lo are signed and
+-// unsigned 64-bit integer to long double conversions, respectively.
++// Add the magnitude rounded to double and the exact remainder rounded to
++// double, which makes the conversion monotone. The magnitude can round up to
++// 2^127, so compute the remainder in unsigned arithmetic.
+ long double __floattitf(__int128_t arg) {
+-  // Split the int128 argument into 64-bit high and low int64 parts.
+-  int64_t ArgHiPart = (int64_t)(arg >> 64);
+-  uint64_t ArgLoPart = (uint64_t)arg;
+-
+-  // Convert each 64-bit part into long double. The high part
+-  // must be a signed conversion and the low part an unsigned conversion
+-  // to ensure the correct result.
+-  long double ConvertedHiPart = __floatditf(ArgHiPart);
+-  long double ConvertedLoPart = __floatunditf(ArgLoPart);
++  const __uint128_t mag = arg < 0 ? -(__uint128_t)arg : (__uint128_t)arg;
++  double high = (double)mag;
++  double low = (double)(__int128_t)(mag - (__uint128_t)high);
++  if (arg < 0) {
++    high = -high;
++    low = -low;
++  }
+ 
+-  // The low bit of ArgHiPart corresponds to the 2^64 bit in arg.
+-  // Multiply the high part by 2^64 to undo the right shift by 64-bits
+-  // done in the splitting. Then, add to the low part to obtain the
+-  // final result.
+-  return ((ConvertedHiPart * 0x1.0p64) + ConvertedLoPart);
++  // Rounding the remainder can make it exactly half an ulp of high, as for
++  // (2^54 + 1)^2. Renormalize, which is exact, so that the high double is the
++  // sum rounded to double. A zero low double becomes +0.0.
++  DD result;
++  result.s.hi = high + low;
++  result.s.lo = (high - result.s.hi) + low;
++  return result.ld;
+ }

@@ -1,0 +1,43 @@
+Not yet proposed upstream: [compiler-rt][builtins] Fix PPC __gcc_qmul of tiny
+products.
+
+__gcc_qmul adds the rounding error of A * B, computed from split products, to
+A * B. When the product is tiny, the split products underflow, and their sum
+can cancel A * B: 0x1.ep-1047 * 0x1.ep-29 returned 0 instead of 0x1p-1074.
+Compute the error from scaled operands when the product is below 2^-990.
+
+diff --git a/compiler-rt/lib/builtins/ppc/gcc_qmul.c b/compiler-rt/lib/builtins/ppc/gcc_qmul.c
+index e6e73a065..f9497e720 100644
+--- a/compiler-rt/lib/builtins/ppc/gcc_qmul.c
++++ b/compiler-rt/lib/builtins/ppc/gcc_qmul.c
+@@ -41,14 +41,29 @@ long double __gcc_qmul(long double x, long double y) {
+     return dst.ld;
+   }
+ 
++  // When ab is tiny, the products below lose their low bits to underflow. Scale
++  // both operands up, which is exact, as neither can reach 2^85 here, and scale
++  // the correction to ab back down. Below 2^-990 the correction is accurate to
++  // far less than the last bit of a double, 2^-1074.
++  double scaledAB = ab, unscale = 1.0;
++  if (local_fabs(ab) < 0x1.0p-990) {
++    A *= 0x1.0p256;
++    a *= 0x1.0p256;
++    B *= 0x1.0p256;
++    b *= 0x1.0p256;
++    scaledAB *= 0x1.0p512;
++    unscale = 0x1.0p-512;
++  }
++
+   // Generic cases handled here.
+   aHi = high26bits(A);
+   bHi = high26bits(B);
+   aLo = A - aHi;
+   bLo = B - bHi;
+ 
+-  tmp = LOWORDER(ab, aHi, aLo, bHi, bLo);
++  tmp = LOWORDER(scaledAB, aHi, aLo, bHi, bLo);
+   tmp += (A * b + a * B);
++  tmp *= unscale;
+   tau = ab + tmp;
+ 
+   // This can overflow even though ab did not.

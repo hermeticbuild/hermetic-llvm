@@ -1,0 +1,29 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255396
+(ea660ce9b, [compiler-rt][builtins] Fix PPC __gcc_qdiv of tiny operands).
+
+__gcc_qdiv's remainder products underflow when x or y is below about 2^-969,
+so (0x1.d158p-1057) / (-0x1.336bea4711ap-1029) lost its low double and even the
+last bits of its high double. Scale both operands up by 2^500, which is exact
+and keeps the quotient.
+
+diff --git a/compiler-rt/lib/builtins/ppc/gcc_qdiv.c b/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
+index 2f3de1152..9db0d0992 100644
+--- a/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
++++ b/compiler-rt/lib/builtins/ppc/gcc_qdiv.c
+@@ -41,6 +41,16 @@ long double __gcc_qdiv(long double a, long double b) {
+     return dst.ld;
+   }
+ 
++  // When x or y is tiny, the products in the remainder x - y * q lose their low
++  // bits to underflow. Scale both up, which is exact and keeps the quotient:
++  // the other operand is below 2^107, or q would be zero or far past overflow.
++  if (local_fabs(x) < 0x1.0p-969 || local_fabs(y) < 0x1.0p-969) {
++    x *= 0x1.0p500;
++    x1 *= 0x1.0p500;
++    y *= 0x1.0p500;
++    y1 *= 0x1.0p500;
++  }
++
+   yHi = high26bits(y);
+   qHi = high26bits(q);
+ 
