@@ -310,6 +310,7 @@ QEMU_MUSL_PLATFORMS = {
 _IBM128_TESTS = {
     "ibm128_add": "3",
     "ibm128_arith_limits": "ok",
+    "ibm128_bytes": "ok",
     "ibm128_floattitf": "ok",
     "ibm128_fixunstfti": "ffffffffffffff 0",
     "ibm128_fix_limits": "ok",
@@ -319,6 +320,8 @@ _IBM128_TESTS = {
     cc_binary(
         name = name,
         srcs = [name + ".c"],
+        # The constant bitcast bug that ibm128_bytes covers needs optimization.
+        copts = ["-O2"] if name == "ibm128_bytes" else [],
         tags = ["manual"],
     )
     for name in _IBM128_TESTS
