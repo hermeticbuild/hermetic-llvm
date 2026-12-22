@@ -1,0 +1,94 @@
+Backport of llvm/llvm-project@a2c878343 ([PowerPC] fix `ppc_fp128` `FABS`
+miscompile (#209286)). fabs and negation of a ppc_fp128 change the signs of
+both of its doubles, and its sign bit, that of the high-order double, is bit
+63 of its integer view on little-endian targets, but SelectionDAG assumed
+that it was the most significant bit and that nothing else changed: at -O2
+it dropped a fabs or negation whose most significant bit was not read.
+LLVM 22 has no known bits for fabs, so unlike upstream this leaves that out.
+LLVM 24 has it.
+
+diff --git a/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp b/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp
+index ee9238753735..cd0d062a2000 100644
+--- a/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp
+@@ -19046,6 +19046,11 @@ SDValue DAGCombiner::visitFCOPYSIGN(SDNode *N) {
+   if (VT != N1.getValueType())
+     return SDValue();
+ 
++  // ppcf128 has two sign bits (in bits 127 and 63), the logic below is invalid.
++  EVT SVT = VT.getScalarType();
++  if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
++    return SDValue();
++
+   // If this is equivalent to a disjoint or, replace it with one. This can
+   // happen if the sign operand is a sign mask (i.e., x << sign_bit_position).
+   if (DAG.SignBitIsZeroFP(N0) &&
+diff --git a/llvm/lib/CodeGen/SelectionDAG/SelectionDAG.cpp b/llvm/lib/CodeGen/SelectionDAG/SelectionDAG.cpp
+index 5a926b8bf621..7d96574414c3 100644
+--- a/llvm/lib/CodeGen/SelectionDAG/SelectionDAG.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/SelectionDAG.cpp
+@@ -4047,16 +4047,29 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
+ 
+     FPClassTest NoFPClass =
+         static_cast<FPClassTest>(Op.getConstantOperandVal(1));
++
++    EVT SVT = Op.getValueType().getScalarType();
++    unsigned SignBitPos;
++    if (SVT == MVT::ppcf128)
++      // The sign bit position depends on endianness: ppc_fp128 is two doubles
++      // in a trenchcoat, and it is the high-order double that carries the sign.
++      SignBitPos = getDataLayout().isBigEndian() ? 127 : 63;
++    else if (APFloat::hasSignBitInMSB(SVT.getFltSemantics()))
++      // IEEE-like formats, bf16, x86_fp80: the sign bit is the integer MSB.
++      SignBitPos = BitWidth - 1;
++    else
++      break;
++
+     const FPClassTest NegativeTestMask = fcNan | fcNegative;
+     if ((NoFPClass & NegativeTestMask) == NegativeTestMask) {
+       // Cannot be negative.
+-      Known.makeNonNegative();
++      Known.Zero.setBit(SignBitPos);
+     }
+ 
+     const FPClassTest PositiveTestMask = fcNan | fcPositive;
+     if ((NoFPClass & PositiveTestMask) == PositiveTestMask) {
+       // Cannot be positive.
+-      Known.makeNegative();
++      Known.One.setBit(SignBitPos);
+     }
+ 
+     break;
+diff --git a/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp b/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
+index b218b91c19cb..2638d2db0742 100644
+--- a/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
+@@ -2984,8 +2984,13 @@ bool TargetLowering::SimplifyDemandedBits(
+   }
+   case ISD::FABS: {
+     SDValue Op0 = Op.getOperand(0);
+-    APInt SignMask = APInt::getSignMask(BitWidth);
++    EVT SVT = Op0.getValueType();
++
++    // The position of the sign bit for ppc_fp128 is endian-dependent.
++    if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
++      break;
+ 
++    APInt SignMask = APInt::getSignMask(BitWidth);
+     if (!DemandedBits.intersects(SignMask))
+       return TLO.CombineTo(Op, Op0);
+ 
+@@ -3037,6 +3042,13 @@ bool TargetLowering::SimplifyDemandedBits(
+   }
+   case ISD::FNEG: {
+     SDValue Op0 = Op.getOperand(0);
++    EVT SVT = Op0.getValueType();
++
++    // The logic below assumes the sign bit is in the MSB.
++    // ppc_fp128 has two sign bits (at bits 127 and 63).
++    if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
++      break;
++
+     APInt SignMask = APInt::getSignMask(BitWidth);
+ 
+     if (!DemandedBits.intersects(SignMask))

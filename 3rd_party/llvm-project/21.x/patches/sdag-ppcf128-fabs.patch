@@ -1,0 +1,42 @@
+Backport of llvm/llvm-project@a2c878343 ([PowerPC] fix `ppc_fp128` `FABS`
+miscompile (#209286)). fabs and negation of a ppc_fp128 change the signs of
+both of its doubles, but SimplifyDemandedBits assumed that they change only
+the most significant bit of its integer view, so at -O2 it dropped a fabs or
+negation whose most significant bit was not read. LLVM 21 has neither the
+sign bit known bits of fabs and AssertNoFPClass nor the fcopysign fold that
+upstream also fixes, so this is only the SimplifyDemandedBits part. LLVM 24
+has it.
+
+diff --git a/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp b/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
+index e0597988e890..4151bdac62e8 100644
+--- a/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp
+@@ -2986,8 +2986,13 @@ bool TargetLowering::SimplifyDemandedBits(
+   }
+   case ISD::FABS: {
+     SDValue Op0 = Op.getOperand(0);
+-    APInt SignMask = APInt::getSignMask(BitWidth);
++    EVT SVT = Op0.getValueType();
++
++    // The position of the sign bit for ppc_fp128 is endian-dependent.
++    if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
++      break;
+ 
++    APInt SignMask = APInt::getSignMask(BitWidth);
+     if (!DemandedBits.intersects(SignMask))
+       return TLO.CombineTo(Op, Op0);
+ 
+@@ -3039,6 +3044,13 @@ bool TargetLowering::SimplifyDemandedBits(
+   }
+   case ISD::FNEG: {
+     SDValue Op0 = Op.getOperand(0);
++    EVT SVT = Op0.getValueType();
++
++    // The logic below assumes the sign bit is in the MSB.
++    // ppc_fp128 has two sign bits (at bits 127 and 63).
++    if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
++      break;
++
+     APInt SignMask = APInt::getSignMask(BitWidth);
+ 
+     if (!DemandedBits.intersects(SignMask))
