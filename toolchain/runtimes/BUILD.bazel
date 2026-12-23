@@ -367,6 +367,7 @@ bzl_library(
     deps = [
         ":fdo",
         "//config:defs",
+        "@llvm_version//:runtime_platforms",
     ],
 )
 

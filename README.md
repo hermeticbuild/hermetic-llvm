@@ -145,6 +145,29 @@ If you need finer control, register individual toolchain targets. You can list t
 bazel query 'kind("^toolchain rule$", @llvm//toolchain:all)'
 ```
 
+### Sharing runtimes across platforms
+
+If two devices can use the same Linux AArch64 runtime, the root module can
+ask Bazel to build it once for both.
+
+```starlark
+llvm = use_extension("@llvm//extensions:llvm.bzl", "llvm")
+llvm.runtime_platform(
+    runtime = "@llvm//platforms:linux_aarch64",
+    targets = ["//devices:board_a", "//devices:board_b"],
+)
+```
+
+Application code keeps each device's platform. Inside LLVM's configured
+runtime rules, toolchain resolution and `select()` use the declared runtime
+platform. Only group devices whose CPU features, ABI, platform flags and
+runtime dependencies allow them to use the same runtime objects.
+
+Unlisted platforms and builds with `--extra_toolchains`
+keep their original runtime platform. Only the root module's declarations
+take effect. Each target can appear once, and a runtime platform cannot
+itself map to another platform.
+
 ### Linux UAPI header defaults
 
 Linux headers default to a version compatible with the target libc. A root
