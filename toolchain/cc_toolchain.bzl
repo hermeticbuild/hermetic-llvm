@@ -116,10 +116,14 @@ def cc_toolchain(
     # Unlike clang++, clang-scan-deps.exe expects Windows quoting in response
     # files that Bazel writes with GNU quoting, even for non-Windows targets.
     cpp_modules = [
-        "@rules_cc//cc/toolchains/args/cpp_modules:cpp_modules",
+        "@llvm//toolchain/features:cpp_modules",
+        # The public fission_flags set installs an override for this feature.
+        # Name it here so module arguments can require it alone.
+        "@rules_cc//cc/toolchains/features/legacy:per_object_debug_info",
     ] if supports_cpp_modules else []
     cpp_module_flags = [
         "@rules_cc//cc/toolchains/args/cpp_modules:feature",
+        "@llvm//toolchain/features:fdo_or_thin_lto",
     ] if supports_cpp_modules else []
 
     cc_feature_set(
@@ -139,13 +143,10 @@ def cc_toolchain(
             "@llvm//toolchain/features:fdo_optimize",
             "@llvm//toolchain/features:cs_fdo_optimize",
             "@llvm//toolchain/features:skip_virtual_includes",
+            "@llvm//toolchain/features:thin_lto",
             "@llvm//toolchain/features:thin_lto_linkstatic_tests_use_shared_nonlto_backends",
             "@llvm//toolchain/features:thin_lto_all_linkstatic_use_shared_nonlto_backends",
         ] + select({
-            "@platforms//cpu:wasm32": ["@llvm//toolchain/features/wasm:feature"],
-            "@platforms//cpu:wasm64": ["@llvm//toolchain/features/wasm:feature"],
-            "//conditions:default": ["@rules_cc//cc/toolchains/args/thin_lto:feature"],
-        }) + select({
             "@platforms//os:linux": [
                 "@llvm//toolchain/features:emit_relocs",
                 "@llvm//toolchain/features/interface_libraries:feature",

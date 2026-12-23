@@ -83,17 +83,38 @@ _bazel_fdo_instrument_requested_transition = transition(
     outputs = ["//config:bazel_fdo_instrument_requested"],
 )
 
-def _bazel_fdo_instrument_requested_config_impl(ctx):
+def _fission_active_transition_impl(settings, _attr):
+    return {
+        "//config:fission_active": settings["//command_line_option:compilation_mode"] in settings["//command_line_option:fission"],
+    }
+
+_fission_active_transition = transition(
+    implementation = _fission_active_transition_impl,
+    inputs = ["//command_line_option:compilation_mode", "//command_line_option:fission"],
+    outputs = ["//config:fission_active"],
+)
+
+def _requested_config_impl(ctx):
     requested = ctx.attr._requested[0][BuildSettingInfo].value
     return [config_common.FeatureFlagInfo(value = "true" if requested else "false")]
 
 _bazel_fdo_instrument_requested_config = rule(
     doc = "\"true\" when --fdo_instrument or --cs_fdo_instrument is set, else \"false\".",
-    implementation = _bazel_fdo_instrument_requested_config_impl,
+    implementation = _requested_config_impl,
     attrs = {
         "_requested": attr.label(
             default = "//config:bazel_fdo_instrument_requested",
             cfg = _bazel_fdo_instrument_requested_transition,
+        ),
+    },
+)
+
+_fission_active_config = rule(
+    implementation = _requested_config_impl,
+    attrs = {
+        "_requested": attr.label(
+            default = "//config:fission_active",
+            cfg = _fission_active_transition,
         ),
     },
 )
@@ -250,6 +271,23 @@ def config_settings():
             build_setting_default = False,
         )
         _declare_sanitizer_config_setting(setting)
+
+    # --fission is a list of compilation modes; config_setting matches the
+    # entire list, not membership of the current mode.
+    bool_setting(
+        name = "fission_active",
+        build_setting_default = False,
+        visibility = ["//visibility:private"],
+    )
+    _fission_active_config(
+        name = "fission_active_config",
+        visibility = ["//visibility:private"],
+    )
+    native.config_setting(
+        name = "fission_enabled",
+        flag_values = {":fission_active_config": "true"},
+        visibility = ["//toolchain/args:__pkg__"],
+    )
 
     # Only --fdo_instrument enables ordinary profile generation.
     string_flag(

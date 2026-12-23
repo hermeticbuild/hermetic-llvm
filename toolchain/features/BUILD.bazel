@@ -3,9 +3,46 @@ load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_constraint.bzl", "cc_feature_constraint")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
+load("@rules_cc//cc/toolchains:mutually_exclusive_category.bzl", "cc_mutually_exclusive_category")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 
 package(default_visibility = ["//visibility:public"])
+
+alias(
+    name = "thin_lto",
+    actual = select({
+        "@platforms//cpu:wasm32": "//toolchain/features/wasm:feature",
+        "@platforms//cpu:wasm64": "//toolchain/features/wasm:feature",
+        "//conditions:default": "@rules_cc//cc/toolchains/args/thin_lto:feature",
+    }),
+)
+
+# rules_cc 0.2.29 doesn't expose FDO or ThinLTO variables to named module
+# compiles. Reject these combinations instead of silently omitting profiles
+# or missing declared indexing outputs.
+# TODO: Use rules_cc's cpp_modules and extend the FDO argument filters after
+# https://github.com/bazelbuild/rules_cc/pull/1053.
+cc_mutually_exclusive_category(name = "module_codegen")
+
+cc_feature(
+    name = "cpp_modules",
+    args = ["//toolchain/args:cpp20_module_fission"],
+    feature_name = "cpp_modules",
+    mutually_exclusive = [":module_codegen"],
+)
+
+cc_feature(
+    name = "fdo_or_thin_lto",
+    feature_name = "fdo_or_thin_lto",
+    mutually_exclusive = [":module_codegen"],
+    requires_any_of = [
+        ":fdo_instrument",
+        ":cs_fdo_instrument",
+        ":fdo_optimize",
+        ":cs_fdo_optimize",
+        ":thin_lto",
+    ],
+)
 
 # GNU-driver response-file syntax is independent of target OS and runtime stage.
 # clang-cl's separate protocol composition selects Windows quoting instead.

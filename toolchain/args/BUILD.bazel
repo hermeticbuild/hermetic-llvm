@@ -139,7 +139,7 @@ cc_args_list(
 # explicitly opts into C++20 named modules.
 cc_feature_constraint(
     name = "cpp_modules_disabled",
-    none_of = ["@rules_cc//cc/toolchains/args/cpp_modules:cpp_modules"],
+    none_of = ["//toolchain/features:cpp_modules"],
 )
 
 cc_args(
@@ -194,6 +194,22 @@ cc_args(
         "-Xclang",
         "-fmodules-embed-all-files",
     ],
+)
+
+# The interface compile writes the object, but rules_cc 0.2.29 only sets
+# split-DWARF flags for a separate codegen action. Mirror its DWO predicate.
+# TODO: Remove after https://github.com/bazelbuild/rules_cc/pull/1053.
+cc_args(
+    name = "cpp20_module_fission",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp20_module_compile"],
+    args = select({
+        "//config:fission_enabled": [
+            "-gsplit-dwarf",
+            "-g",
+        ],
+        "//conditions:default": [],
+    }),
+    requires_any_of = ["@rules_cc//cc/toolchains/features/legacy:per_object_debug_info"],
 )
 
 # Toolchain arguments precede feature arguments, keeping -x before the source
