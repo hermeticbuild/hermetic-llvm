@@ -156,6 +156,7 @@ jobs:
             //header_order:all_precedence \
             //header_order:all_libcxx_c_wrappers \
             //header_order:all_external_builtin_precedence \
+            //header_order:all_tgmath \
             //header_order:search_tests
 
       - name: bazel coverage e2e (lcov)
