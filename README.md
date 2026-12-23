@@ -134,6 +134,10 @@ Avoid combining `cpp_modules` with Clang header modules or `layering_check`
 on the same target. If you enable `layering_check` globally, opt out with
 `features = ["cpp_modules", "-layering_check"]` as in the example.
 
+The toolchain instruments module interfaces for coverage, but `rules_cc`
+0.2.29 omits `module_interfaces` from Bazel's coverage manifest. As a result,
+the combined LCOV report excludes these files.
+
 ### Registering a subset of all toolchains
 
 Use the toolchain module extension:

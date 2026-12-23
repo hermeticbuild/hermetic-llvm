@@ -1041,7 +1041,7 @@ cc_args(
 # Bazel coverage selects llvm_coverage_map_format independently of FDO.
 cc_args(
     name = "llvm_coverage_map_format_compile_args",
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fprofile-instr-generate",
         "-fcoverage-mapping",

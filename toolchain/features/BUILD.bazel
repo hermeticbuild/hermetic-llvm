@@ -663,7 +663,7 @@ cc_feature(
 
 cc_args(
     name = "gcc_coverage_map_format_compile_args",
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fprofile-arcs",
         "-ftest-coverage",
