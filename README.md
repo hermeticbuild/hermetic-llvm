@@ -117,6 +117,23 @@ Header parsing, module maps, and layering checks work with the Clang driver, inc
 
 Compiled header modules can speed up incremental builds after the initial module build, but require compatible dependencies and currently do not work for Windows targets. See the [header module guide](toolchain/features/header_modules/README.md) for setup and limitations.
 
+### C++20 named modules
+
+With Bazel 9 and the Clang driver, pass `--experimental_cpp_modules` and
+set `features = ["cpp_modules"]` and `copts = ["-std=c++20"]` on both the
+module providers and their importers. List interface units in
+`module_interfaces` and declare dependencies between modules with `deps`.
+For a [two-module example](tests/cpp20_modules/BUILD.bazel), run:
+
+```sh
+bazel test --experimental_cpp_modules //tests/cpp20_modules:geometry_test
+```
+
+This supports user-defined modules, not `import std;` or `clang-cl`.
+Avoid combining `cpp_modules` with Clang header modules or `layering_check`
+on the same target. If you enable `layering_check` globally, opt out with
+`features = ["cpp_modules", "-layering_check"]` as in the example.
+
 ### Registering a subset of all toolchains
 
 Use the toolchain module extension:

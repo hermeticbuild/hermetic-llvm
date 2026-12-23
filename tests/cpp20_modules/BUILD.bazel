@@ -1,0 +1,41 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+package(features = [
+    "cpp_modules",
+    # Clang would otherwise treat <array> as an import of the libc++ header
+    # module, which the C++20 dependency scanner doesn't have.
+    "-layering_check",
+])
+
+# These targets require --experimental_cpp_modules, so keep them out of
+# wildcard builds, including those with Bazel 8.
+_COPTS = [
+    "-std=c++20",
+    "-Werror",
+    # Emitting debug info for square() needs its source in the importing sandbox.
+    "-g",
+]
+
+cc_library(
+    name = "math",
+    copts = _COPTS,
+    module_interfaces = ["math.cppm"],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "geometry",
+    copts = _COPTS,
+    module_interfaces = ["geometry.cppm"],
+    tags = ["manual"],
+    deps = [":math"],
+)
+
+cc_test(
+    name = "geometry_test",
+    srcs = ["geometry_test.cc"],
+    copts = _COPTS,
+    tags = ["manual"],
+    deps = [":geometry"],
+)
