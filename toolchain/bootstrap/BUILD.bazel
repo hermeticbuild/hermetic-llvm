@@ -37,6 +37,16 @@ bzl_library(
 )
 
 bzl_library(
+    name = "targets",
+    srcs = ["targets.bzl"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//platforms:common",
+        "@llvm_version//:targets",
+    ],
+)
+
+bzl_library(
     name = "transition_settings",
     srcs = ["transition_settings.bzl"],
     visibility = ["//visibility:public"],
@@ -49,6 +59,7 @@ bzl_library(
     visibility = ["//visibility:public"],
     deps = [
         ":bootstrap_binary",
+        ":targets",
         "//platforms:common",
         "//toolchain:cc_toolchain",
         "//toolchain:merged_resource_directory",
