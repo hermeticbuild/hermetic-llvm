@@ -102,6 +102,9 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
 
     COMPLETE_ONLY_TOOLS = {
         "@rules_cc//cc/toolchains/actions:cpp_header_parsing": prefix + "/header-parser",
+        "@rules_cc//cc/toolchains/actions:cpp_module_deps_scanning": prefix + "/clang-scan-deps",
+        "@rules_cc//cc/toolchains/actions:cpp20_module_compile": prefix + "/clang++",
+        "@rules_cc//cc/toolchains/actions:cpp20_module_codegen": prefix + "/clang++",
     } | _validate_static_library_tool(prefix)
 
     component_tools(
@@ -283,6 +286,13 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
             prefix + "/clang_resource_directory",
         ],
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
+    )
+
+    _bootstrap_cc_tool(
+        prefix,
+        "clang-scan-deps",
+        bootstrap_binary_kwargs,
+        data = [prefix + "/clang_resource_directory"],
     )
 
     _bootstrap_cc_tool(

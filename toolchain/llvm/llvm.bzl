@@ -165,6 +165,9 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
 
     COMPLETE_ONLY_TOOLS = {
         "@rules_cc//cc/toolchains/actions:cpp_header_parsing": ":header_parser",
+        "@rules_cc//cc/toolchains/actions:cpp_module_deps_scanning": ":clang-scan-deps",
+        "@rules_cc//cc/toolchains/actions:cpp20_module_compile": ":clang++",
+        "@rules_cc//cc/toolchains/actions:cpp20_module_codegen": ":clang++",
     } | _VALIDATE_STATIC_LIBRARY_TOOL
 
     component_tools(
@@ -347,6 +350,13 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
             ":builtin_resource_dir",
         ],
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
+        allowlist_include_directories = builtin_resource_allowlist_directories,
+    )
+
+    cc_tool(
+        name = "clang-scan-deps",
+        src = "bin/clang-scan-deps" + suffix,
+        data = [":builtin_resource_dir"],
         allowlist_include_directories = builtin_resource_allowlist_directories,
     )
 
