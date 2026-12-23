@@ -242,6 +242,12 @@ bzl_library(
     srcs = ["version.bzl"],
     visibility = ["//visibility:public"],
 )
+
+bzl_library(
+    name = "targets",
+    srcs = ["targets.bzl"],
+    visibility = ["//visibility:public"],
+)
 """)
     rctx.file(
         "version.bzl",
@@ -250,11 +256,16 @@ bzl_library(
             repr(str(_parse_llvm_major(rctx.attr.llvm_version))),
         ),
     )
+
+    # The backends llvm.configure() requests. A separate file, so that loading
+    # the version does not depend on them.
+    rctx.file("targets.bzl", "LLVM_TARGETS = {}\n".format(repr(rctx.attr.llvm_targets)))
     return rctx.repo_metadata(reproducible = True)
 
 _llvm_version_repository = repository_rule(
     implementation = _llvm_version_repository_impl,
     attrs = {
+        "llvm_targets": attr.string_list(mandatory = True),
         "llvm_version": attr.string(mandatory = True),
     },
 )
@@ -304,11 +315,13 @@ def _llvm_impl(mctx):
     llvm_version = _get_llvm_version(mctx)
     llvm_version_index = _get_llvm_version_index(mctx)
 
+    llvm_targets = _get_llvm_targets(mctx)
     _llvm_version_repository(
         name = "llvm_version",
+        llvm_targets = llvm_targets,
         llvm_version = llvm_version,
     )
-    _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, _get_llvm_targets(mctx))
+    _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, llvm_targets)
 
     root_deps = _root_direct_deps(mctx)
     return mctx.extension_metadata(
