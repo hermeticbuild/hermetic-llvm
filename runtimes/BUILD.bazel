@@ -42,6 +42,7 @@ config_setting(
 bool_setting(
     name = "cxx_exceptions",
     build_setting_default = True,
+    scope = "target",
     visibility = ["//visibility:public"],
 )
 
@@ -55,6 +56,7 @@ config_setting(
 bool_setting(
     name = "cxx_rtti",
     build_setting_default = True,
+    scope = "target",
     visibility = ["//visibility:public"],
 )
 
