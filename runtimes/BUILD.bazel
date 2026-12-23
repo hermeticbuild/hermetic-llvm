@@ -80,19 +80,11 @@ selects.config_setting_group(
     ],
 )
 
-config_setting(
-    name = "_windows_msvc",
-    constraint_values = [
-        "@platforms//os:windows",
-        "//constraints/windows/abi:msvc",
-    ],
-)
-
 selects.config_setting_group(
     name = "_profile_runtime_enabled_windows_msvc",
     match_all = [
         ":profile_runtime_enabled",
-        ":_windows_msvc",
+        "//platforms/config:windows_msvc",
     ],
 )
 

@@ -929,21 +929,13 @@ cc_args(
     ],
 )
 
-config_setting(
-    name = "_windows_msvc",
-    constraint_values = [
-        "@platforms//os:windows",
-        "//constraints/windows/abi:msvc",
-    ],
-)
-
 cc_args(
     name = "profile_runtime_windows_linker_flags",
     actions = [
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
     args = select({
-        ":_windows_msvc": [],
+        "//platforms/config:windows_msvc": [],
         "@platforms//os:windows": [
             "-Wl,-u,__llvm_profile_runtime",
             "-Wl,/include:__llvm_profile_runtime",
@@ -1022,11 +1014,7 @@ cc_args(
     ],
     args = select({
         "@platforms//os:macos": ["-Wl,-u,___llvm_profile_filename"],
-        "//platforms/config:windows_x86_64_msvc": [
-            "/clang:-Xlinker",
-            "/clang:/include:__llvm_profile_filename",
-        ],
-        "//platforms/config:windows_aarch64_msvc": [
+        "//platforms/config:windows_msvc": [
             "/clang:-Xlinker",
             "/clang:/include:__llvm_profile_filename",
         ],
