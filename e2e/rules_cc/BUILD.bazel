@@ -183,6 +183,18 @@ cc_library(
     deps = ["@llvm-project//compiler-rt:sanitizers_interface_headers"],
 )
 
+# The driver compiles the probe inside the link call, so only the link
+# resource directory supplies its builtin headers. Local sandboxes stage that
+# directory's source as a symlink, which once left it without include/.
+# Remote execution does not show the regression (#812).
+cc_binary(
+    name = "compile_in_link",
+    srcs = ["main.cc"],
+    additional_linker_inputs = ["compile_in_link_probe.cc"],
+    linkopts = ["$(location compile_in_link_probe.cc)"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # Windows CI builds these analysis tests until result-stub execution uses the
 # same execution platform as stub generation.
 thin_lto_features_test(
