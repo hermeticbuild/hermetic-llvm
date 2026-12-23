@@ -1,0 +1,27 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255701
+(1fa97196a, [bazel] Keep enable_threads and llvm_enable_zstd out of exec tools).
+
+Keep flags set for the sanitizers' internal symbolizer out of the exec
+configuration. Without this, the LLVM tools that build the symbolizer are
+themselves built without threads and zstd.
+
+diff --git a/llvm/BUILD.bazel b/llvm/BUILD.bazel
+--- a/llvm/BUILD.bazel
++++ b/llvm/BUILD.bazel
+@@ -45,5 +45,6 @@
+ bool_flag(
+     name = "enable_threads",
+     build_setting_default = True,
++    scope = "target",
+ )
+ 
+diff --git a/third-party/BUILD.bazel b/third-party/BUILD.bazel
+--- a/third-party/BUILD.bazel
++++ b/third-party/BUILD.bazel
+@@ -9,5 +9,6 @@
+ bool_flag(
+     name = "llvm_enable_zstd",
+     build_setting_default = True,
++    scope = "target",
+ )
+ 
