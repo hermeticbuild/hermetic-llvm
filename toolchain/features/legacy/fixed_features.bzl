@@ -4,8 +4,8 @@ load("@bazel_features//:features.bzl", "bazel_features")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
 load("@with_cfg.bzl", "with_cfg")
 
-# Use the ordinary program defaults. CPU-specific templates and aspect tools
-# still see the caller's platform and compiler options.
+# Use the ordinary program defaults. Preserve other settings, including the
+# compiler options that tools attached by aspects may use.
 _shared_flags = (
     with_cfg(cc_feature_set)
         .set(Label("//toolchain:runtime_stage"), "complete")
@@ -14,7 +14,7 @@ _shared_flags = (
 ) if bazel_features.rules.rule_extension_apis_available else None
 
 def legacy_feature_set(name, prefix, shared_flags):
-    """Combines the ordered flag templates for one compiler.
+    """Combines the ordered flag templates for Clang.
 
     Args:
       name: Feature set label.

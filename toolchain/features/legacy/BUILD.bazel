@@ -281,9 +281,9 @@ legacy_feature_set(
     ],
 )
 
-legacy_feature_set(
+cc_feature_set(
     name = "clang_cl_windows_msvc_legacy_replacements",
-    prefix = [
+    all_of = [
         # Target ABI/tool protocol: llvm-ar writes deterministic COFF archives.
         "//toolchain/features/msvc:archiver_flags",
         # Target-inapplicable under COFF: registered empty implementations.
@@ -302,8 +302,6 @@ legacy_feature_set(
         ":set_soname",
 
         # static_libgcc remains intentionally omitted for every dialect.
-    ],
-    shared_flags = [
         "//toolchain/features/clang_cl:forced_includes",
         "//toolchain/features/clang_cl:include_paths",
         "//toolchain/features/clang_cl:link_flags",

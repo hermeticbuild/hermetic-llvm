@@ -8,9 +8,3 @@ feature_sharing_test(
     replacements = "//toolchain/features/legacy:experimental_replace_legacy_action_config_features",
     target_compatible_with = _REQUIRES_RULE_EXTENSION,
 )
-
-feature_sharing_test(
-    name = "clang_cl_test",
-    replacements = "//toolchain/features/legacy:clang_cl_experimental_replace_legacy_action_config_features",
-    target_compatible_with = _REQUIRES_RULE_EXTENSION,
-)
