@@ -611,6 +611,7 @@ llvm_workload(
 
 llvm_fdo_profile(
     name = "indirect_profile",
+    instrumentation = "ir",
     program = ":indirect",
     target_compatible_with = _COMPATIBLE,
     workloads = [
