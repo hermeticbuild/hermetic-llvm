@@ -1,0 +1,70 @@
+Let the runtime builder compute one setting from incoming options. This
+allows the platform lookup to run inside the same transition as the existing
+compiler flag resets, including on Bazel 8. The lookup must be idempotent
+when a runtime depends on another runtime.
+
+diff --git a/with_cfg/private/builder.bzl b/with_cfg/private/builder.bzl
+--- a/with_cfg/private/builder.bzl
++++ b/with_cfg/private/builder.bzl
+@@ -47,4 +47,9 @@
+         prepend = lambda setting, value: record_setting("prepend", setting, value),
+         set = lambda setting, value: record_setting("set", setting, value),
++        set_computed = lambda setting, compute, inputs: record_setting(
++            struct(compute = compute, inputs = tuple(inputs)),
++            setting,
++            None,
++        ),
+         resettable = lambda label: _resettable(
+             label,
+@@ -84,4 +89,7 @@
+         original_settings_label = original_settings_label,
+     )
++
++    # Computed settings do not need a rule attribute to hold a constant.
++    values = {k: v for k, v in values.items() if not hasattr(operations[k], "compute")}
+
+     # Resetting attributes is not yet supported with the extended rule approach.
+diff --git a/with_cfg/private/transition.bzl b/with_cfg/private/transition.bzl
+--- a/with_cfg/private/transition.bzl
++++ b/with_cfg/private/transition.bzl
+@@ -8,4 +8,8 @@
+     if original_settings_label:
+         keys.append(str(original_settings_label))
++    inputs = {k: None for k in keys}
++    for operation in operations.values():
++        for setting in getattr(operation, "inputs", ()):
++            inputs[_get_settings_key(setting)] = None
+     implementation = _make_transition_impl(
+         operations = operations,
+@@ -14,5 +18,5 @@
+     return transition(
+         implementation = implementation,
+-        inputs = keys,
++        inputs = inputs.keys(),
+         outputs = keys,
+     )
+@@ -46,5 +50,9 @@
+         key = _get_settings_key(setting)
+         current_value = settings[key]
+-        attr_value = getattr(attr, attr_name)
++        if hasattr(operation, "compute"):
++            attr_value = operation.compute(settings)
++            operation = "set"
++        else:
++            attr_value = getattr(attr, attr_name)
+
+         # Bazel rejects None for list-typed options, so set them to [] instead. Other native options
+@@ -72,5 +80,5 @@
+             )
+         if operation == "set":
+-            # Always idempotent.
++            # A computed value must also be idempotent.
+             new_settings[key] = attr_value
+         elif operation in ("extend", "prepend"):
+@@ -102,4 +110,6 @@
+         original_settings = settings[original_settings_label_str]
+
++        # Leave a computed setting's read-only inputs out of the saved settings.
++        settings = {k: settings[k] for k in new_settings} | {original_settings_label_str: original_settings}
+         if original_settings:
+             # If the transitioning rule is used again in the transitive closure, we distinguish

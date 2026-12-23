@@ -1,9 +1,19 @@
+load("@llvm_version//:runtime_platforms.bzl", "RUNTIME_PLATFORM_LABELS")
 load("//config:defs.bzl", "INSTRUMENTATION_SETTINGS")
 load(":fdo.bzl", "FDO_OPTIONS")
 
 # Inherit only the sanitizer settings supported by the C++ standard library
 # runtimes. The caller still decides whether to enable any of them.
 CXX_STDLIB_INHERITED_SANITIZERS = ["asan", "msan"]
+
+_RUNTIME_PLATFORMS = {Label(target): Label(runtime) for target, runtime in RUNTIME_PLATFORM_LABELS.items()}
+
+def _runtime_platform(settings):
+    # Explicit toolchains may require constraints on the original platform.
+    platforms = settings["//command_line_option:platforms"]
+    if len(platforms) != 1 or settings["//command_line_option:extra_toolchains"]:
+        return platforms
+    return [_RUNTIME_PLATFORMS.get(platforms[0], platforms[0])]
 
 def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", inherit_sanitizers = []):
     # The problem is that compiler-rt and start libs can only be compiled with
@@ -57,4 +67,8 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
             builder.set(Label("//config:" + setting), False)
             builder.set(Label("//config:host_" + setting), False)
 
+    # Only LLVM's private with_cfg archive supplies set_computed. A caller
+    # passing its own builder keeps that builder's platform policy.
+    if _RUNTIME_PLATFORMS and hasattr(builder, "set_computed"):
+        builder.set_computed("platforms", _runtime_platform, inputs = ["extra_toolchains"])
     return builder

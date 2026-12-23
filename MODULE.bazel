@@ -26,6 +26,8 @@ http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "ht
 # need its support for clearing nullable options such as --fdo_profile.
 http_archive(
     name = "with_cfg.bzl",
+    patch_args = ["-p1"],
+    patches = ["//toolchain/runtimes:with_cfg_computed_setting.patch"],
     sha256 = "f4d688c1aaa2a4f41896f21e99562d9cae2910efe1e887fdd9b654a39a88b86e",
     strip_prefix = "with_cfg.bzl-1.2.0",
     urls = ["https://github.com/fmeum/with_cfg.bzl/releases/download/v1.2.0/with_cfg.bzl-v1.2.0.tar.gz"],

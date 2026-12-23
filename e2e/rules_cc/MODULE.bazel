@@ -20,6 +20,13 @@ local_path_override(
 )
 
 llvm = use_extension("@llvm//extensions:llvm.bzl", "llvm")
+llvm.runtime_platform(
+    runtime = "@llvm//platforms:linux_x86_64",
+    targets = [
+        "//runtime_platforms:blue",
+        "//runtime_platforms:red",
+    ],
+)
 use_repo(llvm, "llvm-project")
 
 gcc = use_extension("@llvm//3rd_party/gcc/extension:gcc.bzl", "gcc")
