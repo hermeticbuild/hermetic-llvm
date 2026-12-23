@@ -366,6 +366,7 @@ cc_feature(
         ":compiler_input_compile_only",
         ":compiler_input_module_interface",
         ":compiler_input_module_compile_only",
+        ":compiler_input_module_codegen_and_scan",
         ":compiler_input_source_file",
     ],
     overrides = "@rules_cc//cc/toolchains/features/legacy:compiler_input_flags",
@@ -402,9 +403,22 @@ cc_args(
     requires_not_none = "@rules_cc//cc/toolchains/variables:source_file",
 )
 
+# rules_cc 0.2.29 restricts the saved-temp variables to compile_actions.
+# Only the real interface compile produces a BMI; --save_temps reuses the
+# same action without setting cpp_module_output_file.
 cc_args(
     name = "compiler_input_module_compile_only",
-    actions = ["@rules_cc//cc/toolchains/actions:cpp20_module_actions"],
+    actions = ["@rules_cc//cc/toolchains/actions:cpp20_module_compile"],
+    args = ["-c"],
+    requires_not_none = "@rules_cc//cc/toolchains/variables:cpp_module_output_file",
+)
+
+cc_args(
+    name = "compiler_input_module_codegen_and_scan",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:cpp20_module_codegen",
+        "@rules_cc//cc/toolchains/actions:cpp_module_deps_scanning",
+    ],
     args = ["-c"],
     requires_not_none = "@rules_cc//cc/toolchains/variables:source_file",
 )

@@ -147,6 +147,9 @@ The toolchain instruments module interfaces for coverage, but `rules_cc`
 0.2.29 omits `module_interfaces` from Bazel's coverage manifest. As a result,
 the combined LCOV report excludes these files.
 
+Avoid `--save_temps` with `cpp_modules` on `rules_cc` 0.2.29. The temporary
+actions lack module map inputs and can crash Bazel 9.3.2 when requested.
+
 ### Registering a subset of all toolchains
 
 Use the toolchain module extension:

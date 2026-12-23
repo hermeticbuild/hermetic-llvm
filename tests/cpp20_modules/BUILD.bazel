@@ -1,5 +1,6 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load(":save_temps_test.bzl", "save_temps_test")
 
 package(features = [
     "cpp_modules",
@@ -38,4 +39,18 @@ cc_test(
     copts = _COPTS,
     tags = ["manual"],
     deps = [":geometry"],
+)
+
+# rules_cc only registers --save_temps actions for ordinary source extensions.
+cc_library(
+    name = "save_temps_module",
+    copts = _COPTS,
+    module_interfaces = ["save_temps.cc"],
+    tags = ["manual"],
+)
+
+save_temps_test(
+    name = "save_temps_test",
+    tags = ["manual"],
+    target_under_test = ":save_temps_module",
 )

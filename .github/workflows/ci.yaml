@@ -563,7 +563,8 @@ jobs:
               --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
               --bazelrc=.bazelrc \
               test --experimental_cpp_modules -c dbg --fission=yes \
-              //tests/cpp20_modules:geometry_test
+              //tests/cpp20_modules:geometry_test \
+              //tests/cpp20_modules:save_temps_test
           fi
 
       - name: Stop Bazel before saving repository cache
