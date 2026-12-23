@@ -13,6 +13,10 @@ The runtime setting still controls optimization and debug information.
 Runtime libraries are not stripped at this boundary, and arbitrary application
 `--copt`, `--cxxopt` and `--linkopt` settings do not leak into their build.
 
+Building a Darwin sanitizer dylib also produces its matching dSYM bundle.
+Use the `dsyms` output group to select the bundle explicitly. Keep it beside
+the dylib for source-line lookup after downloading cached artifacts.
+
 Both LLVM libc++ and GCC libstdc++ preserve explicitly requested ASan/MSan
 instrumentation through their source-library transitions. This does not make
 every sanitizer/libc/platform combination supported. In particular:
@@ -30,7 +34,7 @@ every sanitizer/libc/platform combination supported. In particular:
   libraries and CRT objects do not inherit an application's interpreter path;
   bootstrap executables retain their explicitly selected linkage and loader.
 - The Darwin arm64 LLD guard rejects UBSan's function check with
-  C++ exceptions because catch handlers can be skipped. The [README](../README.md#macos-sanitizers-and-c-exceptions)
+  exception unwinding, including C bridges compiled with `-fexceptions`. The [README](../README.md#macos-sanitizers-and-c-exceptions)
   documents the explicit Apple-linker and reduced-coverage/no-exceptions
   alternatives. Apple's linker is installed externally, not made hermetic.
 

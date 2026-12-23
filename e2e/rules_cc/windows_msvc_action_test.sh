@@ -481,6 +481,8 @@ assert_contains "${action_dir}/dbg-static-crt-link.txt" "/clang:/DEFAULTLIB:libc
 assert_contains "${action_dir}/dbg-static-crt-link.txt" "msvc_static_debug_runtime_libraries"
 assert_absent "${action_dir}/dbg-static-crt-link.txt" "/clang:/DEFAULTLIB:libcmt.lib"
 for source in algorithm.cpp addvsi3.c; do
+  assert_contains "${action_dir}/dbg-$source.txt" "/clang:-object-file-name=-"
+  assert_contains "${action_dir}/opt-$source.txt" "/clang:-object-file-name=-"
   assert_arg_present "${action_dir}/dbg-$source.txt" "/MDd"
   assert_arg_absent "${action_dir}/dbg-$source.txt" "/MD"
   assert_arg_present "${action_dir}/opt-$source.txt" "/MD"

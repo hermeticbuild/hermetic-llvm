@@ -691,7 +691,12 @@ cc_feature(
 
 cc_feature(
     name = "fully_static_link",
-    args = [":fully_static_link_args"],
+    args = select({
+        # Static musl already selects the correct CRT and link mode globally.
+        "//config:musl_static_linkage": [],
+        "//config:musl_dynamic_linkage": ["//toolchain/args:static_link_executable"],
+        "//conditions:default": [":fully_static_link_args"],
+    }),
     mutually_exclusive = [":musl_executable_linkage"],
     overrides = "@rules_cc//cc/toolchains/features/legacy:fully_static_link",
 )

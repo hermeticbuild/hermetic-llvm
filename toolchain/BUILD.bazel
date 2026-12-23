@@ -99,6 +99,25 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
+# Sanitizer dylibs need the link wrapper to normalize their debug maps.
+# Keep hosted tools on the direct linker to avoid a dependency on themselves.
+[
+    config_setting(
+        name = "macos_shared_runtime" + suffix,
+        constraint_values = ["@platforms//os:macos"],
+        flag_values = {
+            ":runtime_stage": "stage0",
+            "//runtimes:linkmode": "dynamic",
+            "@rules_cc//cc/toolchains/args/archiver_flags:use_libtool_on_macos": libtool,
+        },
+        visibility = ["//visibility:public"],
+    )
+    for suffix, libtool in [
+        ("", "false"),
+        ("_with_libtool", "true"),
+    ]
+]
+
 config_setting(
     name = "macos_complete",
     constraint_values = [

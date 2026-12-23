@@ -250,19 +250,20 @@ abort the process ([LLVM #224309](https://github.com/llvm/llvm-project/issues/22
 This can happen with UBSan alone, including at `-O0 -fomit-frame-pointer`,
 and with ASan and UBSan together.
 
-The default LLD toolchain rejects this combination during C++ compilation with
+The default LLD toolchain rejects this combination during compilation with
 `UNSUPPORTED DARWIN SANITIZER CONFIGURATION`. The guard checks effective
-compiler flags, including target-local settings. It conservatively rejects
-exceptions-enabled code even if that particular source does not throw: a later
-exception from a dependency could otherwise trigger the failure.
+compiler flags, including target-local settings. An exception can cross a
+sanitized C bridge compiled with `-fexceptions` on its way to an unsanitized
+C++ catch handler. Objective-C exceptions also enable unwinding. To disable
+both forms in Objective-C, use `-fno-exceptions -fno-objc-exceptions`.
 
 Choose one of these explicit configurations:
 
 | Configuration | Exceptions | Sanitizer coverage |
 | --- | --- | --- |
 | `--@llvm//config:darwin_linker=apple` | Enabled | Full ASan + UBSan |
-| `--features=no_exceptions` (or `-fno-exceptions` in C++ compile options) | Disabled | Full ASan + UBSan |
-| `--cxxopt=-fno-sanitize=function` | Enabled | ASan + UBSan except the function-type check |
+| `--features=no_exceptions` (or `-fno-exceptions` on the affected sources) | Disabled | Full ASan + UBSan |
+| `--cxxopt=-fno-sanitize=function` (use `--copt` for C) | Enabled | ASan + UBSan except the function-type check |
 
 For example, to retain exceptions and all sanitizer checks:
 
@@ -272,15 +273,16 @@ bazel test --@llvm//config:asan=true --@llvm//config:ubsan=true \
 ```
 
 `darwin_linker` defaults to `lld`. The `apple` setting requires macOS execution
-and uses `/usr/bin/ld` for the final link. ThinLTO indexing and runtime builds
-continue to use LLD. Bazel tracks the system linker shim and the selected
-Xcode linker by digest. Use the same Xcode installation on the Bazel host and
-execution workers, with a linker compatible with the configured SDK. The
-project does not download Apple's linker.
+and uses the absolute linker path returned by `xcrun --find ld` for the final
+link. ThinLTO indexing and runtime builds continue to use LLD. Bazel tracks
+the selected developer directory and linker digest. The Bazel host and
+execution workers need matching Xcode installations at the same path and
+a linker compatible with the configured SDK.
 
 Use the setting to keep the compiler guard and final link in agreement.
 Overriding `-fuse-ld` in `linkopts` alone leaves the guard unchanged.
-ASan alone, C compilation and non-arm64 targets are unaffected.
+ASan alone, code compiled without exception support and non-arm64 targets
+are unaffected.
 
 ### WASI
 

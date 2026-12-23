@@ -538,6 +538,9 @@ jobs:
             --output=package \
             'deps(set(@kernel_headers//:3.6_kernel_headers @kernel_headers//:3.6_kernel_headers_directory @kernel_headers//:4.14_kernel_headers @kernel_headers//:4.14_kernel_headers_directory))'
 
+          # Query traverses both Darwin linker branches even on Linux.
+          bazel query 'deps(//toolchain:linker)' --output=package
+
           # Header modules require the Starlark implementation of the C++
           # rules (Bazel 9+).
           excluded_tests=()

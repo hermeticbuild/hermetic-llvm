@@ -77,8 +77,17 @@ class DarwinSanitizerGuardTest(unittest.TestCase):
         self.assert_rejected("-fno-exceptions", "-fexceptions", "-fsanitize=address,undefined")
         self.assert_rejected("-fsanitize=address,undefined", "-fno-sanitize=function", "-fsanitize=function")
 
-    def test_does_not_reject_c(self):
-        self.assert_accepted("-fsanitize=address,undefined", language="c")
+    def test_c_bridge_with_exception_unwinding(self):
+        flags = ["-O0", "-fsanitize=undefined", "-fomit-frame-pointer"]
+        for language in ["c", "objective-c"]:
+            with self.subTest(language=language):
+                self.assert_rejected(*flags, "-fexceptions", language=language)
+                disabled = ["-fno-exceptions"]
+                if language == "objective-c":
+                    # Darwin enables Objective-C exceptions independently.
+                    disabled.append("-fno-objc-exceptions")
+                self.assert_accepted(*flags, *disabled, language=language)
+                self.assert_accepted(*flags, "-fexceptions", "-fno-sanitize=function", language=language)
 
     def test_protects_objective_cxx_too(self):
         self.assert_rejected("-fsanitize=address,undefined", language="objective-c++")

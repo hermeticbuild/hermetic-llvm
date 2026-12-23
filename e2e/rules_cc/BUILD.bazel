@@ -59,7 +59,7 @@ load(
     "llvm_coverage_not_instrumented_test",
 )
 load(":fdo_optimize_test.bzl", "cs_fdo_optimize_test", "fdo_optimize_test")
-load(":freestanding_link_test.bzl", "gnu_freestanding_link_test", "musl_freestanding_link_test", "musl_fully_static_msan_test", "musl_fully_static_test")
+load(":freestanding_link_test.bzl", "gnu_freestanding_link_test", "musl_freestanding_link_test", "musl_fully_static_msan_test", "musl_pie_tests")
 load(":module_map_flags_test.bzl", "module_map_flags_test")
 load(":musl_header_generation_tests.bzl", "musl_header_generation_tests")
 load(":musl_runtime_tests.bzl", "musl_runtime_tests")
@@ -997,11 +997,7 @@ musl_freestanding_link_test(
     ]
 ]
 
-musl_fully_static_test(
-    name = "musl_fully_static_test",
-    tags = ["analysis"],
-    target_under_test = ":main_fully_static",
-)
+musl_pie_tests()
 
 musl_fully_static_msan_test(
     name = "musl_fully_static_msan_test",

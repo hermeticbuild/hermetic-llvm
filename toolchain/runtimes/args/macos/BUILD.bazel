@@ -1,7 +1,24 @@
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
+load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
+
+cc_args_list(
+    name = "default_link_flags",
+    args = [
+        ":runtime_libs",
+        ":runtime_debug_map",
+    ],
+    visibility = ["//toolchain/runtimes:__pkg__"],
+)
 
 cc_args(
-    name = "default_link_flags",
+    name = "runtime_debug_map",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp_link_dynamic_library"],
+    env = {"LLVM_RUNTIME_BIN_DIR": "{bin_dir}"},
+    format = {"bin_dir": "//toolchain/runtimes/args:runtime_bin_directory"},
+)
+
+cc_args(
+    name = "runtime_libs",
     actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
     args = [
         # Darwin sanitizer dylibs name their SDK libraries explicitly. The
@@ -9,5 +26,4 @@ cc_args(
         "-nostdlib++",
         "-headerpad_max_install_names",
     ],
-    visibility = ["//toolchain/runtimes:__pkg__"],
 )

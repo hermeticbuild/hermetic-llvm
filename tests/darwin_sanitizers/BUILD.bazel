@@ -16,3 +16,29 @@ py_test(
         "GUARD": "$(rootpath //toolchain/args/macos:_lld_sanitizer_exception_guard_file)",
     },
 )
+
+filegroup(
+    name = "ubsan_dsym",
+    srcs = ["//runtimes/compiler-rt:clang_rt.ubsan_standalone.shared"],
+    output_group = "dsyms",
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+py_test(
+    name = "runtime_dsym_test",
+    size = "small",
+    srcs = ["runtime_dsym_test.py"],
+    data = [
+        ":ubsan_dsym",
+        "//runtimes/compiler-rt:clang_rt.ubsan_standalone.shared",
+        "//tools:llvm-nm",
+        "//tools:llvm-symbolizer",
+    ],
+    env = {
+        "DSYM": "$(rootpath :ubsan_dsym)",
+        "DYLIB": "$(rootpath //runtimes/compiler-rt:clang_rt.ubsan_standalone.shared)",
+        "NM": "$(rootpath //tools:llvm-nm)",
+        "SYMBOLIZER": "$(rootpath //tools:llvm-symbolizer)",
+    },
+    target_compatible_with = ["@platforms//os:macos"],
+)

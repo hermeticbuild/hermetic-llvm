@@ -2,6 +2,7 @@ load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@llvm//toolchain/runtimes:cc_runtime_library.bzl", "cc_runtime_stage0_library")
 load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage0_shared_library")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_static_library")
 load("@llvm//toolchain/runtimes:cc_stage0_object.bzl", "cc_stage0_object")
@@ -63,7 +64,9 @@ CFLAGS_NOSSP = [
     "-fno-stack-protector",
 ]
 
-cc_library(
+# Compile one set of PIC objects for the archive and the loader. Only the
+# final link and the loader-specific sources need the dynamic configuration.
+cc_runtime_stage0_library(
     name = "musl_libc",
     srcs = [
         ":musl_arch_compile_srcs",

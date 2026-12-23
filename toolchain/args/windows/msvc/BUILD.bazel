@@ -79,7 +79,11 @@ cc_args(
 cc_args(
     name = "deterministic_codeview_flags",
     actions = _FRONTEND_ACTIONS,
-    args = ["/clang:-gno-codeview-command-line"],
+    args = [
+        "/clang:-gno-codeview-command-line",
+        # Omit the configuration-dependent /Fo path from CodeView S_OBJNAME.
+        "/clang:-object-file-name=-",
+    ],
 )
 
 cc_args(

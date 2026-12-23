@@ -9,6 +9,7 @@
 #include <string.h>
 
 #ifdef _WIN32
+#include <direct.h>
 #include <io.h>
 #include <process.h>
 #else
@@ -259,15 +260,51 @@ static int generate_interface_library(const char *format, const char *input_path
     return 1;
 }
 
+// ld64.lld accepts either "." or an absolute path for -oso_prefix. The
+// sandbox root is known only at execution time. Strip the full bin directory
+// so dSYM generation can recover the objects with --oso-prepend-path.
+static int link_runtime(int argc, char **argv, const char *bin_dir) {
+#ifdef _WIN32
+    char *cwd = _getcwd(NULL, 0);
+#else
+    char *cwd = getcwd(NULL, 0);
+#endif
+    if (cwd == NULL) {
+        perror("link-wrapper: getcwd");
+        return 1;
+    }
+    size_t size = strlen(cwd) + strlen(bin_dir) + 3;
+    char *prefix = malloc(size);
+    char **args = calloc((size_t)argc + 5, sizeof(*args));
+    if (prefix == NULL || args == NULL) {
+        perror("link-wrapper: allocation failed");
+        free(cwd);
+        free(prefix);
+        free(args);
+        return 1;
+    }
+    snprintf(prefix, size, "%s/%s/", cwd, bin_dir);
+    memcpy(args, argv, (size_t)argc * sizeof(*args));
+    args[argc++] = "-Xlinker";
+    args[argc++] = "-oso_prefix";
+    args[argc++] = "-Xlinker";
+    args[argc] = prefix;
+    int status = run_process(args);
+    free(args);
+    free(prefix);
+    free(cwd);
+    return status;
+}
+
 int main(int argc, char **argv) {
-    (void)argc;
 
     const char *clangxx = required_env("LLVM_CLANGXX");
     const char *strip_debug_symbols = getenv("LLVM_STRIP_DEBUG_SYMBOLS");
     int should_strip_debug_symbols = strip_debug_symbols != NULL && strip_debug_symbols[0] != '\0';
 
     argv[0] = (char *)clangxx;
-    int status = run_process(argv);
+    const char *bin_dir = getenv("LLVM_RUNTIME_BIN_DIR");
+    int status = bin_dir ? link_runtime(argc, argv, bin_dir) : run_process(argv);
     if (status != 0) {
         return status;
     }

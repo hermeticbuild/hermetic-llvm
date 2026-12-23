@@ -692,6 +692,8 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
                     "@llvm//toolchain:linux_complete": ":%s/tools_with_interface_libraries" % tool_prefix,
                     "@llvm//toolchain:macos_complete_with_libtool": ":%s/tools_with_dsym_and_libtool" % tool_prefix,
                     "@llvm//toolchain:macos_complete": ":%s/tools_with_dsym" % tool_prefix,
+                    "@llvm//toolchain:macos_shared_runtime_with_libtool": ":%s/tools_with_dsym_and_libtool" % tool_prefix,
+                    "@llvm//toolchain:macos_shared_runtime": ":%s/tools_with_dsym" % tool_prefix,
                     "@rules_cc//cc/toolchains/args/archiver_flags:use_libtool_on_apple_setting": ":%s/tools_with_libtool_for_runtime" % tool_prefix,
                     "//conditions:default": ":%s/default_tools_for_runtime" % tool_prefix,
                 }),

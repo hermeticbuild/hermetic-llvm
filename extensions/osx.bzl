@@ -97,20 +97,48 @@ _host_macos_sdk_repository = repository_rule(
     local = True,
 )
 
-def _apple_linker_impl(rctx):
-    # The system ld is a shim. Include both it and the Xcode tool it selects
-    # in the action key without copying Apple binaries to the remote cache.
-    result = rctx.execute(["/usr/bin/xcrun", "--find", "ld"])
+def _find_apple_linker(rctx):
+    error = "darwin_linker=apple requires a macOS host with Xcode or Command Line Tools"
+    if not rctx.os.name.startswith("mac os"):
+        return "", error
+
+    developer_dir = rctx.getenv("DEVELOPER_DIR")
+    if not developer_dir:
+        rctx.watch("/var/db/xcode_select_link")
+    result = rctx.execute(
+        ["/usr/bin/xcrun", "--no-cache", "--find", "ld"],
+        environment = {"DEVELOPER_DIR": developer_dir or ""},
+    )
     if result.return_code:
-        fail("darwin_linker=apple requires Xcode or Command Line Tools: " + result.stderr)
-    paths = ["/usr/bin/ld", result.stdout.strip()]
-    for path in paths:
-        rctx.watch(path)
-    digest = rctx.execute(["/usr/bin/shasum", "-a", "256"] + paths)
+        return "", error + ": " + result.stderr.strip()
+
+    path = result.stdout.strip()
+    rctx.watch(path)
+    digest = rctx.execute(["/usr/bin/shasum", "-a", "256", path])
     if digest.return_code:
-        fail("Cannot identify the installed Apple linker: " + digest.stderr)
-    rctx.file("identity", digest.stdout, executable = False)
-    rctx.file("BUILD.bazel", 'exports_files(["identity"])')
+        return "", "Cannot identify the installed Apple linker: " + digest.stderr.strip()
+    rctx.file("ld.sha256", digest.stdout, executable = False)
+    return path, ""
+
+def _apple_linker_impl(rctx):
+    # Unconfigured queries visit both linker branches, including on Linux.
+    # Keep the target queryable and report an unavailable linker at analysis.
+    path, error = _find_apple_linker(rctx)
+    rctx.file("BUILD.bazel", """
+load("@llvm//toolchain/args/macos:apple_linker.bzl", "apple_linker")
+
+apple_linker(
+    name = "identity",
+    path = {path},
+    stamp = {stamp},
+    error = {error},
+    visibility = ["//visibility:public"],
+)
+""".format(
+        path = repr(path),
+        stamp = repr("ld.sha256" if path else None),
+        error = repr(error),
+    ))
 
 _apple_linker = repository_rule(
     implementation = _apple_linker_impl,
