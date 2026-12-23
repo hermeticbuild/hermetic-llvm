@@ -1,3 +1,7 @@
+The target scope is pending upstream as
+https://github.com/llvm/llvm-project/pull/255701 (1fa97196a, [bazel] Keep
+enable_threads and llvm_enable_zstd out of exec tools).
+
 diff --git a/llvm/BUILD.bazel b/llvm/BUILD.bazel
 --- a/llvm/BUILD.bazel
 +++ b/llvm/BUILD.bazel
@@ -36,7 +40,7 @@ diff --git a/third-party/BUILD.bazel b/third-party/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/third-party/BUILD.bazel
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,14 @@
 +load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 +
 +package(default_visibility = ["//visibility:public"])
@@ -44,6 +48,7 @@ new file mode 100644
 +bool_flag(
 +    name = "llvm_enable_zstd",
 +    build_setting_default = True,
++    scope = "target",
 +)
 +
 +config_setting(

@@ -1,8 +1,12 @@
+The target scope is pending upstream as
+https://github.com/llvm/llvm-project/pull/255701 (1fa97196a, [bazel] Keep
+enable_threads and llvm_enable_zstd out of exec tools).
+
 diff --git a/llvm/BUILD.bazel b/llvm/BUILD.bazel
 index 2a11811..397c792 100644
 --- a/llvm/BUILD.bazel
 +++ b/llvm/BUILD.bazel
-@@ -40,6 +40,20 @@ config_setting(
+@@ -40,6 +40,21 @@ config_setting(
      },
  )
  
@@ -11,6 +15,7 @@ index 2a11811..397c792 100644
 +bool_flag(
 +    name = "enable_threads",
 +    build_setting_default = True,
++    scope = "target",
 +)
 +
 +config_setting(
@@ -23,7 +28,7 @@ index 2a11811..397c792 100644
  exports_files([
      "LICENSE.TXT",
      "cmake/modules/llvm-driver-template.cpp.in",
-@@ -258,7 +272,10 @@ cc_library(
+@@ -258,7 +273,10 @@ cc_library(
          "include/llvm/Config/llvm-config.h",
      ],
      copts = llvm_copts,

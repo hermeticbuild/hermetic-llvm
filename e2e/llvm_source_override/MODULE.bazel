@@ -1,0 +1,28 @@
+module(name = "llvm_source_override")
+
+bazel_dep(name = "llvm", version = "")
+local_path_override(
+    module_name = "llvm",
+    path = "../..",
+)
+
+llvm = use_extension("@llvm//extensions:llvm.bzl", "llvm")
+
+# Callers can replace the default patches that declare flags. LLVM 21 is the
+# only release where patches declare both of these.
+FLAG_PATCHES = [
+    "@llvm//3rd_party/llvm-project/21.x/patches:llvm-compression-defines.patch",
+    "@llvm//3rd_party/llvm-project/x.x/patches:llvm-enable-threads-flag.patch",
+]
+
+llvm.version(llvm_version = "21.1.8")
+llvm.from_archive(
+    default_patches = True,
+    exclude_default_patches = FLAG_PATCHES,
+    patch_args = ["-p1"],
+    patches = FLAG_PATCHES,
+    sha256 = "64a773b61d91abec7faab139aeda3b8773f2330abc4d97bd26d1513a4e98cf55",
+    strip_prefix = "llvm-project-21.1.8.src",
+    urls = ["https://github.com/hermeticbuild/llvm-redist/releases/download/llvmorg-21.1.8-r1/llvm-project-21.1.8.src.tar.zst"],
+)
+use_repo(llvm, "llvm-project")
