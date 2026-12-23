@@ -9,8 +9,9 @@ def _shared_link_policy_test_impl(ctx):
     if links:
         action = links[0]
         flags = action.argv
-        for flag in ["-Wl,--no-undefined", "-Wl,--exclude-libs=ALL"]:
+        for flag in ["-Wl,--no-undefined", "-Wl,--exclude-libs=libbuiltins.a"]:
             asserts.true(env, flag in flags, "Missing musl shared-link policy: " + flag)
+        asserts.false(env, "-Wl,--exclude-libs=ALL" in flags)
         dynamic_lists = [flag.removeprefix("-Wl,--dynamic-list=") for flag in flags if flag.startswith("-Wl,--dynamic-list=")]
         asserts.equals(env, 1, len(dynamic_lists))
         inputs = action.inputs.to_list()
@@ -25,6 +26,7 @@ def _shared_link_policy_test_impl(ctx):
 shared_link_policy_test = analysistest.make(
     _shared_link_policy_test_impl,
     config_settings = {
+        "//command_line_option:start_end_lib": False,
         "//command_line_option:platforms": str(Label("//platforms:linux_aarch64_musl")),
         str(Label("//toolchain:runtime_stage")): "stage0",
         str(Label("//runtimes:linkmode")): "dynamic",

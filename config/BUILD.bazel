@@ -9,6 +9,7 @@ bzl_library(
     name = "defs",
     srcs = ["defs.bzl"],
     deps = [
+        "@bazel_features//:features",
         "@bazel_skylib//rules:common_settings",
     ],
 )

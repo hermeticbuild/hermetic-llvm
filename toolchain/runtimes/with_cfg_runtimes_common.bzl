@@ -26,16 +26,12 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
     if not msvc:
         builder.set("compilation_mode", RUNTIME_COMPILATION_MODE)
 
-    # Build shared libraries against shared musl even when applications use
-    # static libc. Libraries do not own the deployment interpreter. Bootstrap
-    # executables are different: preserve their configured linkage and loader,
-    # particularly the static default used on hosts without a musl loader.
+    # Runtime libraries have no deployment interpreter. Keep host settings
+    # intact for tools built in exec configurations below this transition.
     if not executable:
-        # Application stripping must not discard runtime debugging symbols.
         builder.set("strip", "never")
-        for prefix in ["", "host_"]:
-            builder.set(Label("//config:" + prefix + "musl_linkage"), "dynamic")
-            builder.set(Label("//config:" + prefix + "musl_dynamic_linker"), "")
+        builder.set(Label("//config:musl_linkage"), "static")
+        builder.set(Label("//config:musl_dynamic_linker"), "")
 
     for option in FDO_OPTIONS:
         builder.set(option, None)

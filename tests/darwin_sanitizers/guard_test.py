@@ -55,8 +55,12 @@ class DarwinSanitizerGuardTest(unittest.TestCase):
         self.assert_rejected("-fsanitize=undefined", "-fsanitize=address")
         self.assert_rejected("-fsanitize=address,function")
 
-    def test_accepts_individual_sanitizers(self):
-        for flags in [[], ["-fsanitize=address"], ["-fsanitize=undefined"], ["-fsanitize=function"]]:
+    def test_rejects_ubsan_without_asan(self):
+        self.assert_rejected("-O0", "-fsanitize=undefined", "-fomit-frame-pointer")
+        self.assert_rejected("-fsanitize=function")
+
+    def test_accepts_without_function_sanitizer(self):
+        for flags in [[], ["-fsanitize=address"], ["-fsanitize=undefined", "-fno-sanitize=function"]]:
             with self.subTest(flags=flags):
                 self.assert_accepted(*flags)
 
@@ -66,8 +70,8 @@ class DarwinSanitizerGuardTest(unittest.TestCase):
     def test_accepts_only_function_check_disabled(self):
         self.assert_accepted("-fsanitize=address,undefined", "-fno-sanitize=function")
 
-    def test_accepts_asan_disabled(self):
-        self.assert_accepted("-fsanitize=address,undefined", "-fno-sanitize=address")
+    def test_rejects_even_with_asan_disabled(self):
+        self.assert_rejected("-fsanitize=address,undefined", "-fno-sanitize=address")
 
     def test_uses_final_compiler_flags(self):
         self.assert_rejected("-fno-exceptions", "-fexceptions", "-fsanitize=address,undefined")

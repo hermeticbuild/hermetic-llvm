@@ -2,7 +2,7 @@ diff --git a/compiler-rt/lib/sanitizer_common/symbolizer/sanitizer_wrappers.cpp 
 --- a/compiler-rt/lib/sanitizer_common/symbolizer/sanitizer_wrappers.cpp
 +++ b/compiler-rt/lib/sanitizer_common/symbolizer/sanitizer_wrappers.cpp
 @@ -13,3 +13,5 @@
-+#include "sanitizer_common/sanitizer_platform_interceptors.h"
++#include "../sanitizer_platform_interceptors.h"
 +
  #include <dlfcn.h>
  #include <errno.h>

@@ -5,7 +5,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@with_cfg.bzl", "with_cfg")
 load("//toolchain/runtimes:with_cfg_runtimes_common.bzl", "configure_builder_for_runtimes")
 
-_PolicyInfo = provider("Effective source-runtime settings after its real transition.", fields = ["mode", "optimization", "musl_linkage", "interpreter", "msan"])
+_PolicyInfo = provider("Effective source-runtime settings after its real transition.", fields = ["mode", "optimization", "musl_linkage", "interpreter", "host_linkage", "host_interpreter", "msan"])
 
 def _probe_impl(ctx):
     return [_PolicyInfo(
@@ -13,6 +13,8 @@ def _probe_impl(ctx):
         optimization = ctx.attr.optimization[BuildSettingInfo].value,
         musl_linkage = ctx.attr.musl_linkage[BuildSettingInfo].value,
         interpreter = ctx.attr.interpreter[BuildSettingInfo].value,
+        host_linkage = ctx.attr.host_linkage[BuildSettingInfo].value,
+        host_interpreter = ctx.attr.host_interpreter[BuildSettingInfo].value,
         msan = ctx.attr.msan[BuildSettingInfo].value,
     )]
 
@@ -22,6 +24,8 @@ _probe = rule(
         "optimization": attr.label(default = "//config:runtimes_optimization_mode"),
         "musl_linkage": attr.label(default = "//config:musl_linkage"),
         "interpreter": attr.label(default = "//config:musl_dynamic_linker"),
+        "host_linkage": attr.label(default = "//config:host_musl_linkage"),
+        "host_interpreter": attr.label(default = "//config:host_musl_dynamic_linker"),
         "msan": attr.label(default = "//config:msan"),
     },
 )
@@ -46,8 +50,10 @@ def _policy_test_impl(ctx):
     result = analysistest.target_under_test(env)[_PolicyInfo]
     asserts.equals(env, ctx.attr.optimization, result.optimization)
     asserts.equals(env, ctx.attr.expected_mode, result.mode)
-    asserts.equals(env, "dynamic", result.musl_linkage)
+    asserts.equals(env, "static", result.musl_linkage)
     asserts.equals(env, "", result.interpreter)
+    asserts.equals(env, "dynamic", result.host_linkage)
+    asserts.equals(env, "/worker/ld.so", result.host_interpreter)
     asserts.equals(env, ctx.attr.inherit_msan, result.msan)
     return analysistest.end(env)
 
@@ -67,8 +73,10 @@ def _make_policy_test(optimization, mode, msvc = False):
             "//command_line_option:compilation_mode": mode,
             str(Label("//config:runtimes_optimization_mode")): optimization,
             str(Label("//config:msan")): True,
-            str(Label("//config:musl_linkage")): "static",
+            str(Label("//config:musl_linkage")): "dynamic",
             str(Label("//config:musl_dynamic_linker")): "/app/ld.so",
+            str(Label("//config:host_musl_linkage")): "dynamic",
+            str(Label("//config:host_musl_dynamic_linker")): "/worker/ld.so",
         },
     )
 

@@ -1,24 +1,31 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
+load("@rules_cc//cc/toolchains:feature_constraint.bzl", "cc_feature_constraint")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 load(":musl_linkage.bzl", "musl_interpreter")
 
 package(default_visibility = ["//visibility:public"])
 
-musl_interpreter(
-    name = "musl_interpreter",
-    default_interpreter = select({
-        "@platforms//cpu:aarch64": "/lib/ld-musl-aarch64.so.1",
-        "@platforms//cpu:x86_64": "/lib/ld-musl-x86_64.so.1",
-        "@platforms//cpu:riscv64": "/lib/ld-musl-riscv64.so.1",
-        "@platforms//cpu:s390x": "/lib/ld-musl-s390x.so.1",
-        "@platforms//cpu:armv7": "/lib/ld-musl-armhf.so.1",
+musl_interpreter(name = "musl_interpreter")
+
+cc_feature_constraint(
+    name = "dynamic_executable",
+    none_of = ["//toolchain/features:fully_static_link"],
+)
+
+# Leave the target-specific default to Clang. An explicit deployment path
+# only applies to dynamic executables, never static links or LTO indexing.
+cc_args_list(
+    name = "musl_dynamic_executable_linkage",
+    args = select({
+        "//config:musl_default_interpreter": [],
+        "//conditions:default": [":musl_custom_interpreter"],
     }),
 )
 
 cc_args(
-    name = "musl_dynamic_executable_linkage",
-    actions = ["@rules_cc//cc/toolchains/actions:link_executable_actions"],
+    name = "musl_custom_interpreter",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp_link_executable"],
     args = [
         "-Xlinker",
         "--dynamic-linker",
@@ -26,6 +33,7 @@ cc_args(
         "{interpreter}",
     ],
     format = {"interpreter": ":musl_interpreter"},
+    requires_any_of = [":dynamic_executable"],
 )
 
 # Use separate public and detail header directories for libc++ modules.

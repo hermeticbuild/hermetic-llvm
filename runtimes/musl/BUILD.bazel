@@ -1,6 +1,7 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage0_shared_library")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_static_library")
 load("@llvm//toolchain/runtimes:cc_stage0_object.bzl", "cc_stage0_object")
@@ -114,7 +115,8 @@ cc_runtime_stage0_shared_library(
         "-Wl,-z,now",
         "-Wl,-soname,libc.so",
         "-Wl,--dynamic-list=$(location @musl_libc//:dynamic.list)",
-        "-Wl,--exclude-libs=ALL",
+        # With --nostart_end_lib musl itself arrives as archives too.
+        "-Wl,--exclude-libs=libbuiltins.a",
         "-Wl,--no-undefined",
     ],
     visibility = ["//visibility:public"],
@@ -245,11 +247,22 @@ MUSL_LIBS = [
     for lib in MUSL_LIBS
 ]
 
+# Shared runtimes must resolve libc dynamically even for a static consumer.
+# Do this at the link boundary, independently of the execution tool's loader.
+selects.config_setting_group(
+    name = "stage1_shared",
+    match_all = [
+        "//toolchain:runtimes_stage1",
+        "//runtimes:linkmode_dynamic",
+    ],
+)
+
 copy_to_directory(
     name = "musl_library_search_directory",
-    srcs = select({
+    srcs = [":musl_libc.a"] + select({
+        ":stage1_shared": [":musl_libc.so"],
         "//config:musl_dynamic_linkage": [":musl_libc.so"],
-        "//conditions:default": [":musl_libc.a"],
+        "//conditions:default": [],
     }) + [
         ":musl_lib{}_stub".format(lib)
         for lib in MUSL_LIBS

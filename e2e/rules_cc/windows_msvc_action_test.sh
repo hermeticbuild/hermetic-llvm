@@ -184,12 +184,24 @@ bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
   --output=text \
   'mnemonic("CppLink", //:windows_msvc_behavior_md)' \
   >"${action_dir}/dbg-static-crt-link.txt"
-bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
-  -c dbg \
-  --features=-compiler_param_file \
-  --output=commands \
-  'inputs(".*libcxx/src/algorithm.cpp", mnemonic("CppCompile", deps(@llvm-project//libcxx:libcxx.static.msvc_link_name)))' \
-  >"${action_dir}/dbg-libcxx-compile.txt"
+# Exercise the production transitions with opposing application and runtime
+# modes. The application selects the CRT even for optimized runtime objects.
+for mode in dbg opt; do
+  optimization=optimized
+  if [[ "$mode" == opt ]]; then
+    optimization=debug
+  fi
+  bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
+    -c "$mode" --@llvm//config:runtimes_optimization_mode="$optimization" \
+    --features=-compiler_param_file \
+    --output=commands \
+    'inputs(".*(libcxx/src/algorithm[.]cpp|compiler-rt/lib/builtins/addvsi3[.]c)", mnemonic("CppCompile", deps(@llvm-project//libcxx:libcxx.static.msvc_link_name + @llvm-project//compiler-rt:clang_rt.builtins.static)))' \
+    >"${action_dir}/${mode}-runtime-compile.txt"
+  for source in algorithm.cpp addvsi3.c; do
+    grep -F "$source" "${action_dir}/${mode}-runtime-compile.txt" >"${action_dir}/${mode}-$source.txt" ||
+      fail "missing $mode compile action for $source"
+  done
+done
 bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
   -c opt \
   --features=-compiler_param_file \
@@ -468,8 +480,12 @@ assert_contains "${action_dir}/dbg-static-crt-link.txt" "/MTd"
 assert_contains "${action_dir}/dbg-static-crt-link.txt" "/clang:/DEFAULTLIB:libcmtd.lib"
 assert_contains "${action_dir}/dbg-static-crt-link.txt" "msvc_static_debug_runtime_libraries"
 assert_absent "${action_dir}/dbg-static-crt-link.txt" "/clang:/DEFAULTLIB:libcmt.lib"
-assert_arg_present "${action_dir}/dbg-libcxx-compile.txt" "/MDd"
-assert_arg_absent "${action_dir}/dbg-libcxx-compile.txt" "/MD"
+for source in algorithm.cpp addvsi3.c; do
+  assert_arg_present "${action_dir}/dbg-$source.txt" "/MDd"
+  assert_arg_absent "${action_dir}/dbg-$source.txt" "/MD"
+  assert_arg_present "${action_dir}/opt-$source.txt" "/MD"
+  assert_arg_absent "${action_dir}/opt-$source.txt" "/MDd"
+done
 
 # --save_temps actions preprocess or emit assembly into their declared output,
 # without /c or /Fo, which would write an object file instead or be reported as

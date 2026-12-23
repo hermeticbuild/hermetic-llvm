@@ -97,7 +97,29 @@ _host_macos_sdk_repository = repository_rule(
     local = True,
 )
 
+def _apple_linker_impl(rctx):
+    # The system ld is a shim. Include both it and the Xcode tool it selects
+    # in the action key without copying Apple binaries to the remote cache.
+    result = rctx.execute(["/usr/bin/xcrun", "--find", "ld"])
+    if result.return_code:
+        fail("darwin_linker=apple requires Xcode or Command Line Tools: " + result.stderr)
+    paths = ["/usr/bin/ld", result.stdout.strip()]
+    for path in paths:
+        rctx.watch(path)
+    digest = rctx.execute(["/usr/bin/shasum", "-a", "256"] + paths)
+    if digest.return_code:
+        fail("Cannot identify the installed Apple linker: " + digest.stderr)
+    rctx.file("identity", digest.stdout, executable = False)
+    rctx.file("BUILD.bazel", 'exports_files(["identity"])')
+
+_apple_linker = repository_rule(
+    implementation = _apple_linker_impl,
+    environ = ["DEVELOPER_DIR", "XCODE_VERSION"],
+    local = True,
+)
+
 def _osx_extension_impl(mctx):
+    _apple_linker(name = "apple_linker")
     frameworks = []
     libraries = []
     experimental_include_all_sdk_libs = mctx.getenv("BAZEL_MACOS_EXPERIMENTAL_INCLUDE_ALL_SDK_LIBS") == "1"

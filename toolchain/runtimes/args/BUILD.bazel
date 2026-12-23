@@ -294,5 +294,5 @@ cc_args(
 bzl_library(
     name = "debug_paths",
     srcs = ["debug_paths.bzl"],
-    deps = ["@bazel_skylib//rules:common_settings"],
+    deps = ["@bazel_skylib//rules/directory:providers"],
 )

@@ -244,12 +244,11 @@ stages also support native Windows execution. See "Windows" section.
 
 ### macOS sanitizers and C++ exceptions
 
-On macOS arm64, LLD (`ld64.lld`) can skip C++ catch handlers and abort when
-ASan and UBSan's `function` check are combined
-([LLVM #224309](https://github.com/llvm/llvm-project/issues/224309)). This was
-reproduced with LLVM 23.1.2 and 23.1.6.
-It is a linker/unwind-metadata bug, not a missing runtime or an inherent
-incompatibility between ASan and UBSan.
+On macOS arm64, LLD (`ld64.lld`) can emit incorrect unwind information for
+UBSan's `function` check. A C++ exception can then skip its catch handler and
+abort the process ([LLVM #224309](https://github.com/llvm/llvm-project/issues/224309)).
+This can happen with UBSan alone, including at `-O0 -fomit-frame-pointer`,
+and with ASan and UBSan together.
 
 The default LLD toolchain rejects this combination during C++ compilation with
 `UNSUPPORTED DARWIN SANITIZER CONFIGURATION`. The guard checks effective
@@ -272,17 +271,16 @@ bazel test --@llvm//config:asan=true --@llvm//config:ubsan=true \
   --@llvm//config:darwin_linker=apple //...
 ```
 
-`darwin_linker` defaults to `lld`. `apple` explicitly uses `/usr/bin/ld` and
-requires an installed Apple linker compatible with the configured SDK on the
-macOS execution machine; that linker is not downloaded or made hermetic by
-this project. Runtime construction keeps
-its separate LLD policy. Use this setting rather than only overriding
-`-fuse-ld` in `linkopts`, so compilation's guard and final linking agree; do not
-override it with contradictory raw linker options.
+`darwin_linker` defaults to `lld`. The `apple` setting requires macOS execution
+and uses `/usr/bin/ld` for the final link. ThinLTO indexing and runtime builds
+continue to use LLD. Bazel tracks the system linker shim and the selected
+Xcode linker by digest. Use the same Xcode installation on the Bazel host and
+execution workers, with a linker compatible with the configured SDK. The
+project does not download Apple's linker.
 
-ASan alone, UBSan alone, C compilation and non-arm64 targets are not rejected
-by this guard. Simply never throwing an exception is not a configuration the
-build can verify; explicitly disable exceptions if choosing that workaround.
+Use the setting to keep the compiler guard and final link in agreement.
+Overriding `-fuse-ld` in `linkopts` alone leaves the guard unchanged.
+ASan alone, C compilation and non-arm64 targets are unaffected.
 
 ### WASI
 
@@ -325,8 +323,12 @@ installs files into the host's `/lib`. Shared C++ dependencies also need their
 normal Bazel runfiles or an equivalent deployment layout.
 
 Add `--@llvm//config:msan=true` for MSan, with either libc++ or libstdc++ and
-static or shared C++ linkage. Fully static MSan is still rejected; neither
-`-static` nor `-static-pie` works. Execution tools have independent
+static or shared C++ linkage. MSan requires dynamic libc. For individual
+fully static executables without MSan, set `features = ["fully_static_link"]`
+so Bazel can omit a custom interpreter and validate the link mode. Raw
+`-static` link options are invisible to feature selection.
+
+Execution tools have independent
 `host_musl_linkage` and `host_musl_dynamic_linker` settings and use their own
 execution platform's libc.
 

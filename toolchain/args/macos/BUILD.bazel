@@ -31,17 +31,36 @@ cc_args(
 )
 
 cc_args(
+    name = "lld_index",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:lto_index_for_executable",
+        "@rules_cc//cc/toolchains/actions:lto_index_for_dynamic_library",
+        "@rules_cc//cc/toolchains/actions:lto_index_for_nodeps_dynamic_library",
+    ],
+    args = ["-fuse-ld=lld"],
+)
+
+cc_args(
     name = "apple_linker",
-    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    actions = [
+        "@rules_cc//cc/toolchains/actions:cpp_link_executable",
+        "@rules_cc//cc/toolchains/actions:cpp_link_dynamic_library",
+        "@rules_cc//cc/toolchains/actions:cpp_link_nodeps_dynamic_library",
+        "@rules_cc//cc/toolchains/actions:objc_executable",
+    ],
     # Explicitly opt in to the installed Apple linker, not an ld found on PATH
     # or ld64.lld beside Clang. Runtime construction retains its own LLD policy.
     args = ["-fuse-ld=/usr/bin/ld"],
+    data = ["@apple_linker//:identity"],
 )
 
 cc_args_list(
     name = "linker",
     args = select({
-        "//config:darwin_apple_linker": [":apple_linker"],
+        "//config:darwin_apple_linker": [
+            ":apple_linker",
+            ":lld_index",
+        ],
         "//conditions:default": [":lld_linker"],
     }),
 )

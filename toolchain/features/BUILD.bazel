@@ -3,6 +3,7 @@ load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_constraint.bzl", "cc_feature_constraint")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
+load("@rules_cc//cc/toolchains:mutually_exclusive_category.bzl", "cc_mutually_exclusive_category")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 
 package(default_visibility = ["//visibility:public"])
@@ -678,9 +679,20 @@ cc_args(
     args = ["--coverage"],
 )
 
+# A target can request fully_static_link even with musl_linkage=dynamic.
+# Detect this when rules_cc configures the target's features.
+cc_mutually_exclusive_category(name = "musl_executable_linkage")
+
+cc_feature(
+    name = "msan_requires_dynamic_musl",
+    feature_name = "msan_requires_dynamic_musl",
+    mutually_exclusive = [":musl_executable_linkage"],
+)
+
 cc_feature(
     name = "fully_static_link",
     args = [":fully_static_link_args"],
+    mutually_exclusive = [":musl_executable_linkage"],
     overrides = "@rules_cc//cc/toolchains/features/legacy:fully_static_link",
 )
 

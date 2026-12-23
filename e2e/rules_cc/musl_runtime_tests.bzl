@@ -32,6 +32,7 @@ _msan_libcxx_rejected_test = analysistest.make(
     expect_failure = True,
     config_settings = {
         "//command_line_option:platforms": str(Label(":musl_aarch64_libcxx")),
+        str(Label("@llvm//config:musl_linkage")): "static",
         str(Label("@llvm//config:msan")): True,
         str(Label("@llvm//config:host_msan")): False,
     },
@@ -42,6 +43,7 @@ _msan_libstdcxx_rejected_test = analysistest.make(
     expect_failure = True,
     config_settings = {
         "//command_line_option:platforms": str(Label(":musl_aarch64_libstdcxx")),
+        str(Label("@llvm//config:musl_linkage")): "static",
         str(Label("@llvm//config:msan")): True,
         str(Label("@llvm//config:host_msan")): False,
     },
@@ -109,6 +111,7 @@ _custom_interpreter_test = analysistest.make(
     attrs = {"expected": attr.string()},
     config_settings = {
         "//command_line_option:platforms": str(Label(":musl_aarch64_libcxx")),
+        "//command_line_option:platform_suffix": "exec-worker",
         str(Label("@llvm//config:musl_dynamic_linker")): "/deployment with spaces/ld-musl.so",
         str(Label("@llvm//config:host_musl_dynamic_linker")): "/exec-only/ld.so",
     },
@@ -159,7 +162,7 @@ _origin_interpreter_test = analysistest.make(
 def _runtime_builder_policy_test_impl(ctx):
     env = unittest.begin(ctx)
     original = {
-        str(Label("@llvm//config:musl_linkage")): "static",
+        str(Label("@llvm//config:musl_linkage")): "dynamic",
         str(Label("@llvm//config:host_musl_linkage")): "static",
         str(Label("@llvm//config:musl_dynamic_linker")): "/target/ld-musl.so",
         str(Label("@llvm//config:host_musl_dynamic_linker")): "/exec/ld-musl.so",
@@ -179,7 +182,7 @@ def _runtime_builder_policy_test_impl(ctx):
         else:
             asserts.equals(env, "never", settings["strip"])
         for key, value in original.items():
-            expected = value if executable else ("" if "dynamic_linker" in key else "dynamic")
+            expected = value if executable or ":host_" in key else ("" if "dynamic_linker" in key else "static")
             asserts.equals(env, expected, settings[key], key)
     return unittest.end(env)
 
@@ -221,7 +224,7 @@ def musl_runtime_tests():
             }),
         )
     for name, test, expected in [
-        ("musl_default_interpreter_test", _default_interpreter_test, "/lib/ld-musl-aarch64.so.1"),
+        ("musl_default_interpreter_test", _default_interpreter_test, ""),
         ("musl_custom_interpreter_test", _custom_interpreter_test, "/deployment with spaces/ld-musl.so"),
     ]:
         test(

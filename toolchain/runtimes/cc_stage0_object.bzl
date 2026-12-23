@@ -25,10 +25,8 @@ bootstrap_transition = transition(
         "//command_line_option:compilation_mode": runtime_compilation_mode(settings["//config:runtimes_optimization_mode"]),
         "//command_line_option:strip": "never",
         # CRT objects are deployment-independent, like other runtime archives.
-        "//config:musl_linkage": "dynamic",
-        "//config:host_musl_linkage": "dynamic",
+        "//config:musl_linkage": "static",
         "//config:musl_dynamic_linker": "",
-        "//config:host_musl_dynamic_linker": "",
         # Stage0 objects must never be built with sanitizers enabled.
         "//config:asan": False,
         "//config:msan": False,
@@ -71,9 +69,7 @@ bootstrap_transition = transition(
         "//command_line_option:compilation_mode",
         "//command_line_option:strip",
         "//config:musl_linkage",
-        "//config:host_musl_linkage",
         "//config:musl_dynamic_linker",
-        "//config:host_musl_dynamic_linker",
         "//config:asan",
         "//config:msan",
         "//config:dfsan",

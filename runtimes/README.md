@@ -29,7 +29,7 @@ every sanitizer/libc/platform combination supported. In particular:
   `host_musl_dynamic_linker`, independently from target applications. Runtime
   libraries and CRT objects do not inherit an application's interpreter path;
   bootstrap executables retain their explicitly selected linkage and loader.
-- Darwin arm64's default LLD linker rejects ASan + UBSan's function check with
+- The Darwin arm64 LLD guard rejects UBSan's function check with
   C++ exceptions because catch handlers can be skipped. The [README](../README.md#macos-sanitizers-and-c-exceptions)
   documents the explicit Apple-linker and reduced-coverage/no-exceptions
   alternatives. Apple's linker is installed externally, not made hermetic.

@@ -116,7 +116,10 @@ def cc_toolchain(
 
     cc_feature_set(
         name = name + "_generic_known_features",
-        all_of = [
+        all_of = select({
+            "@llvm//config:musl_msan_enabled": ["@llvm//toolchain/features:msan_requires_dynamic_musl"],
+            "//conditions:default": [],
+        }) + [
             # TODO: Use rules_cc's layering_check once our minimum version includes https://github.com/bazelbuild/rules_cc/pull/976.
             "@llvm//toolchain/features:layering_check",
             "@rules_cc//cc/toolchains/args/layering_check:use_module_maps",
@@ -165,6 +168,9 @@ def cc_toolchain(
     cc_feature_set(
         name = name + "_generic_enabled_features",
         all_of = select({
+            "@llvm//config:musl_msan_enabled": ["@llvm//toolchain/features:msan_requires_dynamic_musl"],
+            "//conditions:default": [],
+        }) + select({
             "@platforms//os:linux": [
                 "@llvm//toolchain/features/interface_libraries:feature",
                 "@llvm//toolchain/features:static_link_cpp_runtimes",

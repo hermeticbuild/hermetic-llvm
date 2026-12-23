@@ -1,7 +1,12 @@
-"""Expose the configured output directory for stable generated-source paths."""
+"""Let Bazel map the generated-source prefix along with the input paths."""
 
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+load("@bazel_skylib//rules/directory:providers.bzl", "create_directory_info")
 
 runtime_bin_directory = rule(
-    implementation = lambda ctx: [BuildSettingInfo(value = ctx.bin_dir.path)],
+    implementation = lambda ctx: [create_directory_info(
+        entries = {},
+        human_readable = str(ctx.label),
+        path = ctx.bin_dir.path,
+        transitive_files = depset(),
+    )],
 )

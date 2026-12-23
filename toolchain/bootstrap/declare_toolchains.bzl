@@ -711,6 +711,8 @@ def declare_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
         for stage_name, target_setting in _STAGE_SETTINGS:
             for (target_os, target_cpu) in targets:
                 target_settings = [target_setting]
+                if target_os == "macos" and exec_os != "macos":
+                    target_settings.append("@llvm//config:darwin_lld_linker")
                 if target_os == "windows":
                     target_settings.append("@llvm//platforms/config:windows_{}_mingw_compatible".format(target_cpu))
 

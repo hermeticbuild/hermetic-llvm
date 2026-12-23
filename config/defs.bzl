@@ -1,3 +1,4 @@
+load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo", "bool_flag", "bool_setting", "string_flag")
 
 OPTIMIZATION_MODES = [
@@ -31,9 +32,26 @@ INSTRUMENTATION_SETTINGS = [
     "fuzzer",
 ]
 
+# Older Bazel versions expose the execution bit only as a transition input.
+_exec_configuration = transition(
+    implementation = lambda settings, attr: {
+        "//config:exec_configuration": settings["//command_line_option:is exec configuration"],
+    },
+    inputs = ["//command_line_option:is exec configuration"],
+    outputs = ["//config:exec_configuration"],
+)
+
+_EXEC_ATTRS = {} if bazel_features.rules.is_tool_configuration_public else {
+    "_exec_configuration": attr.label(
+        default = "//config:exec_configuration",
+        cfg = _exec_configuration,
+    ),
+}
+
 def _is_exec_configuration(ctx):
-    # TODO(cerisier): Is there a better way to detect cfg=exec?
-    return ctx.genfiles_dir.path.find("-exec") != -1
+    if bazel_features.rules.is_tool_configuration_public:
+        return ctx.configuration.is_tool_configuration()
+    return ctx.attr._exec_configuration[0][BuildSettingInfo].value
 
 def _target_bool_flag_impl(ctx):
     value = str(ctx.attr.setting[BuildSettingInfo].value).lower()
@@ -43,7 +61,7 @@ def _target_bool_flag_impl(ctx):
 
 _target_bool_flag = rule(
     implementation = _target_bool_flag_impl,
-    attrs = {
+    attrs = _EXEC_ATTRS | {
         "setting": attr.label(mandatory = True),
     },
 )
@@ -56,7 +74,7 @@ def _host_bool_flag_impl(ctx):
 
 _host_bool_flag = rule(
     implementation = _host_bool_flag_impl,
-    attrs = {
+    attrs = _EXEC_ATTRS | {
         "setting": attr.label(mandatory = True),
     },
 )
@@ -67,7 +85,7 @@ def _selected_sanitizer_bool_flag_impl(ctx):
 
 _selected_sanitizer_bool_flag = rule(
     implementation = _selected_sanitizer_bool_flag_impl,
-    attrs = {
+    attrs = _EXEC_ATTRS | {
         "host_setting": attr.label(mandatory = True),
         "target_setting": attr.label(mandatory = True),
     },
@@ -79,7 +97,7 @@ def _selected_string_flag_impl(ctx):
 
 _selected_string_flag = rule(
     implementation = _selected_string_flag_impl,
-    attrs = {
+    attrs = _EXEC_ATTRS | {
         "host_setting": attr.label(mandatory = True),
         "target_setting": attr.label(mandatory = True),
     },
@@ -154,6 +172,9 @@ def _declare_sanitizer_config_setting(sanitizer):
     )
 
 def config_settings():
+    if not bazel_features.rules.is_tool_configuration_public:
+        bool_setting(name = "exec_configuration", build_setting_default = False)
+
     for prefix in ["", "host_"]:
         string_flag(
             name = prefix + "musl_linkage",
@@ -179,6 +200,15 @@ def config_settings():
         constraint_values = ["//constraints/libc:musl"],
         flag_values = {":musl_linkage_selected_config": "static"},
     )
+    native.config_setting(
+        name = "musl_default_interpreter",
+        flag_values = {":musl_dynamic_linker_selected_config": ""},
+    )
+    native.config_setting(
+        name = "musl_msan_enabled",
+        constraint_values = ["//constraints/libc:musl"],
+        flag_values = {":msan_selected_config": "true"},
+    )
     string_flag(
         name = "darwin_linker",
         build_setting_default = "lld",
@@ -187,6 +217,11 @@ def config_settings():
     native.config_setting(
         name = "darwin_apple_linker",
         flag_values = {":darwin_linker": "apple"},
+    )
+
+    native.config_setting(
+        name = "darwin_lld_linker",
+        flag_values = {":darwin_linker": "lld"},
     )
 
     # Compiler semantics: suppress implicit C++ headers and implicit C++

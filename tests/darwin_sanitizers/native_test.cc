@@ -7,6 +7,11 @@
 #error "Register hermetic-llvm's selected compiler; do not verify with the system toolchain."
 #endif
 
+static_assert(__has_feature(address_sanitizer) == EXPECTED_ASAN);
+static_assert(__has_feature(undefined_behavior_sanitizer) == EXPECTED_UBSAN);
+static_assert(__has_feature(function_sanitizer) == EXPECTED_FUNCTION);
+static_assert(__has_feature(cxx_exceptions) == EXPECTED_EXCEPTIONS);
+
 int main() {
   std::istringstream input("42");
   int value;

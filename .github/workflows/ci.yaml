@@ -331,6 +331,12 @@ jobs:
 
       - *buildbuddy
 
+      - name: Test Darwin sanitizer and exception configurations
+        if: matrix.os == 'macos-26'
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
+        run: bazel test --config=cc --extra_toolchains=//toolchain:all //tests/darwin_sanitizers/...
+
       - name: bazel test native macOS headers
         id: bazel_test
         env:

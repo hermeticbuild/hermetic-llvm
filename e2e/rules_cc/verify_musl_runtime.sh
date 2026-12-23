@@ -38,14 +38,35 @@ for library in libcxx libstdcxx; do
     loader="$deployment/ld-musl-$cpu.so.1"
     flags=("--platforms=//:musl_${cpu}_${library}" -c opt --@llvm//config:musl_linkage=dynamic
       "--@llvm//config:musl_dynamic_linker=$loader" "--@llvm//config:msan=$([[ $variant == msan ]] && echo true || echo false)")
+    # Exercise archive inputs as well as --start-lib object groups.
+    if [[ "$variant" == ordinary ]]; then
+      flags+=(--nostart_end_lib)
+    fi
     programs=("musl_${library}_runtime_test" "musl_${library}_shared_clean")
     if [[ "$variant" == msan ]]; then
       programs+=("musl_${library}_static_fault" "musl_${library}_shared_fault")
     fi
     targets=()
     for program in "${programs[@]}"; do targets+=("//:$program"); done
-    run_bazel build "${flags[@]}" "${targets[@]}" @llvm//runtimes/musl:musl_libc.so >"$deployment/build.txt"
+    static_targets=()
+    if [[ $library == libcxx && $variant == ordinary ]]; then
+      static_targets+=(//:main_fully_static)
+      if [[ $cpu == x86_64 ]]; then
+        static_targets+=(//:freestanding_test)
+      fi
+    fi
+    run_bazel build "${flags[@]}" "${targets[@]}" "${static_targets[@]}" @llvm//runtimes/musl:musl_libc.so >"$deployment/build.txt"
     execution_root="$(run_bazel info "${flags[@]}" execution_root)"
+    for target in "${static_targets[@]}"; do
+      binary="$(run_bazel cquery "${flags[@]}" "$target" --output=files)"
+      binary="$execution_root/$binary"
+      readelf --program-headers --wide "$binary" >"$deployment/${target#//:}.elf.txt"
+      if grep -F INTERP "$deployment/${target#//:}.elf.txt"; then
+        echo "Unexpected interpreter for $target" >&2
+        exit 1
+      fi
+      env -u LD_LIBRARY_PATH -u LD_PRELOAD PATH= "$binary"
+    done
     runtime="$(run_bazel cquery "${flags[@]}" @llvm//runtimes/musl:musl_libc.so --output=files)"
     cp -fp "$execution_root/$runtime" "$loader"
     [[ -x "$loader" ]]
@@ -64,7 +85,7 @@ for library in libcxx libstdcxx; do
         echo "Unexpected glibc dependency: $program" >&2
         exit 1
       fi
-      "$loader" --list "$binary" >"$deployment/$program.loader.txt"
+      env -u LD_LIBRARY_PATH -u LD_PRELOAD PATH= "$loader" --list "$binary" >"$deployment/$program.loader.txt"
       if grep -E 'libc\.so\.6|ld-linux' "$deployment/$program.loader.txt"; then
         echo "Unexpected glibc loader/library: $program" >&2
         exit 1

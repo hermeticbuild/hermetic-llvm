@@ -119,6 +119,8 @@ def declare_toolchains(*, execs = SUPPORTED_EXECS, targets = SUPPORTED_TARGETS):
                 # targets and all Bazel 9 implementations in their old layout.
                 implementation = platform_resource_dir(exec_os, exec_cpu).relative(":" + cc_toolchain_name)
             target_settings = ["@llvm//toolchain:bootstrap_stage0_prebuilt_seed"]
+            if target_os == "macos" and exec_os != "macos":
+                target_settings.append("@llvm//config:darwin_lld_linker")
             if target_os == "windows":
                 target_settings.append("@llvm//platforms/config:windows_" + target_cpu + "_mingw_compatible")
 
