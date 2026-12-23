@@ -69,3 +69,10 @@ bzl_library(
     visibility = ["//visibility:public"],
     deps = ["@bazel_skylib//rules:common_settings"],
 )
+
+bzl_library(
+    name = "shared_library",
+    srcs = ["shared_library.bzl"],
+    visibility = ["//visibility:public"],
+    deps = ["@bazel_skylib//rules:common_settings"],
+)

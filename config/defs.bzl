@@ -222,8 +222,7 @@ def config_settings():
     )
 
     # Matches when libcxx_abi_defines lists a macro. The shared libc++ then
-    # takes another name, as its ABI differs from that of a libc++ built
-    # without the macros.
+    # takes a name that depends on the macros, as its ABI does.
     _non_empty_list_flag(
         name = "libcxx_abi_defines_non_empty_flag",
         setting = ":libcxx_abi_defines",

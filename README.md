@@ -124,12 +124,11 @@ binary must see the same list, so do not link code compiled against a
 `__config_site` with a different list, such as a prebuilt C++ library.
 
 When the list is not empty, the shared libc++ is named
-`libc++_abi_defines.so.1` rather than `libc++.so.1`, as its ABI differs from
-that of a libc++ built without the list. Bazel stages the shared libraries of
-every configuration at one runfiles path per name, so under one name a test that
-stages an execution tool and a target binary built with the list, each linked
-to libc++ dynamically, would load the same libc++ for both. Configurations with
-two different non-empty lists still share the name.
+`libc++_abi_defines-<hash>.so.1` rather than `libc++.so.1`, where the hash
+depends on the set of macros but not on their order. Bazel stages the shared
+libraries of every configuration at one runfiles path per name, so under one
+name a test that stages binaries built with different lists, each linked to
+libc++ dynamically, would load the same libc++ for all of them.
 
 ### Header checks and modules
 

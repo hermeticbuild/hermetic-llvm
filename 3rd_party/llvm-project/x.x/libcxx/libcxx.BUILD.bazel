@@ -6,6 +6,7 @@ load("@llvm//3rd_party/llvm-project/22.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEA
 load("@llvm//3rd_party/llvm-project/23.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_23")
 load("@llvm//runtimes/cxxstdlib:libcxx_headers.bzl", "split_libcxx_headers")
 load("@llvm//runtimes/libcxx:config_site.bzl", "libcxx_config_site")
+load("@llvm//runtimes/libcxx:shared_library.bzl", "libcxx_named_shared_library", "libcxx_soname_flags")
 load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_cxxstdlib_shared_library")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_cxxstdlib_static_library", "cc_runtime_stage0_static_library")
 load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
@@ -667,26 +668,43 @@ copy_file(
 )
 
 # A libc++ built with @llvm//config:libcxx_abi_defines has a different ABI from
-# one built without, so it takes another name. Bazel stages the dynamic runtime
-# libraries of every configuration at one runfiles path, _solib_<toolchain>/
-# followed by the name, so under one name a test that stages an execution tool
-# and a target binary built with the defines would load one libc++ for both.
-_LIBCXX_SHARED_LIB_NAME = {
-    "@llvm//config:libcxx_abi_defines_non_empty": "libc++_abi_defines.so.1",
-    "//conditions:default": "libc++.so.1",
-}
+# one built without, or with other macros, so its file name and SONAME depend on
+# the macros. Bazel stages the dynamic runtime libraries of every configuration
+# at one runfiles path, _solib_<toolchain>/ followed by the name, so under one
+# name a test that stages binaries built with different lists would load one
+# libc++ for all of them.
+libcxx_soname_flags(
+    name = "libcxx.shared.soname_flags",
+)
 
 cc_runtime_stage1_cxxstdlib_shared_library(
     name = "libcxx.shared.default",
-    shared_lib_name = select(_LIBCXX_SHARED_LIB_NAME),
+    additional_linker_inputs = select({
+        "@llvm//config:libcxx_abi_defines_non_empty": [":libcxx.shared.soname_flags"],
+        "//conditions:default": [],
+    }),
+    shared_lib_name = "libc++.so.1",
     user_link_flags = select({
-        condition: ["-Wl,-soname," + name]
-        for condition, name in _LIBCXX_SHARED_LIB_NAME.items()
+        "@llvm//config:libcxx_abi_defines_non_empty": ["-Wl,@$(execpath :libcxx.shared.soname_flags)"],
+        "//conditions:default": ["-Wl,-soname,libc++.so.1"],
     }),
     visibility = ["//visibility:public"],
     deps = [
         ":libcxx",
     ],
+)
+
+libcxx_named_shared_library(
+    name = "libcxx.shared.abi_defines",
+    src = ":libcxx.shared.default",
+)
+
+alias(
+    name = "libcxx.shared.named",
+    actual = select({
+        "@llvm//config:libcxx_abi_defines_non_empty": ":libcxx.shared.abi_defines",
+        "//conditions:default": ":libcxx.shared.default",
+    }),
 )
 
 filegroup(
@@ -709,7 +727,7 @@ alias(
     name = "libcxx.shared",
     actual = select({
         ":windows_msvc": ":libcxx.shared.msvc.unsupported",
-        "//conditions:default": ":libcxx.shared.default",
+        "//conditions:default": ":libcxx.shared.named",
     }),
     visibility = ["//visibility:public"],
 )

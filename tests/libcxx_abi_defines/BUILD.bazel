@@ -4,12 +4,14 @@ load("//runtimes/libcxx:config_site.bzl", "libcxx_config_site")
 load(
     ":defs.bzl",
     "abi_defines_test",
+    "alternate_string_cc_binary",
     "bounded_cc_binary",
     "default_abi_cc_binary",
     "distinct_libcxx_runfiles_test",
     "no_abi_defines_test",
     "not_a_macro_name_test",
     "not_an_abi_define_test",
+    "shared_library_name_test",
 )
 
 # The subject of the analysis tests below, each of which sets
@@ -41,6 +43,10 @@ not_a_macro_name_test(
     target_under_test = ":config_site",
 )
 
+shared_library_name_test(
+    name = "shared_library_name_test",
+)
+
 # The setting reaches only the libc++ this module builds from source: macOS
 # targets use the SDK's headers and the system's libc++. The test also needs
 # POSIX fork().
@@ -68,7 +74,8 @@ bounded_cc_binary(
     }),
 )
 
-# A program built with the default ABI, linked to libc++ dynamically.
+# The same check of std::string's layout with the default ABI and with another
+# ABI macro, each linked to libc++ dynamically.
 default_abi_cc_binary(
     name = "default_string_layout_shared",
     testonly = True,
@@ -81,7 +88,19 @@ default_abi_cc_binary(
     }),
 )
 
-# Runs the two programs above that link to libc++ dynamically from the
+alternate_string_cc_binary(
+    name = "alternate_string_layout_shared",
+    testonly = True,
+    srcs = ["string_layout.cc"],
+    copts = ["-DALTERNATE_STRING_LAYOUT=true"],
+    linkstatic = False,
+    target_compatible_with = select({
+        "//runtimes/cxxstdlib:libcxx_linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+# Runs the three programs above that link to libc++ dynamically from the
 # runfiles tree they share. They are execution tools, so the test runs on the
 # execution platform; target binaries built with different lists meet the same
 # way. The paths are those of the with_cfg wrappers' executables and of the
@@ -91,6 +110,7 @@ exec_test(
     name = "shared_libcxx_test",
     srcs = ["run_program.cc"],
     env = {"PROGRAMS": " ".join([
+        "$(rootpaths :alternate_string_layout_shared)",
         "$(rootpaths :bounded_iterators_shared)",
         "$(rootpaths :default_string_layout_shared)",
     ])},
@@ -99,6 +119,7 @@ exec_test(
         "//conditions:default": ["@platforms//:incompatible"],
     }),
     tools = [
+        ":alternate_string_layout_shared",
         ":bounded_iterators_shared",
         ":default_string_layout_shared",
     ],

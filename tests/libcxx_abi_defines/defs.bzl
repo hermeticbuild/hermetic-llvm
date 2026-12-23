@@ -1,8 +1,9 @@
 """Tests of @llvm//config:libcxx_abi_defines."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@with_cfg.bzl", "with_cfg")
+load("//runtimes/libcxx:shared_library.bzl", "libcxx_shared_library_name")
 
 _ABI_DEFINES = str(Label("//config:libcxx_abi_defines"))
 
@@ -20,6 +21,11 @@ BOUNDED_ABI_DEFINES = [
 bounded_cc_binary, _bounded_cc_binary_internal = with_cfg(cc_binary).set(
     Label("//config:libcxx_abi_defines"),
     BOUNDED_ABI_DEFINES,
+).build()
+
+alternate_string_cc_binary, _alternate_string_cc_binary_internal = with_cfg(cc_binary).set(
+    Label("//config:libcxx_abi_defines"),
+    ["_LIBCPP_ABI_ALTERNATE_STRING_LAYOUT"],
 ).build()
 
 # Bazel 8 passes a list set on the command line to execution tools too, so a
@@ -109,6 +115,24 @@ not_a_macro_name_test = analysistest.make(
     config_settings = {_ABI_DEFINES: ["_LIBCPP_ABI_BOUNDED_ITERATORS=1"]},
 )
 
+def _shared_library_name_test_impl(ctx):
+    env = unittest.begin(ctx)
+    a = "_LIBCPP_ABI_ALTERNATE_STRING_LAYOUT"
+    b = "_LIBCPP_ABI_BOUNDED_ITERATORS_IN_VECTOR"
+    asserts.equals(env, "libc++.so.1", libcxx_shared_library_name([]))
+
+    # The order of the macros and repeated entries do not change the ABI.
+    asserts.equals(env, libcxx_shared_library_name([a, b]), libcxx_shared_library_name([b, a, b]))
+
+    names = {
+        libcxx_shared_library_name(defines): defines
+        for defines in [[], [a], [b], [a, b], BOUNDED_ABI_DEFINES]
+    }
+    asserts.equals(env, 5, len(names), "different macros share a name: {}".format(names))
+    return unittest.end(env)
+
+shared_library_name_test = unittest.make(_shared_library_name_test_impl)
+
 def _distinct_libcxx_runfiles_test_impl(ctx):
     env = analysistest.begin(ctx)
     runfiles = analysistest.target_under_test(env)[DefaultInfo].default_runfiles
@@ -119,8 +143,8 @@ def _distinct_libcxx_runfiles_test_impl(ctx):
             libcxx_by_runfiles_path.setdefault(file.short_path, []).append(file.path)
     asserts.true(
         env,
-        len(libcxx_by_runfiles_path) >= 2,
-        "expected the shared libc++ of both configurations, got {}".format(libcxx_by_runfiles_path),
+        len(libcxx_by_runfiles_path) >= 3,
+        "expected the shared libc++ of three configurations, got {}".format(libcxx_by_runfiles_path),
     )
     for runfiles_path, paths in libcxx_by_runfiles_path.items():
         asserts.equals(
@@ -131,9 +155,9 @@ def _distinct_libcxx_runfiles_test_impl(ctx):
         )
     return analysistest.end(env)
 
-# Checks that two configurations' shared libc++ builds, one with ABI defines
-# and one without, take distinct runfiles paths in the subject's runfiles.
-# Where they share one, Bazel stages only one of them, and a program then loads
-# the other configuration's libc++ wherever its loader resolves $ORIGIN inside
-# the runfiles tree, as in remote execution.
+# Checks that the shared libc++ builds of three configurations, one without ABI
+# defines and two with different ones, take distinct runfiles paths in the
+# subject's runfiles. Where two share one, Bazel stages only one of them, and a
+# program then loads the other configuration's libc++ wherever its loader
+# resolves $ORIGIN inside the runfiles tree, as in remote execution.
 distinct_libcxx_runfiles_test = analysistest.make(_distinct_libcxx_runfiles_test_impl)
