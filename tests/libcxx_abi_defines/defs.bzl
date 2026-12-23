@@ -22,6 +22,13 @@ bounded_cc_binary, _bounded_cc_binary_internal = with_cfg(cc_binary).set(
     BOUNDED_ABI_DEFINES,
 ).build()
 
+# Bazel 8 passes a list set on the command line to execution tools too, so a
+# tool that needs the default ABI has to ask for it.
+default_abi_cc_binary, _default_abi_cc_binary_internal = with_cfg(cc_binary).set(
+    Label("//config:libcxx_abi_defines"),
+    [],
+).build()
+
 def _written_content(env):
     writes = [
         action
