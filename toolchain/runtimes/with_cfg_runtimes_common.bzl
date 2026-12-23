@@ -6,7 +6,7 @@ load(":fdo.bzl", "FDO_OPTIONS")
 # runtimes. The caller still decides whether to enable any of them.
 CXX_STDLIB_INHERITED_SANITIZERS = ["asan", "msan"]
 
-def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", inherit_sanitizers = [], executable = False):
+def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", inherit_sanitizers = [], executable = False, msvc = False):
     # The problem is that compiler-rt and start libs can only be compiled with
     # a specific set of flags and compilation mode. It is not safe to let the user
     # interfere with them using default command line flags.
@@ -20,9 +20,11 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
     builder.set("host_conlyopt", [])
     builder.set("host_linkopt", [])
 
-    # Runtimes are evaluated in their own policy's build mode, not the
-    # application's -c mode. This also makes mode-dependent select() consistent.
-    builder.set("compilation_mode", RUNTIME_COMPILATION_MODE)
+    # MSVC's compilation mode selects the CRT ABI (/MDd and /MTd in dbg).
+    # Its runtime archives must match the application even when the separate
+    # runtimes_optimization_mode selects different optimization flags.
+    if not msvc:
+        builder.set("compilation_mode", RUNTIME_COMPILATION_MODE)
 
     # Build shared libraries against shared musl even when applications use
     # static libc. Libraries do not own the deployment interpreter. Bootstrap

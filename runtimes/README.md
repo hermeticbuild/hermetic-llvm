@@ -7,6 +7,9 @@ Runtime libraries are built from source with their own controlled configuration.
 optimized compilation with line-table debug information; `debug` selects full
 debug information and the runtime's debug optimization policy. These choices
 are independent of the application's `-c opt`, `-c dbg` or `-c fastbuild`.
+On MSVC targets, compiler builtins and libc++ retain the application's Bazel
+compilation mode so that every object selects the same debug or release CRT.
+The runtime setting still controls optimization and debug information.
 Runtime libraries are not stripped at this boundary, and arbitrary application
 `--copt`, `--cxxopt` and `--linkopt` settings do not leak into their build.
 

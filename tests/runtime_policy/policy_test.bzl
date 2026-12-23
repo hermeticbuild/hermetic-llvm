@@ -34,21 +34,36 @@ _runtime_probe, _runtime_probe_internal = configure_builder_for_runtimes(
     inherit_sanitizers = ["msan"],
 ).build()
 
+# buildifier: disable=unused-variable
+_msvc_probe, _msvc_probe_internal = configure_builder_for_runtimes(
+    with_cfg(_probe, extra_providers = [_PolicyInfo]),
+    "stage0",
+    msvc = True,
+).build()
+
 def _policy_test_impl(ctx):
     env = analysistest.begin(ctx)
     result = analysistest.target_under_test(env)[_PolicyInfo]
     asserts.equals(env, ctx.attr.optimization, result.optimization)
-    asserts.equals(env, "dbg" if ctx.attr.optimization == "debug" else "opt", result.mode)
+    asserts.equals(env, ctx.attr.expected_mode, result.mode)
     asserts.equals(env, "dynamic", result.musl_linkage)
     asserts.equals(env, "", result.interpreter)
-    asserts.true(env, result.msan, "C++ runtime transition must retain requested MSan")
+    asserts.equals(env, ctx.attr.inherit_msan, result.msan)
     return analysistest.end(env)
 
-def _make_policy_test(optimization, mode):
+def _make_policy_test(optimization, mode, msvc = False):
+    expected_mode = "dbg" if optimization == "debug" else "opt"
+    if msvc:
+        expected_mode = mode
     return analysistest.make(
         _policy_test_impl,
-        attrs = {"optimization": attr.string()},
+        attrs = {
+            "optimization": attr.string(),
+            "expected_mode": attr.string(default = expected_mode),
+            "inherit_msan": attr.bool(default = not msvc),
+        },
         config_settings = {
+            "//command_line_option:platforms": str(Label("//platforms:windows_x86_64_msvc" if msvc else "//platforms:linux_x86_64")),
             "//command_line_option:compilation_mode": mode,
             str(Label("//config:runtimes_optimization_mode")): optimization,
             str(Label("//config:msan")): True,
@@ -63,9 +78,20 @@ _optimized_fastbuild_test = _make_policy_test("optimized", "fastbuild")
 _debug_opt_test = _make_policy_test("debug", "opt")
 _debug_dbg_test = _make_policy_test("debug", "dbg")
 _debug_fastbuild_test = _make_policy_test("debug", "fastbuild")
+_msvc_optimized_dbg_test = _make_policy_test("optimized", "dbg", msvc = True)
+_msvc_debug_opt_test = _make_policy_test("debug", "opt", msvc = True)
+_msvc_debug_fastbuild_test = _make_policy_test("debug", "fastbuild", msvc = True)
 
 def runtime_policy_tests(name):
     _runtime_probe(name = "runtime_probe")
+    _msvc_probe(name = "msvc_probe")
+    native.alias(
+        name = "selected_probe",
+        actual = select({
+            "//constraints/windows/abi:msvc": ":msvc_probe",
+            "//conditions:default": ":runtime_probe",
+        }),
+    )
     tests = []
     for policy, mode, test in [
         ("optimized", "opt", _optimized_opt_test),
@@ -74,8 +100,11 @@ def runtime_policy_tests(name):
         ("debug", "opt", _debug_opt_test),
         ("debug", "dbg", _debug_dbg_test),
         ("debug", "fastbuild", _debug_fastbuild_test),
+        ("optimized", "msvc_dbg", _msvc_optimized_dbg_test),
+        ("debug", "msvc_opt", _msvc_debug_opt_test),
+        ("debug", "msvc_fastbuild", _msvc_debug_fastbuild_test),
     ]:
         target = policy + "_from_" + mode
-        test(name = target, optimization = policy, target_under_test = ":runtime_probe", tags = ["analysis"])
+        test(name = target, optimization = policy, target_under_test = ":selected_probe", tags = ["analysis"])
         tests.append(target)
     native.test_suite(name = name, tests = tests)
