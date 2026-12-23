@@ -131,7 +131,7 @@ shared_link_policy_test(
         "@platforms//os:linux": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    target_under_test = ":musl_libc.shared_/musl_libc.shared",
+    target_under_test = ":musl_libc.shared",
     visibility = ["//visibility:public"],
 )
 

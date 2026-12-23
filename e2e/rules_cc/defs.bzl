@@ -282,11 +282,11 @@ fuzzer_asan_cc_binary = _with_macos_sanitizer_runtime(
 )
 
 profile_cc_binary, _profile_cc_binary_internal = with_cfg(cc_binary).set(
-    Label("@llvm//config:profile"),
-    True,
+    "fdo_instrument",
+    ".",
 ).set(
-    Label("@llvm//config:host_profile"),
-    True,
+    Label("@llvm//config:fdo_instrumentation"),
+    "frontend",
 ).set(
     Label("@llvm//config:safestack"),
     select({
@@ -317,6 +317,20 @@ cs_fdo_instrument_cc_binary, _cs_fdo_instrument_cc_binary_internal = with_cfg(cc
 opt_binary, _opt_binary_internal = with_cfg(cc_binary).set(
     "compilation_mode",
     "opt",
+).build()
+
+glibc_2_17_cc_test, _glibc_2_17_cc_test_internal = with_cfg(cc_test).set(
+    "platforms",
+    _GLIBC_2_17_PLATFORM,
+).build()
+
+musl_cc_test, _musl_cc_test_internal = with_cfg(cc_test).set(
+    "platforms",
+    select({
+        "@platforms//cpu:aarch64": [Label("@llvm//platforms:linux_aarch64_musl")],
+        "@platforms//cpu:x86_64": [Label("@llvm//platforms:linux_x86_64_musl")],
+        "//conditions:default": [],
+    }),
 ).build()
 
 # opt enables _FORTIFY_SOURCE, whose glibc wrappers are under test.

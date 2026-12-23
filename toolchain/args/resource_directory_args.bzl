@@ -3,12 +3,13 @@
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 
-def resource_directory_args(name, compile_directory, link_directory):
+def resource_directory_args(name, compile_directory, compile_include_directory, link_directory):
     """Declare compiler-native compile and fully assembled link directories.
 
     Args:
         name: Name of the stage-gated argument group.
         compile_directory: Resource directory belonging to the selected compiler.
+        compile_include_directory: The include/ child of compile_directory.
         link_directory: Label of an already assembled resource directory.
     """
     cc_args(
@@ -19,6 +20,14 @@ def resource_directory_args(name, compile_directory, link_directory):
         args = ["-resource-dir={directory}"],
         data = [compile_directory],
         format = {"directory": compile_directory},
+        # Allowlist the directory Clang is given: the root covers non-header
+        # resources recorded in dependency files, such as sanitizer
+        # ignorelists under share/, and the include child holds the builtin
+        # headers.
+        allowlist_include_directories = [
+            compile_directory,
+            compile_include_directory,
+        ],
     )
 
     cc_args(

@@ -30,9 +30,8 @@ cc_args_list(
 cc_args_list(
     name = "default_link_flags",
     args = select({
-        "@platforms//os:macos": [
-            "//toolchain/args/macos:default_link_flags",
-        ],
+        "@platforms//os:linux": ["//toolchain/runtimes/args/linux:default_link_flags"],
+        "@platforms//os:macos": ["//toolchain/runtimes/args/macos:default_link_flags"],
         "@platforms//os:windows": ["//toolchain/args/windows:default_link_flags"],
         "//conditions:default": [],
     }),
@@ -65,7 +64,7 @@ cc_args_list(
     name = "stage1_hosted_platform_specific_args",
     args = select({
         "@platforms//os:macos": [
-            "//toolchain:macos_toolchain_args",
+            "//toolchain/args/macos:macos_minimum_os_flags",
         ],
         "@platforms//os:linux": [
             ":linux_hosted_c_toolchain_args",
@@ -82,7 +81,7 @@ cc_args_list(
     name = "platform_specific_args",
     args = select({
         "@platforms//os:macos": [
-            "//toolchain:macos_toolchain_args",
+            "//toolchain/args/macos:macos_minimum_os_flags",
         ],
         "@platforms//os:linux": [],
         # Windows uses the complete :windows_toolchain_args composition below.
@@ -141,7 +140,6 @@ cc_args_list(
         "//toolchain/runtimes/args:tsan_flags",
         "//toolchain/runtimes/args:asan_flags",
         "//toolchain/runtimes/args:lsan_flags",
-        "//toolchain/runtimes/args:profile_flags",
 
         # Common default link flags.
         "//toolchain:deterministic_link_flags",
@@ -201,7 +199,6 @@ cc_args_list(
         "//toolchain/runtimes/args:tsan_flags",
         "//toolchain/runtimes/args:asan_flags",
         "//toolchain/runtimes/args:lsan_flags",
-        "//toolchain/runtimes/args:profile_flags",
 
         # Common default link flags.
         "//toolchain:deterministic_link_flags",
@@ -333,6 +330,7 @@ bzl_library(
     visibility = ["//visibility:public"],
     deps = [
         ":configuration",
+        ":fdo",
         "@rules_cc//cc:action_names_bzl",
         "@rules_cc//cc:find_cc_toolchain_bzl",
         "@rules_cc//cc/common",
@@ -367,8 +365,16 @@ bzl_library(
     visibility = ["//visibility:public"],
     deps = [
         ":configuration",
+        ":fdo",
         "//config:defs",
     ],
+)
+
+# keep
+bzl_library(
+    name = "fdo",
+    srcs = ["fdo.bzl"],
+    visibility = ["//toolchain/cc_runtimes:__pkg__"],
 )
 
 bzl_library(

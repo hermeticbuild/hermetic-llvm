@@ -7,9 +7,21 @@ def _musl_extension_impl(module_ctx):
     http_archive(
         name = "musl_libc",
         # When bumping musl, also update version_h in 3rd_party/libc/musl/musl.BUILD.bazel.
-        urls = ["https://musl.libc.org/releases/musl-1.2.6.tar.gz"],
+        urls = [
+            "https://musl.libc.org/releases/musl-1.2.6.tar.gz",
+            "https://mirror.bazel.build/musl.libc.org/releases/musl-1.2.6.tar.gz",
+            "https://deb.debian.org/debian/pool/main/m/musl/musl_1.2.6.orig.tar.gz",
+        ],
         strip_prefix = "musl-1.2.6",
         integrity = "sha256-1YX9O2E8ZhUfwySejtRPdwIMtebB5jWmFtP5+CRgUSo=",
+        # Security patches published at https://musl.libc.org/ for 1.2.6.
+        # Drop when updating to 1.2.7.
+        patches = [
+            "//3rd_party/libc/musl:patches/CVE-2026-6042.patch",  # iconv
+            "//3rd_party/libc/musl:patches/CVE-2026-40200.patch",  # qsort
+            "//3rd_party/libc/musl:patches/CVE-2026-107891.patch",  # regcomp
+        ],
+        patch_args = ["-p1"],
         build_file = "//3rd_party/libc/musl:musl.BUILD.bazel",
     )
 

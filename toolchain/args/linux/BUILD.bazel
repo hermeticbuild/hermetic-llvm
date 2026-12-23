@@ -46,10 +46,12 @@ cc_args(
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
     args = [
+        # rustc enables --as-needed before rules_rust passes our flags. Reset it
+        # so native libraries used only for their constructors are still loaded.
         "-Wl,-no-as-needed",
         "-Wl,-z,relro,-z,now",
         # Distribution GCC and Clang builds emit a build ID by default. The
-        # SHA-1 of the output is deterministic, unlike --build-id=uuid.
+        # content-derived ID is deterministic across identical links.
         "-Wl,--build-id=sha1",
     ],
 )
@@ -152,35 +154,6 @@ cc_args(
 )
 
 cc_args(
-    name = "default_libs_gnu",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:link_actions",
-    ],
-    args = [
-        # We need to support copts like -lc -ldl etc...
-        "-L{libc_library_search_path}",
-
-        # In prevention of when all of those can be shared libraries.
-        "-Wl,--push-state",
-        "-Wl,--as-needed",
-
-        # Since libunwind is linked statically, we need to link pthread as well.
-        "-lpthread",
-        # Since libunwind is linked statically, we need to link dl as well.
-        "-ldl",
-        "-Wl,--pop-state",
-    ],
-    data = [
-        "//runtimes/glibc:glibc_library_search_directory",
-    ],
-    format = {
-        "libc_library_search_path": "//runtimes/glibc:glibc_library_search_directory",
-    },
-)
-
-###
-
-cc_args(
     name = "musl_libc_headers_include_search_paths",
     actions = [
         "//toolchain:source_compile_actions",
@@ -197,41 +170,24 @@ cc_args(
     },
 )
 
-#TODO: Factorize this and gnu
-cc_args(
-    name = "default_libs_musl",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:link_actions",
-    ],
-    args = [
-        # We need to support copts like -lc -ldl etc...
-        "-L{libc_library_search_path}",
-
-        # In prevention of when all of those can be shared libraries.
-        "-Wl,--push-state",
-        "-Wl,--as-needed",
-
-        # Since libunwind is linked statically, we need to link pthread as well.
-        "-lpthread",
-        # Since libunwind is linked statically, we need to link dl as well.
-        "-ldl",
-        "-Wl,--pop-state",
-    ],
-    data = [
-        "//runtimes/musl:musl_library_search_directory",
-    ],
-    format = {
-        "libc_library_search_path": "//runtimes/musl:musl_library_search_directory",
-    },
+alias(
+    name = "libc_library_search_directory",
+    actual = select({
+        "//platforms/config:gnu": "//runtimes/glibc:glibc_library_search_directory",
+        "//platforms/config:musl": "//runtimes/musl:musl_library_search_directory",
+    }),
     target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//visibility:private"],
 )
 
-alias(
+# Clang selects libc. LLD resolves dependency requests from extracted
+# runtime objects in the same directory as explicit -l options.
+cc_args(
     name = "default_libs",
-    actual = select({
-        "//platforms/config:musl": ":default_libs_musl",
-        "//platforms/config:gnu": ":default_libs_gnu",
-    }),
+    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    args = ["-L{libc_library_search_path}"],
+    data = [":libc_library_search_directory"],
+    format = {"libc_library_search_path": ":libc_library_search_directory"},
     target_compatible_with = ["@platforms//os:linux"],
 )
 

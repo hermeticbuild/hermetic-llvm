@@ -64,7 +64,7 @@ expect_failure \
 
 expect_failure \
   windows-msvc-missing-crt \
-  "MSVC ABI requires exactly one retail CRT mode" \
+  "MSVC ABI requires exactly one CRT linkage mode" \
   "${common_flags[@]}" \
   --features=-dynamic_link_msvcrt \
   --platforms=@llvm//platforms:windows_x86_64_msvc \

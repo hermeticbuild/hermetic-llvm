@@ -51,7 +51,6 @@ SANITIZER_FLAGS = [
     "//config:lsan",
     "//config:xray",
     "//config:fuzzer",
-    "//config:profile",
     "//config:host_ubsan",
     "//config:host_cfi",
     "//config:host_msan",
@@ -65,7 +64,6 @@ SANITIZER_FLAGS = [
     "//config:host_lsan",
     "//config:host_xray",
     "//config:host_fuzzer",
-    "//config:host_profile",
 ]
 
 def disable_sanitizers(settings):

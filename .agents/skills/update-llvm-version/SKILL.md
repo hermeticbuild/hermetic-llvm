@@ -66,11 +66,12 @@ Do not run local builds unless the user explicitly asks. Default verification is
    - The default and expected behavior is a stacked PR that includes both phases of work.
 3. Locate the release created by the first phase.
    - Expected tag: llvm-<version>-<suffix>.
-   - Expected assets: six llvm-toolchain-minimal-<version>-<target>.tar.zst archives plus SHA256.txt.
+   - Expected assets: the llvm-toolchain-minimal-<version>-<target>.tar.zst archives, the headers-only llvm-toolchain-minimal-<version>-resource-dir.tar.zst archive, plus SHA256.txt.
 4. Retrieve the SHA256 values for all minimal toolchain artifacts from the release.
    - Use SHA256.txt as the source of truth when updating extensions/llvm_toolchain_minimal_index.json.
 5. Edit extensions/llvm_toolchain_minimal_index.json:
    - Add or replace the new `llvm-<version>-<suffix>` entry under `releases` with the published URLs and sha256 values.
+   - Include the `resource-dir` key for `llvm-toolchain-minimal-<version>-resource-dir.tar.zst`. Every prebuilt compiler then shares that resource directory, so compiler outputs do not depend on the execution platform. Without the key, each compiler uses the `lib/clang` inside its own archive.
    - Set `latest_by_llvm_version["<version>"]` to `llvm-<version>-<suffix>`.
 6. Set `default_prebuilt_llvm_version` to the new version when the repository default should advance to the new release.
 7. Keep LLVM_VERSION in MODULE.bazel at the new version. The llvm_toolchain_minimal extension automatically materializes the release selected by latest_by_llvm_version.
@@ -119,7 +120,7 @@ gh pr create --base main --head update-llvm-<version> --fill
 
 - LLVM_VERSION is updated to the target version.
 - The llvm-<version>-<suffix> branch successfully published its GitHub release.
-- The release contains SHA256.txt and all six minimal toolchain archives.
+- The release contains SHA256.txt, all minimal toolchain archives and the resource-dir archive.
 - extensions/llvm_toolchain_minimal_index.json maps the LLVM version to the chosen release suffix.
 - default_prebuilt_llvm_version identifies the intended fallback bootstrap seed.
 - extensions/llvm_toolchain_minimal_index.json matches the published release URLs and checksums exactly.

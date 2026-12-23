@@ -36,6 +36,12 @@ _HOSTED_COMPILE_FLAGS = [
 ]
 
 _HOSTED_LINK_FLAGS = [
+    # Parallel LLD workers can lose increments to the same non-atomic Stage 2
+    # counter while checking bitcode symbols. Serialize only training links
+    # to avoid the cost of atomic counters throughout Stage 2. With one thread,
+    # the Linux x86_64 zstd link took 12s with default counters and 181s with
+    # -fprofile-update=atomic (#1095).
+    "-Wl,--threads=1",
     "-O3",
     "-flto=thin",
     "-pthread",
@@ -97,6 +103,10 @@ def _profile_environment(feature_configuration, action_name, variables, profraw)
         variables = variables,
     ))
     env["LLVM_PROFILE_FILE"] = profraw.path
+    if action_name == ACTION_NAMES.cpp_link_executable:
+        # LLD normally calls _exit, bypassing the profile writer. Run the
+        # linker once and let it return so its counters are flushed.
+        env["LLD_IN_TEST"] = "1"
     return env
 
 def _llvm_fdo_profile_workload_impl(ctx):

@@ -38,14 +38,14 @@ def _bootstrap_transition_impl(settings, attr):
         "//toolchain:bootstrap_stage": bootstrap_stage,
         "//command_line_option:compilation_mode": "opt",
         "//command_line_option:features": _append_unique(features, _LLVM_TOOL_FEATURES + ["thin_lto"]) if source_backed else features,
+        "//command_line_option:fdo_instrument": "." if fdo_instrumented else None,
+        "//command_line_option:cs_fdo_instrument": None,
+        "//config:fdo_instrumentation": "frontend" if fdo_instrumented else "ir",
         "//command_line_option:fdo_profile": fdo_profile,
         "@llvm-project//llvm:driver-tools": LLVM_TOOLS,
     }
 
     disable_sanitizers(transition_settings)
-
-    if fdo_instrumented:
-        transition_settings["//config:host_profile"] = True
 
     if attr.platform:
         transition_settings["//command_line_option:platforms"] = str(attr.platform)
@@ -62,6 +62,9 @@ bootstrap_transition = transition(
     ],
     outputs = [
         "//command_line_option:compilation_mode",
+        "//command_line_option:fdo_instrument",
+        "//command_line_option:cs_fdo_instrument",
+        "//config:fdo_instrumentation",
         "//command_line_option:fdo_profile",
         "//command_line_option:features",
         "//command_line_option:platforms",

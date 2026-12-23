@@ -2,7 +2,7 @@ load("@bazel_features//:features.bzl", "bazel_features")
 load("@rules_cc//cc/toolchains:legacy_tool.bzl", "cc_legacy_tool")
 load("//platforms:common.bzl", "MSVC_TARGET_STAGE0_SUPPORTED_EXECS", "SUPPORTED_EXECS", "SUPPORTED_TARGETS")
 load("//toolchain:merged_resource_directory.bzl", "merged_resource_directory")
-load("//toolchain:selects.bzl", "platform_cc_tool_map", "platform_module_map", "platform_resource_dir")
+load("//toolchain:selects.bzl", "platform_cc_tool_map", "platform_module_map", "platform_resource_dir", "platform_resource_include_dir")
 load("//toolchain/args:resource_directory_args.bzl", "resource_directory_args")
 load(":cc_toolchain.bzl", "cc_toolchain")
 
@@ -47,6 +47,7 @@ def _declare_cc_toolchains(*, execs, native_tool_paths = False):
         resource_directory_args(
             name = cc_toolchain_name + "_resource_directory_args",
             compile_directory = platform_resource_dir(exec_os, exec_cpu),
+            compile_include_directory = platform_resource_include_dir(exec_os, exec_cpu),
             link_directory = cc_toolchain_name + "_resource_directory",
         )
 
@@ -67,7 +68,10 @@ def _declare_cc_toolchains(*, execs, native_tool_paths = False):
             # Paths below describe the concrete execution filesystem. Keep
             # target semantics in //toolchain's ordered argument composition.
             extra_args = select({
-                "@platforms//os:uefi": [],
+                # UEFI has no runtimes to merge into a link directory, but its
+                # compiles still need the shared builtin headers: the driver's
+                # default directory beside the compiler is not an input.
+                "@platforms//os:uefi": [cc_toolchain_name + "_resource_directory_args_compile"],
                 "//conditions:default": [cc_toolchain_name + "_resource_directory_args"],
             }) + select({
                 "@llvm//platforms/config:windows_x86_64_msvc": [

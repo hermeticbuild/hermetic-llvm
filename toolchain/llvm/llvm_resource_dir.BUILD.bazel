@@ -1,0 +1,23 @@
+load("@llvm//:directory.bzl", "headers_directory")
+
+# Clang's builtin resource directory, identical in every minimal prebuilt.
+# Each installed compiler aliases these targets, so compile actions record the
+# same path whichever execution platform runs them.
+headers_directory(
+    name = "builtin_resource_dir",
+    # Grab whichever version-specific dir is there.
+    path = glob(
+        ["lib/clang/*"],
+        exclude_directories = 0,
+    )[0],
+    visibility = ["//visibility:public"],
+)
+
+headers_directory(
+    name = "builtin_resource_include_dir",
+    path = glob(
+        ["lib/clang/*/include"],
+        exclude_directories = 0,
+    )[0],
+    visibility = ["//visibility:public"],
+)

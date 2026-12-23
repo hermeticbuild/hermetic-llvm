@@ -1,5 +1,6 @@
 load("//config:defs.bzl", "INSTRUMENTATION_SETTINGS")
 load(":configuration.bzl", "RUNTIME_COMPILATION_MODE")
+load(":fdo.bzl", "FDO_OPTIONS")
 
 # Inherit only the sanitizer settings supported by the C++ standard library
 # runtimes. The caller still decides whether to enable any of them.
@@ -34,6 +35,9 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
             builder.set(Label("//config:" + prefix + "musl_linkage"), "dynamic")
             builder.set(Label("//config:" + prefix + "musl_dynamic_linker"), "")
 
+    for option in FDO_OPTIONS:
+        builder.set(option, None)
+
     # Release policy is expressed through compiler-personality features rather
     # than user compile options. Reset it at the same runtime boundary as the
     # options above: each runtime owns its exception, RTTI, and frame-pointer
@@ -43,6 +47,11 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
         "-no_rtti",
         "-omit_frame_pointer",
     ])
+
+    # Even when reached from the private symbolizer, ordinary runtimes
+    # are built with exception and RTTI support.
+    builder.set(Label("//runtimes:cxx_exceptions"), True)
+    builder.set(Label("//runtimes:cxx_rtti"), True)
 
     # We are compiling runtimes without any kind of other dependencies.
     builder.set(

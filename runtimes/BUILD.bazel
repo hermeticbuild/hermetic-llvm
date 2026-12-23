@@ -1,8 +1,8 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("@bazel_skylib//rules:common_settings.bzl", "string_setting")
-load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_setting", "string_setting")
+load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
 load("//toolchain/runtimes:cc_stage0_object.bzl", "cc_stage0_object")
@@ -37,6 +37,33 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
+# Whether libc++ and libc++abi are built with exceptions, like LIBCXX_ENABLE_EXCEPTIONS and
+# LIBCXXABI_ENABLE_EXCEPTIONS.
+bool_setting(
+    name = "cxx_exceptions",
+    build_setting_default = True,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "cxx_exceptions_disabled",
+    flag_values = {":cxx_exceptions": "false"},
+    visibility = ["//visibility:public"],
+)
+
+# Whether libc++ is built with RTTI, like LIBCXX_ENABLE_RTTI.
+bool_setting(
+    name = "cxx_rtti",
+    build_setting_default = True,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "cxx_rtti_disabled",
+    flag_values = {":cxx_rtti": "false"},
+    visibility = ["//visibility:public"],
+)
+
 config_setting(
     name = "coverage_enabled",
     values = {
@@ -50,7 +77,6 @@ selects.config_setting_group(
     match_any = [
         ":coverage_enabled",
         "//config:bazel_fdo_instrument_enabled",
-        "//config:profile_enabled",
     ],
 )
 

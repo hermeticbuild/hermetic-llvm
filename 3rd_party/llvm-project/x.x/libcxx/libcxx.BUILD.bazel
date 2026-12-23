@@ -152,6 +152,33 @@ selects.config_setting_group(
     ],
 )
 
+config_setting(
+    name = "cxx_exceptions_and_rtti_enabled",
+    flag_values = {
+        "@llvm//runtimes:cxx_exceptions": "true",
+        "@llvm//runtimes:cxx_rtti": "true",
+    },
+)
+
+# cxx_exceptions_disabled and cxx_rtti_disabled for clang-cl, which spells the flags differently.
+config_setting(
+    name = "windows_msvc_cxx_exceptions_disabled",
+    constraint_values = [
+        "@platforms//os:windows",
+        "@llvm//constraints/windows/abi:msvc",
+    ],
+    flag_values = {"@llvm//runtimes:cxx_exceptions": "false"},
+)
+
+config_setting(
+    name = "windows_msvc_cxx_rtti_disabled",
+    constraint_values = [
+        "@platforms//os:windows",
+        "@llvm//constraints/windows/abi:msvc",
+    ],
+    flag_values = {"@llvm//runtimes:cxx_rtti": "false"},
+)
+
 selects.config_setting_group(
     name = "windows_mingw",
     match_any = [
@@ -165,6 +192,22 @@ selects.config_setting_group(
     match_all = [
         ":windows_msvc",
         "@llvm//toolchain/features/msvc:static_crt_config",
+    ],
+)
+
+selects.config_setting_group(
+    name = "windows_msvc_debug_crt",
+    match_all = [
+        ":windows_msvc",
+        "@llvm//toolchain/features/msvc:debug_crt_config",
+    ],
+)
+
+selects.config_setting_group(
+    name = "windows_msvc_static_debug_crt",
+    match_all = [
+        ":windows_msvc",
+        "@llvm//toolchain/features/msvc:static_debug_crt_config",
     ],
 )
 
@@ -445,14 +488,40 @@ cc_library(
         # clang-cl's /MD and /MT defaults do not name the Microsoft C++
         # exception_ptr provider. Make libc++'s archive own that narrow ABI
         # dependency through a COFF .drectve instead of a Bazel link argument.
+        # Before LLVM 23, libc++'s exception_ptr forwards to __ExceptionPtr* in
+        # the Microsoft C++ library (msvcp140[d].dll / libcpmt[d].lib). The
+        # debug variants follow the CRT mode of the retail ones.
+        # TODO: LLVM 23 implements exception_ptr itself
+        # (https://github.com/llvm/llvm-project/pull/94977) and only calls
+        # vcruntime helpers, so this dependency is likely unneeded there.
+        ":windows_msvc_static_debug_crt": [
+            "/clang:-Xclang",
+            "/clang:--dependent-lib=libcpmtd",
+        ],
         ":windows_msvc_static_crt": [
             "/clang:-Xclang",
             "/clang:--dependent-lib=libcpmt",
+        ],
+        ":windows_msvc_debug_crt": [
+            "/clang:-Xclang",
+            "/clang:--dependent-lib=msvcprtd",
         ],
         ":windows_msvc": [
             "/clang:-Xclang",
             "/clang:--dependent-lib=msvcprt",
         ],
+        "//conditions:default": [],
+    }) + select(
+        {
+            ":cxx_exceptions_and_rtti_enabled": [],
+            ":windows_msvc_cxx_exceptions_disabled": ["/EHs-c-"],
+            "@llvm//runtimes:cxx_exceptions_disabled": ["-fno-exceptions"],
+        },
+        no_match_error = "libc++ cannot be built with exceptions enabled and RTTI disabled.",
+    ) + select({
+        # LIBCXX_ENABLE_RTTI=OFF. /GR- would leave __cpp_rtti defined.
+        ":windows_msvc_cxx_rtti_disabled": ["/clang:-fno-rtti"],
+        "@llvm//runtimes:cxx_rtti_disabled": ["-fno-rtti"],
         "//conditions:default": [],
     }),
     features = select({
@@ -520,6 +589,14 @@ cc_library(
         "_LIBCPP_REMOVE_TRANSITIVE_INCLUDES",
         "_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER",
     ] + select({
+        # Match the private definitions in libcxx/CMakeLists.txt. Only
+        # objects using the corresponding pragmas request these libraries.
+        "@platforms//os:linux": [
+            "_LIBCPP_LINK_PTHREAD_LIB",
+            "_LIBCPP_LINK_RT_LIB",
+        ],
+        "//conditions:default": [],
+    }) + select({
         "@llvm//config:runtimes_optimization_mode_debug": [],
         "//conditions:default": ["NDEBUG"],
     }) + select({

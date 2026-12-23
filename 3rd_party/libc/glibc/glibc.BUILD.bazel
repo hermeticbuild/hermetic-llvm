@@ -1,6 +1,6 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@llvm//3rd_party/libc/glibc:helpers.bzl", "glibc_includes")
+load("@llvm//3rd_party/libc/glibc:helpers.bzl", "GLIBC_HEADER_DIRS", "GLIBC_IO_COMPAT_SRCS", "glibc_includes")
 load("@llvm//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
 load("@llvm//toolchain/runtimes:cc_runtime_library.bzl", "cc_runtime_stage0_library")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_static_library")
@@ -17,21 +17,9 @@ alias(
 )
 
 HDRS = glob(
-    [
-        "bits/**/*.h",
+    [d + "/**/*.h" for d in GLIBC_HEADER_DIRS] + [
         "csu/**",
-        "debug/**/*.h",
-        "elf/**/*.h",
-        "include/**/*.h",
-        "io/**/*.h",
-        "locale/**/*.h",
-        "misc/**/*.h",
-        "posix/**/*.h",
-        "signal/**/*.h",
-        "stdlib/**/*.h",
-        "string/**/*.h",
         "sysdeps/**/*.h",
-        "time/**/*.h",
     ],
     exclude = [
         # These are template stubs with unconditional #error directives.
@@ -44,6 +32,13 @@ HDRS = glob(
 ) + glob(
     ["ports/sysdeps/**/*.h"],
     allow_empty = True,
+)
+
+# The three bootstrap libraries use the same header set.
+filegroup(
+    name = "internal_headers",
+    srcs = HDRS,
+    visibility = ["//visibility:private"],
 )
 
 cc_runtime_stage0_library(
@@ -63,7 +58,7 @@ cc_runtime_stage0_library(
     srcs = [
         "@llvm//3rd_party/libc/glibc/csu:abi-note-2.31.S",
     ],
-    hdrs = HDRS,
+    hdrs = [":internal_headers"],
     copts = [
         # Normally, we would pass -nostdinc, but since we pass -nostdlibinc
         # from the stage0 toolchain args regarless, having them both cause a
@@ -124,7 +119,7 @@ cc_runtime_stage0_library(
         },
         no_match_error = "Unsupported platform",
     ),
-    hdrs = HDRS,
+    hdrs = [":internal_headers"],
     additional_compiler_inputs = [
         "include/libc-modules.h",
         "include/libc-symbols.h",
@@ -257,22 +252,7 @@ cc_runtime_stage0_library(
             "@llvm//constraints/libc:gnu.2.30",
             "@llvm//constraints/libc:gnu.2.31",
             "@llvm//constraints/libc:gnu.2.32",
-        ): [
-            # libc_nonshared.a redirected stat functions to xstat until glibc 2.33,
-            # when they were finally versioned like other symbols.
-
-            # From io/Makefile
-            "io/stat.c",
-            "io/fstat.c",
-            "io/lstat.c",
-            "io/stat64.c",
-            "io/fstat64.c",
-            "io/lstat64.c",
-            "io/fstatat.c",
-            "io/fstatat64.c",
-            "io/mknodat.c",
-            "io/mknod.c",
-
+        ): GLIBC_IO_COMPAT_SRCS + [
             # if libc <= 2.32 but also <= 2.33
             # From csu/Makefile
             "@llvm//3rd_party/libc/glibc/csu:elf-init-2.31.c",
@@ -286,7 +266,7 @@ cc_runtime_stage0_library(
         "//conditions:default": [],
     }),
     #TODO: glibc_includes with glob
-    hdrs = HDRS,
+    hdrs = [":internal_headers"],
     additional_compiler_inputs = [
         "include/libc-modules.h",
         "include/libc-symbols.h",

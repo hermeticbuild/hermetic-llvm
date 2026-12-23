@@ -1,7 +1,7 @@
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage0_cxxstdlib_shared_library")
+load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_libcxxabi_shared_library")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_cxxstdlib_static_library")
 load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -79,12 +79,17 @@ cc_library(
     ] + [
         # LIBCXXABI_ENABLE_NEW_DELETE_DEFINITIONS
         "src/stdlib_new_delete.cpp",
-    ] + [
-        # LIBCXXABI_ENABLE_EXCEPTIONS
-        "src/cxa_exception.cpp",
-        "src/cxa_personality.cpp",
-        # src/cxa_noexception.cpp
-    ] + [
+    ] + select({
+        "@llvm//runtimes:cxx_exceptions_disabled": [
+            # LIBCXXABI_ENABLE_EXCEPTIONS=OFF
+            "src/cxa_noexception.cpp",
+        ],
+        "//conditions:default": [
+            # LIBCXXABI_ENABLE_EXCEPTIONS
+            "src/cxa_exception.cpp",
+            "src/cxa_personality.cpp",
+        ],
+    }) + [
         # LIBCXXABI_ENABLE_THREADS
         "src/cxa_thread_atexit.cpp",
     ],
@@ -94,9 +99,10 @@ cc_library(
     copts = [
         "-std=c++23",
         "-fstrict-aliasing",
-        "-funwind-tables",  # if exceptions
-        # "-fno-exceptions", # if no exceptions
     ] + select({
+        "@llvm//runtimes:cxx_exceptions_disabled": ["-fno-exceptions"],
+        "//conditions:default": ["-funwind-tables"],
+    }) + select({
         "@platforms//os:windows": [
             "-Wno-pragma-pack",
             "-Wno-unused-value",
@@ -155,6 +161,10 @@ cc_library(
         "include",
         "src",
     ],
+    local_defines = select({
+        "@platforms//os:linux": ["_LIBCXXABI_LINK_PTHREAD_LIB"],
+        "//conditions:default": [],
+    }),
     textual_hdrs = [
         "@llvm-project//libcxx:textual_hdrs",
     ] + glob([
@@ -181,14 +191,13 @@ copy_file(
     visibility = ["//visibility:public"],
 )
 
-cc_runtime_stage0_cxxstdlib_shared_library(
+cc_runtime_libcxxabi_shared_library(
     name = "libcxxabi.shared",
     shared_lib_name = "libc++abi.so.1",
-    user_link_flags = [
-        "-Wl,-soname,libc++abi.so.1",
-    ],
+    user_link_flags = ["-Wl,-soname,libc++abi.so.1"] + select({
+        "@platforms//os:linux": ["-lpthread"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:public"],
-    deps = [
-        ":libcxxabi",
-    ],
+    deps = [":libcxxabi"],
 )

@@ -1,5 +1,6 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage0_shared_library")
+load(":glibc_compat.bzl", "select_merged_pthread_dl")
 
 def make_glibc_shared_library(
         name,
@@ -27,13 +28,18 @@ def make_glibc_shared_library(
         )
         soname_link_flags = ["-Wl,-soname,{}".format(soname)]
 
+    version_scripts = [":all.map"]
+    if lib_name == "c":
+        version_scripts += select_merged_pthread_dl([":compat.map"])
+        extra_link_flags = extra_link_flags + select_merged_pthread_dl([
+            "-Wl,--version-script=$(location :compat.map)",
+        ])
+
     # Stage0 because libc doesn't depend on anything at all
     cc_runtime_stage0_shared_library(
         name = name,
         deps = ["lib%s" % lib_name],
-        additional_linker_inputs = [
-            ":all.map",
-        ],
+        additional_linker_inputs = version_scripts,
         user_link_flags = [
             "-Wl,--version-script=$(location :all.map)",
         ] + soname_link_flags + extra_link_flags,

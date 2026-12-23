@@ -34,6 +34,21 @@ assert_matches() {
   grep -Eq -- "${pattern}" "${file}" || fail "${file} does not match: ${pattern}"
 }
 
+assert_arg_present() {
+  local file="$1"
+  local arg="$2"
+  grep -Eq -- "(^|[[:space:]])${arg}([[:space:]]|$)" "${file}" ||
+    fail "${file} does not contain the argument: ${arg}"
+}
+
+assert_arg_absent() {
+  local file="$1"
+  local arg="$2"
+  if grep -Eq -- "(^|[[:space:]])${arg}([[:space:]]|$)" "${file}"; then
+    fail "${file} unexpectedly contains the argument: ${arg}"
+  fi
+}
+
 assert_before() {
   local file="$1"
   local first="$2"
@@ -147,6 +162,34 @@ bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
   --output=commands \
   'mnemonic("CppCompile", //:windows_msvc_generated_def_binary)' \
   >"${action_dir}/dbg-compile-flags.txt"
+for save_temps_output in i s obj; do
+  bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
+    --save_temps \
+    --features=-compiler_param_file \
+    --output=commands \
+    "outputs(\".*save_temps_werror[.]${save_temps_output}\", mnemonic(\"CppCompile\", //:save_temps_werror))" \
+    >"${action_dir}/save-temps-${save_temps_output}-compile.txt"
+done
+bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
+  -c dbg \
+  --include_param_files \
+  --output=text \
+  'mnemonic("CppLink", //:windows_msvc_behavior_md)' \
+  >"${action_dir}/dbg-link.txt"
+bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
+  -c dbg \
+  --features=-dynamic_link_msvcrt \
+  --features=static_link_msvcrt \
+  --include_param_files \
+  --output=text \
+  'mnemonic("CppLink", //:windows_msvc_behavior_md)' \
+  >"${action_dir}/dbg-static-crt-link.txt"
+bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
+  -c dbg \
+  --features=-compiler_param_file \
+  --output=commands \
+  'inputs(".*libcxx/src/algorithm.cpp", mnemonic("CppCompile", deps(@llvm-project//libcxx:libcxx.static.msvc_link_name)))' \
+  >"${action_dir}/dbg-libcxx-compile.txt"
 bazel --bazelrc=.bazelrc aquery "${common_flags[@]}" \
   -c opt \
   --features=-compiler_param_file \
@@ -308,6 +351,7 @@ assert_absent "${action_dir}/resolved-toolchains.txt" "_msvc_cc_toolchain"
 
 assert_contains "${action_dir}/compile.txt" "clang-cl"
 assert_contains "${action_dir}/compile.txt" "/MD"
+assert_absent "${action_dir}/compile.txt" "/MDd"
 assert_contains "${action_dir}/compile.txt" ".d"
 assert_contains "${action_dir}/compile.txt" ".params"
 assert_contains "${action_dir}/compile.txt" "libcxx_headers_include_search_directory"
@@ -412,6 +456,35 @@ assert_contains "${action_dir}/dbg-compile-flags.txt" "/Z7"
 assert_absent "${action_dir}/dbg-compile-flags.txt" "/O2"
 assert_absent "${action_dir}/dbg-compile-flags.txt" "/DNDEBUG"
 assert_absent "${action_dir}/dbg-compile-flags.txt" "/D_DEBUG"
+# The debug CRT follows the dbg compilation mode and defines _DEBUG itself.
+assert_arg_present "${action_dir}/dbg-compile-flags.txt" "/MDd"
+assert_arg_absent "${action_dir}/dbg-compile-flags.txt" "/MD"
+assert_contains "${action_dir}/dbg-link.txt" "/MDd"
+assert_contains "${action_dir}/dbg-link.txt" "/clang:/DEFAULTLIB:msvcrtd.lib"
+assert_contains "${action_dir}/dbg-link.txt" "msvc_dynamic_debug_runtime_libraries"
+assert_absent "${action_dir}/dbg-link.txt" "/clang:/DEFAULTLIB:msvcrt.lib"
+assert_absent "${action_dir}/dbg-link.txt" "msvc_dynamic_runtime_libraries"
+assert_contains "${action_dir}/dbg-static-crt-link.txt" "/MTd"
+assert_contains "${action_dir}/dbg-static-crt-link.txt" "/clang:/DEFAULTLIB:libcmtd.lib"
+assert_contains "${action_dir}/dbg-static-crt-link.txt" "msvc_static_debug_runtime_libraries"
+assert_absent "${action_dir}/dbg-static-crt-link.txt" "/clang:/DEFAULTLIB:libcmt.lib"
+assert_arg_present "${action_dir}/dbg-libcxx-compile.txt" "/MDd"
+assert_arg_absent "${action_dir}/dbg-libcxx-compile.txt" "/MD"
+
+# --save_temps actions preprocess or emit assembly into their declared output,
+# without /c or /Fo, which would write an object file instead or be reported as
+# unused.
+assert_arg_present "${action_dir}/save-temps-i-compile.txt" "/P"
+assert_matches "${action_dir}/save-temps-i-compile.txt" "/Fi[^ ]*save_temps_werror[.]i"
+assert_arg_absent "${action_dir}/save-temps-i-compile.txt" "/c"
+assert_absent "${action_dir}/save-temps-i-compile.txt" "/Fo"
+assert_matches "${action_dir}/save-temps-s-compile.txt" "/clang:-S /Fa[^ ]*save_temps_werror[.]s"
+assert_arg_absent "${action_dir}/save-temps-s-compile.txt" "/c"
+assert_absent "${action_dir}/save-temps-s-compile.txt" "/Fo"
+assert_arg_present "${action_dir}/save-temps-obj-compile.txt" "/c"
+assert_matches "${action_dir}/save-temps-obj-compile.txt" "/Fo[^ ]*save_temps_werror[.]obj"
+assert_arg_absent "${action_dir}/save-temps-obj-compile.txt" "/P"
+assert_absent "${action_dir}/save-temps-obj-compile.txt" "/clang:-S"
 assert_contains "${action_dir}/pdb-opt-compile-flags.txt" "/O2"
 assert_contains "${action_dir}/pdb-opt-compile-flags.txt" "/Z7"
 assert_absent "${action_dir}/pdb-opt-compile-flags.txt" "-gcodeview"
@@ -459,6 +532,8 @@ assert_contains "${action_dir}/link.txt" "/clang:/DEFAULTLIB:libc++.lib"
 assert_before "${action_dir}/link.txt" "libcxx_msvc_library_search_directory" "/clang:/DEFAULTLIB:libc++.lib"
 assert_absent "${action_dir}/link.txt" "clang_rt.builtins.lib"
 assert_contains "${action_dir}/link.txt" "/clang:/DEFAULTLIB:msvcrt.lib"
+assert_contains "${action_dir}/link.txt" "msvc_dynamic_runtime_libraries"
+assert_absent "${action_dir}/link.txt" "msvcrtd.lib"
 assert_command_absent "${action_dir}/link.txt" "msvcprt.lib"
 assert_absent "${action_dir}/link.txt" "libc++.dll"
 assert_absent "${action_dir}/link.txt" "libclang_rt.builtins.a"

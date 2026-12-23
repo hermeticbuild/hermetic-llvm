@@ -31,12 +31,14 @@ load(
     "fission_cc_binary",
     "fuzzer_asan_cc_binary",
     "fuzzer_cc_binary",
+    "glibc_2_17_cc_test",
     "glibc_2_17_opt_cc_test",
     "lsan_cc_binary",
     "lsan_cc_test",
     "msan_cc_binary",
     "msan_libstdcxx_cc_binary",
     "msan_libstdcxx_filegroup",
+    "musl_cc_test",
     "nsan_cc_binary",
     "opt_binary",
     "profile_cc_binary",
@@ -57,8 +59,12 @@ load(
     "llvm_coverage_not_instrumented_test",
 )
 load(":fdo_optimize_test.bzl", "cs_fdo_optimize_test", "fdo_optimize_test")
+load(":freestanding_link_test.bzl", "gnu_freestanding_link_test", "musl_freestanding_link_test")
+load(":module_map_flags_test.bzl", "module_map_flags_test")
 load(":musl_header_generation_tests.bzl", "musl_header_generation_tests")
 load(":musl_runtime_tests.bzl", "musl_runtime_tests")
+load(":runtime_library_search_directories_test.bzl", "runtime_library_search_directories_test")
+load(":save_temps.bzl", "save_temps_files")
 load(":thin_lto_features_test.bzl", "thin_lto_features_test")
 load(":windows_msvc_artifacts.bzl", "windows_msvc_artifacts", "windows_msvc_native_test")
 load(":windows_runtime_dynamic_libraries_test.bzl", "windows_runtime_dynamic_libraries_assertion")
@@ -207,6 +213,28 @@ thin_lto_features_test(
     name = "thin_lto_all_linkstatic_shared_backends_test",
     shared_backend_features = ["thin_lto_all_linkstatic_use_shared_nonlto_backends"],
     tags = ["analysis"],
+)
+
+module_map_flags_test(
+    name = "module_map_flags_test",
+    tags = ["analysis"],
+    target_compatible_with = select({
+        "windows_msvc_abi": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+# Only Linux and macOS links get rpaths. PE/COFF has none (the toolchain
+# replaces rules_cc's runtime_library_search_directories feature with an empty
+# one on Windows), and neither feature is enabled for wasi, uefi or none.
+runtime_library_search_directories_test(
+    name = "runtime_library_search_directories_test",
+    tags = ["analysis"],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
 )
 
 cc_library(
@@ -380,6 +408,8 @@ _DEFAULT_LIBSTDCXX_CONSTRAINT = "@llvm//constraints/cxxstdlib:" + libstdcxx_cons
         name = "libstdcxx_runtime_{}".format(linkage),
         testonly = True,
         srcs = ["@llvm//runtimes/libstdcxx/tests:link_smoke_sources"],
+        copts = ["-pthread"],
+        linkopts = ["-pthread"],
         linkstatic = linkage == "static",
         tags = ["manual"],
         target_compatible_with = select({
@@ -583,6 +613,10 @@ cc_library(
     for crt in [
         "md",
         "mt",
+        # Built with --compilation_mode=dbg for the debug CRT (/MDd and /MTd).
+        "mdd",
+        "mtd",
+        # Debug information with the retail CRT.
         "debug",
     ]
 ]
@@ -607,6 +641,8 @@ cc_library(
     for crt in [
         "md",
         "mt",
+        "mdd",
+        "mtd",
     ]
 ]
 
@@ -622,6 +658,8 @@ cc_library(
     for crt in [
         "md",
         "mt",
+        "mdd",
+        "mtd",
     ]
 ]
 
@@ -897,6 +935,58 @@ cc_test(
         ":windows_msvc_generated_def_import",
     ],
 )
+
+cc_test(
+    name = "freestanding_test",
+    size = "small",
+    srcs = ["start_x86_64.S"],
+    features = ["-static_link_cpp_runtimes"],
+    linkopts = [
+        "-nostdlib",
+        "-static",
+    ],
+    linkstatic = True,
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)
+
+gnu_freestanding_link_test(
+    name = "gnu_freestanding_link_test",
+    tags = ["analysis"],
+    target_under_test = ":freestanding_test",
+)
+
+musl_freestanding_link_test(
+    name = "musl_freestanding_link_test",
+    tags = ["analysis"],
+    target_under_test = ":freestanding_test",
+)
+
+# Link each consumer separately, with no application flags for pthread, dl or rt.
+[
+    runtime_test(
+        name = libc + "_" + runtime + "_test",
+        size = "small",
+        srcs = [src],
+        linkstatic = True,
+        target_compatible_with = ["@platforms//os:linux"] + select({
+            "@platforms//cpu:aarch64": [],
+            "@platforms//cpu:x86_64": [],
+            "//conditions:default": ["@platforms//:incompatible"],
+        }),
+    )
+    for libc, runtime_test in [
+        ("gnu", glibc_2_17_cc_test),
+        ("musl", musl_cc_test),
+    ]
+    for runtime, src in [
+        ("libunwind", "libunwind_test.c"),
+        ("libcxxabi", "libcxxabi_test.cc"),
+        ("libcxx", "libcxx_test.cc"),
+    ]
+]
 
 # dynamic linker + static runtime libs (even tho -static)
 # but because musl adds -static-pie, no dynamic linker at all.
@@ -1430,6 +1520,26 @@ asan_cc_test(
     }),
 )
 
+exec_test(
+    sh_test,
+    name = "asan_internal_symbolizer_global_symbols_test",
+    srcs = ["asan_internal_symbolizer_global_symbols_test.sh"],
+    data = [
+        "@llvm-project//compiler-rt:lib/sanitizer_common/symbolizer/scripts/global_symbols.txt",
+        "@llvm-project//compiler-rt:sanitizer_common_symbolizer_internal_object",
+    ],
+    env = {
+        "GLOBAL_SYMBOLS": "$(rootpath @llvm-project//compiler-rt:lib/sanitizer_common/symbolizer/scripts/global_symbols.txt)",
+        "NM": "$(rootpath @llvm//tools:llvm-nm)",
+        "OBJECT": "$(rootpath @llvm-project//compiler-rt:sanitizer_common_symbolizer_internal_object)",
+    },
+    target_compatible_with = select({
+        "@llvm//platforms/config:gnu": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }) if _ASAN_INTERNAL_SYMBOLIZER_SUPPORTED else ["@platforms//:incompatible"],
+    tools = ["@llvm//tools:llvm-nm"],
+)
+
 ubsan_cc_test(
     name = "ubsan_runtime_cc_test",
     srcs = ["ubsan_runtime_cc_test.cc"],
@@ -1657,6 +1767,7 @@ profile_cc_binary(
     srcs = ["profile_main.cc"],
     target_compatible_with = select({
         "@platforms//os:linux": [],
+        "@platforms//os:macos": [],
         "@platforms//os:windows": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
@@ -1750,9 +1861,14 @@ fdo_instrument_cc_binary(
 sh_test(
     name = "fdo_instrument_output_test",
     srcs = ["profile_output_test.sh"],
-    data = [":fdo_instrument_main"],
+    data = [
+        ":fdo_instrument_main",
+        "@llvm//tools:llvm-profdata",
+    ],
     env = {
         "BINARY": "$(rootpath :fdo_instrument_main)",
+        "EXPECTED_LEVEL": "IR",
+        "PROFDATA": "$(rlocationpath @llvm//tools:llvm-profdata)",
     },
     env_inherit = ["PATH"],
     exec_compatible_with = HOST_CONSTRAINTS,
@@ -1797,15 +1913,21 @@ sh_test(
 sh_test(
     name = "profile_output_test",
     srcs = ["profile_output_test.sh"],
-    data = [":profile_main"],
+    data = [
+        ":profile_main",
+        "@llvm//tools:llvm-profdata",
+    ],
     env = {
         "BINARY": "$(rootpath :profile_main)",
+        "EXPECTED_LEVEL": "Front-end",
+        "PROFDATA": "$(rlocationpath @llvm//tools:llvm-profdata)",
     },
     env_inherit = ["PATH"],
     exec_compatible_with = HOST_CONSTRAINTS,
     tags = ["no-remote"],
     target_compatible_with = select({
         "@platforms//os:linux": [],
+        "@platforms//os:macos": [],
         "@platforms//os:windows": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
@@ -1920,6 +2042,36 @@ sh_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# --save_temps adds actions that only preprocess or only emit assembly. They
+# must neither write an object file in place of the requested output nor get
+# arguments the compiler reports as unused (such as -c), which would fail with
+# warnings as errors.
+cc_library(
+    name = "save_temps_werror",
+    srcs = ["save_temps_werror.c"],
+    copts = select({
+        "@llvm//constraints/windows/abi:msvc": ["/WX"],
+        "//conditions:default": ["-Werror"],
+    }),
+)
+
+save_temps_files(
+    name = "save_temps_werror_outputs",
+    deps = [":save_temps_werror"],
+)
+
+sh_test(
+    name = "save_temps_werror_test",
+    srcs = ["save_temps_test.sh"],
+    data = [":save_temps_werror_outputs"],
+    env = {"SAVE_TEMPS_OUTPUTS": "$(rootpaths :save_temps_werror_outputs)"},
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
 cc_test(
     name = "coverage_lib_test",
     srcs = ["coverage_lib_test.cc"],
@@ -1993,8 +2145,11 @@ _WINDOWS_MSVC_ARTIFACT_CONFIGS = [
 
 [
     windows_msvc_native_test(
-        name = "windows_msvc_" + cpu + "_" + stdlib + "_native_test",
-        binary = ":windows_msvc_behavior_mt",
+        name = "windows_msvc_" + cpu + "_" + stdlib + ("_debug" if debug_crt else "") + "_native_test",
+        # The static CRTs run without installing Microsoft runtime DLLs,
+        # including the debug ones, which may not be redistributed.
+        binary = ":windows_msvc_behavior_mtd" if debug_crt else ":windows_msvc_behavior_mt",
+        debug_crt = debug_crt,
         tags = [
             "manual",
             "no-remote",
@@ -2006,6 +2161,10 @@ _WINDOWS_MSVC_ARTIFACT_CONFIGS = [
         target_platform = platform,
     )
     for cpu, _ in (_WINDOWS_MSVC_CPUS if bazel_features.cc.supports_starlarkified_toolchains else [])
+    for debug_crt in [
+        False,
+        True,
+    ]
     for stdlib, platform in [
         (
             "libcxx",
@@ -2088,6 +2247,7 @@ _WINDOWS_MSVC_MD_ARTIFACTS = [
     "windows_msvc_generated_def_thinlto.dll",
     "windows_msvc_generated_def_thinlto_binary",
     "windows_msvc_generated_def_thinlto_interface_library",
+    "save_temps_werror_outputs",
 ]
 
 _WINDOWS_MSVC_MT_ARTIFACTS = [
@@ -2095,6 +2255,20 @@ _WINDOWS_MSVC_MT_ARTIFACTS = [
     "windows_msvc_com_support_unicode_mt",
     "windows_msvc_behavior_mt",
     "windows_msvc_legacy_stdio_mt",
+]
+
+_WINDOWS_MSVC_MDD_ARTIFACTS = [
+    "windows_msvc_com_support_ansi_mdd",
+    "windows_msvc_com_support_unicode_mdd",
+    "windows_msvc_behavior_mdd",
+    "windows_msvc_legacy_stdio_mdd",
+]
+
+_WINDOWS_MSVC_MTD_ARTIFACTS = [
+    "windows_msvc_com_support_ansi_mtd",
+    "windows_msvc_com_support_unicode_mtd",
+    "windows_msvc_behavior_mtd",
+    "windows_msvc_legacy_stdio_mtd",
 ]
 
 [
@@ -2122,12 +2296,40 @@ _WINDOWS_MSVC_MT_ARTIFACTS = [
 ]
 
 [
+    windows_msvc_artifacts(
+        name = name + "_mdd",
+        testonly = True,
+        debug_crt = True,
+        static_crt = False,
+        tags = ["manual"],
+        target_platform = platform,
+        targets = _WINDOWS_MSVC_MDD_ARTIFACTS,
+    )
+    for name, platform, _, _ in _WINDOWS_MSVC_ARTIFACT_CONFIGS
+]
+
+[
+    windows_msvc_artifacts(
+        name = name + "_mtd",
+        testonly = True,
+        debug_crt = True,
+        static_crt = True,
+        tags = ["manual"],
+        target_platform = platform,
+        targets = _WINDOWS_MSVC_MTD_ARTIFACTS,
+    )
+    for name, platform, _, _ in _WINDOWS_MSVC_ARTIFACT_CONFIGS
+]
+
+[
     filegroup(
         name = name,
         testonly = True,
         srcs = [
             ":" + name + "_md",
             ":" + name + "_mt",
+            ":" + name + "_mdd",
+            ":" + name + "_mtd",
         ],
         tags = ["manual"],
     )

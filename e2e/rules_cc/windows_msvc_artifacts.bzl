@@ -14,7 +14,15 @@ def _crt_transition_impl(settings, attr):
     features.extend(
         ["-dynamic_link_msvcrt", "static_link_msvcrt"] if attr.static_crt else ["-static_link_msvcrt", "dynamic_link_msvcrt"],
     )
+
+    # The debug CRT follows the dbg compilation mode.
+    compilation_mode = settings["//command_line_option:compilation_mode"]
+    if attr.debug_crt:
+        compilation_mode = "dbg"
+    elif compilation_mode == "dbg":
+        compilation_mode = "fastbuild"
     return {
+        "//command_line_option:compilation_mode": compilation_mode,
         # The CI path-mapping opt-in matches CppCompile for every toolchain.
         # MSVC compile actions cannot consume those mapped paths yet.
         "//command_line_option:modify_execution_info": [],
@@ -24,8 +32,12 @@ def _crt_transition_impl(settings, attr):
 
 _crt_transition = transition(
     implementation = _crt_transition_impl,
-    inputs = ["//command_line_option:features"],
+    inputs = [
+        "//command_line_option:compilation_mode",
+        "//command_line_option:features",
+    ],
     outputs = [
+        "//command_line_option:compilation_mode",
         "//command_line_option:modify_execution_info",
         "//command_line_option:features",
         "//command_line_option:platforms",
@@ -46,6 +58,7 @@ def _windows_msvc_artifacts_impl(ctx):
 windows_msvc_artifacts = rule(
     implementation = _windows_msvc_artifacts_impl,
     attrs = {
+        "debug_crt": attr.bool(),
         "static_crt": attr.bool(),
         "targets": attr.label_list(
             allow_empty = False,
@@ -78,6 +91,7 @@ windows_msvc_native_test = rule(
             executable = True,
             mandatory = True,
         ),
+        "debug_crt": attr.bool(),
         "static_crt": attr.bool(default = True),
         "target_platform": attr.label(mandatory = True),
         "_allowlist_function_transition": attr.label(

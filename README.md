@@ -53,6 +53,13 @@ This ecosystem simplifies the process by cross-compiling all target-specific com
 
 ## Advanced Usage
 
+### Profile-guided optimization
+
+Use representative workloads or existing profiles to optimize binaries and
+shared libraries. The [profiling guide and rule reference](rules/experimental/README.md)
+show how to combine compiler FDO, startup ordering and BOLT with the
+experimental rules.
+
 ### Suppressing the default C++ standard library
 
 Two independent boolean build settings (Bazel 9+ only) follow Clang/GCC semantics:
@@ -73,12 +80,27 @@ change optimization policy or MSVC CRT selection (`/MT` versus `/MD`).
 On MSVC targets the library opt-out removes the toolchain's libc++ default
 library; it does not use the broader `/NODEFAULTLIB` or `/Zl` options.
 
+For a freestanding Linux executable with your own entry point, use
+`features = ["-static_link_cpp_runtimes"]` to omit both the C++ library and
+the unwinder, and `linkopts = ["-nostdlib", "-static"]` to suppress Clang's
+startup files and default libraries on a static link. The toolchain keeps
+library search paths available for explicit link options. See the
+[`freestanding_test` example](e2e/rules_cc/BUILD.bazel#L907-L921) and
+[Linux link policy](toolchain/README.md#linux-runtime-linking).
+
+On Linux, declare an application's own library requirements explicitly.
+For example, use `copts = ["-pthread"]` and `linkopts = ["-pthread"]` for
+threaded code, and `linkopts = ["-ldl"]` for `dlopen`. On glibc before 2.34,
+relying on a C++ runtime to pull these libraries in can break when switching
+between static and shared runtimes.
+
 ### Header checks and modules
 
 The toolchain supports the following opt-in features. Set `features` on a target or package to enable them selectively, or use the command-line flags below. Pass each feature as a separate `--features` flag.
 
 | Option | Purpose |
 | --- | --- |
+| `features = ["emit_relocs"]` | Retain relocations on Linux executable and shared library links for post-link tools such as [BOLT](rules/experimental/README.md#post-link-optimization-with-bolt). |
 | `--features=parse_headers` | Check headers as standalone translation units to catch missing includes. |
 | `--features=layering_check` | Require direct dependencies for included headers and check access to private headers. |
 | `--process_headers_in_dependencies` | Run enabled header checks in dependencies too. This is off by default and does not enable `parse_headers` itself. |
@@ -420,13 +442,17 @@ bazel build \
   //:app
 ```
 
-MSVC targets default to the retail dynamic CRT (`/MD`). Select the retail static
-CRT (`/MT`) with
-`--features=-dynamic_link_msvcrt --features=static_link_msvcrt`.
-Debug CRT modes (`/MDd` and `/MTd`) are not supported. Sanitizers, coverage/FDO,
-header parsing, module maps, and layering checks are also not yet supported for
-MSVC targets; requests for unsupported features fail during analysis rather than
-being ignored.
+MSVC targets default to the dynamic CRT (`/MD`). Select the static CRT (`/MT`)
+with `--features=-dynamic_link_msvcrt --features=static_link_msvcrt`.
+With `--compilation_mode=dbg`, the debug variant of the selected CRT is used
+instead (`/MDd` or `/MTd`), for user code and the C++ runtime libraries alike.
+Binaries built with `/MDd` need the debug runtime DLLs at runtime (such as
+`ucrtbased.dll` and `vcruntime140d.dll`, plus `msvcp140d.dll` with Microsoft
+STL), which come with Visual Studio and the Windows SDK and may not be
+redistributed.
+Sanitizers, coverage/FDO, header parsing, module maps, and layering checks are
+not yet supported for MSVC targets; requests for unsupported features fail
+during analysis rather than being ignored.
 
 To use Microsoft STL, derive a Windows MSVC platform and set the C++
 standard-library constraint to `msvcstl`.
@@ -444,7 +470,7 @@ acceptance flags as above. For ARM64, use
 `@llvm//platforms:windows_aarch64_msvc` as the parent.
 
 Microsoft STL uses native MSVC wide-stdio behavior. Its headers select the
-retail STL library through COFF directives using the configured CRT mode.
+STL library through COFF directives using the configured CRT mode.
 Applications built with `/MD` need the matching Visual C++ redistributable at
 runtime.
 
@@ -503,6 +529,30 @@ llvm.configure(targets = ["RISCV"])
 ```
 
 Requests from all modules are combined. Prebuilt compilers are unaffected.
+
+### Building another LLVM source
+
+`llvm.from_archive` and `llvm.from_git` replace the release's source, such as
+with a fork. By default they apply only their own `patches`. To have
+`llvm.from_archive` first apply the patches the release's own source gets, set
+`default_patches`, and skip any that the source already contains. These apply
+with `-p1` regardless of `patch_args`, which applies only to `patches`. A patch
+in `patches` that matches an applied default patch fails the fetch; a default
+patch that `remote_patches` also supplies is not detected, so exclude it:
+
+```starlark
+llvm.version(llvm_version = "23.1.8")
+llvm.from_archive(
+    urls = ["https://github.com/rust-lang/llvm-project/archive/<commit>.tar.gz"],
+    strip_prefix = "llvm-project-<commit>",
+    integrity = "sha256-...",
+    default_patches = True,
+    exclude_default_patches = [
+        "@llvm//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
+    ],
+    patches = ["//:my-fix.patch"],
+)
+```
 
 ### Starlark LLVM version variables
 

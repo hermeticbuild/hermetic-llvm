@@ -950,35 +950,6 @@ cc_args(
     ],
 )
 
-# Profiling arguments are collected here; their callers still choose when to
-# apply them. The custom profile/host_profile settings (including the LLVM
-# bootstrap) select frontend instrumentation. Native Bazel FDO features select
-# IR or context-sensitive IR instrumentation. Coverage selects frontend counters
-# with coverage mapping. Profile use is independent of how counters were collected.
-# These declarations do not choose a mode; the existing callers do.
-
-# Custom //config:profile and //config:host_profile, via :profile_flags below.
-# Runtime construction also uses the compile half on its own.
-cc_args(
-    name = "profile_compiler_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
-    args = [
-        "-fprofile-instr-generate",
-    ],
-)
-
-cc_args(
-    name = "profile_linker_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:link_actions",
-    ],
-    args = [
-        "-fprofile-instr-generate",
-    ],
-)
-
 cc_args(
     name = "profile_runtime_windows_linker_flags",
     actions = [
@@ -993,20 +964,39 @@ cc_args(
     }),
 )
 
-# Native --fdo_instrument: rules_cc enables the fdo_instrument feature and
-# supplies its output directory through fdo_instrument_path.
+# --fdo_instrument supplies a directory. Clang's frontend takes a filename,
+# so use the same auto-merging pattern as IR instrumentation.
 cc_args(
     name = "fdo_instrument_args",
     actions = [
         "@rules_cc//cc/toolchains/actions:compile_actions",
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
-    args = [
-        "-fprofile-generate={fdo_instrument_path}",
-    ],
+    args = select({
+        "//config:fdo_instrumentation_frontend": ["-fprofile-instr-generate={fdo_instrument_path}/default_%m.profraw"],
+        "//conditions:default": ["-fprofile-generate={fdo_instrument_path}"],
+    }),
     format = {
         "fdo_instrument_path": "@rules_cc//cc/toolchains/variables:fdo_instrument_path",
     },
+    requires_not_none = "@rules_cc//cc/toolchains/variables:fdo_instrument_path",
+)
+
+# IR instrumentation runs before ThinLTO indexing. Link actions still
+# need -fprofile-generate to pick up the ordinary profile runtime.
+# Header module codegen emits functions too and must use the same mode
+# as the sources in the image.
+cc_args(
+    name = "temporal_profile",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:c_compile",
+        "@rules_cc//cc/toolchains/actions:cpp_compile",
+        "@rules_cc//cc/toolchains/actions:cpp_module_codegen",
+        "@rules_cc//cc/toolchains/actions:linkstamp_compile",
+        "@rules_cc//cc/toolchains/actions:objc_compile",
+        "@rules_cc//cc/toolchains/actions:objcpp_compile",
+    ],
+    args = ["-ftemporal-profile"],
     requires_not_none = "@rules_cc//cc/toolchains/variables:fdo_instrument_path",
 )
 
@@ -1058,8 +1048,7 @@ cc_args(
     requires_not_none = "@rules_cc//cc/toolchains/variables:fdo_profile_path",
 )
 
-# Bazel coverage selects llvm_coverage_map_format, independently of the custom
-# profile settings and native FDO generation options.
+# Bazel coverage selects llvm_coverage_map_format independently of FDO.
 cc_args(
     name = "llvm_coverage_map_format_compile_args",
     actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
@@ -1091,20 +1080,6 @@ cc_args_list(
         "//config:fuzzer_enabled": [
             ":fuzzer_compiler_flags",
             ":fuzzer_linker_flags",
-            ":profile_runtime_windows_linker_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
-cc_args_list(
-    name = "profile_flags",
-    # profile_enabled selects profile for target configurations and host_profile
-    # for exec configurations; native FDO options are handled by their features.
-    args = select({
-        "//config:profile_enabled": [
-            ":profile_compiler_flags",
-            ":profile_linker_flags",
             ":profile_runtime_windows_linker_flags",
         ],
         "//conditions:default": [],

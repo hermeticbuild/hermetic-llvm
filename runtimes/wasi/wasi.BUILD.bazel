@@ -5,7 +5,7 @@ load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
 load("@llvm//3rd_party/libc/musl:musl_headers.bzl", "musl_alltypes_headers")
 load("@llvm//runtimes/wasi:sources.bzl", "BOTTOM_COMPONENT_SOURCES", "BOTTOM_P1_SOURCES", "BOTTOM_P2_SOURCES", "BOTTOM_P3_SOURCES", "BOTTOM_SOURCES", "BOTTOM_THREAD_CONTEXT_SOURCES", "BULK_MEMORY_SOURCES", "PRINTSCAN_SOURCES", "TOP_HEADERS_EXCLUDE", "TOP_P1_THREADS_SOURCES", "TOP_SINGLE_THREADED_SOURCES", "TOP_SOURCES", "TOP_SOURCES_GLOBS", "TOP_SOURCES_GLOB_EXCLUDE")
 load("@llvm//runtimes/wasi:wasi.bzl", "wasi_crt_object", "wasi_headers", "wasi_static_library")
-load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
+load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
 package(default_visibility = ["//visibility:private"])

@@ -9,19 +9,31 @@ on:
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
   workflow_call:
+    secrets:
+      BUILDBUDDY_PR_API_KEY:
+        description: CAS-only key for CI outside main.
+        required: false
 concurrency:
   # Cancel previous actions from the same PR or branch except 'main' branch.
   # See https://docs.github.com/en/actions/using-jobs/using-concurrency and https://docs.github.com/en/actions/learn-github-actions/contexts for more info.
   group: concurrency-group::${{ github.workflow }}::${{ github.event.pull_request.number > 0 && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}${{ github.ref_name == 'main' && format('::{0}', github.run_id) || ''}}
   cancel-in-progress: ${{ github.ref_name != 'main' }}
-# Jobs run in the `ci` environment only on main. BUILDBUDDY_CI_API_KEY is a
-# secret of that environment, whose deployment branch policy only allows main,
-# so only reviewed and merged code can write to the remote cache that local
-# builds read. Everything else uses the local key from .bazelrc. The api-key
-# inputs repeat the condition so that a repository or organization secret of
-# the same name is never used outside of main.
+# The ci environment restricts the cache writer to main. Same-repository PRs
+# and builds on other refs (including release tags) use a CAS-only key.
+# Forks cannot run this graph locally, so fail once before expanding the matrix.
 jobs:
+  fork:
+    name: BuildBuddy unavailable for fork PRs
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: |
+          echo "::error::This test suite requires BuildBuddy. GitHub withholds the API key from fork PRs."
+          exit 1
+
   test:
+    if: &run_ci github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     strategy:
       fail-fast: false
       matrix:
@@ -58,9 +70,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/buildbuddy-api-key
+      - &buildbuddy
+        uses: ./.github/actions/buildbuddy-api-key
         with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+          api-key: ${{ secrets[github.ref == 'refs/heads/main' && 'BUILDBUDDY_CI_API_KEY' || 'BUILDBUDDY_PR_API_KEY'] }}
+          upload-local-results: ${{ github.ref == 'refs/heads/main' }}
 
       # Pull requests restore dependency caches published by main. PR-scoped caches can
       # only be reused by reruns of the same PR, so they are not saved here.
@@ -169,6 +183,7 @@ jobs:
           key: ${{ steps.bazel-repository-cache.outputs.cache-primary-key }}
 
   test_windows:
+    if: *run_ci
     strategy:
       fail-fast: false
       matrix:
@@ -188,9 +203,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/buildbuddy-api-key
-        with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+      - *buildbuddy
 
       # On the x64 runners, C: holds Bazel's default output root under
       # %USERPROFILE% but only has ~28 GB of free disk space, which isn't
@@ -231,6 +244,8 @@ jobs:
             test_targets+=(
               "//:windows_msvc_${cpu}_msvcstl_native_test"
               "//:windows_msvc_${cpu}_libcxx_native_test"
+              "//:windows_msvc_${cpu}_msvcstl_debug_native_test"
+              "//:windows_msvc_${cpu}_libcxx_debug_native_test"
             )
           fi
 
@@ -294,6 +309,7 @@ jobs:
 
   # macOS: smoke build (//:main_default) plus the supported sanitizer e2e tests.
   test_macos:
+    if: *run_ci
     strategy:
       fail-fast: false
       matrix:
@@ -313,9 +329,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/buildbuddy-api-key
-        with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+      - *buildbuddy
 
       - name: bazel test native macOS headers
         id: bazel_test
@@ -384,15 +398,14 @@ jobs:
         run: ./coverage_lcov_test.sh
 
   test_macos_host_sdk:
+    if: *run_ci
     runs-on: macos-26
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
     name: Test host macOS SDK
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/buildbuddy-api-key
-        with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+      - *buildbuddy
 
       - name: Test with host macOS SDK
         env:
@@ -409,6 +422,7 @@ jobs:
           test -L "$(bazel info output_base)/external/llvm++osx+macos_sdk/sysroot/System"
 
   llvm_version_analysis:
+    if: *run_ci
     strategy:
       fail-fast: false
       matrix:
@@ -422,9 +436,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/buildbuddy-api-key
-        with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+      - *buildbuddy
 
       - name: Select LLVM ${{ matrix.llvm_version }}
         env:
@@ -473,6 +485,7 @@ jobs:
           fi
 
   tests:
+    if: *run_ci
     strategy:
       fail-fast: false
       matrix:
@@ -488,9 +501,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/buildbuddy-api-key
-        with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+      - *buildbuddy
 
       - name: Restore Bazel repository cache
         id: bazel-repository-cache
@@ -562,15 +573,14 @@ jobs:
           key: ${{ steps.bazel-repository-cache.outputs.cache-primary-key }}
 
   docs:
+    if: *run_ci
     runs-on: macos-26-intel
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
     name: Verify public docs generation
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/buildbuddy-api-key
-        with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+      - *buildbuddy
 
       - name: Ensure Gazelle updated
         shell: bash
@@ -586,15 +596,17 @@ jobs:
           targets="$(mktemp)"
           bash ./.github/workflows/build_public_starlark_docs.sh "$targets" "$docs"
 
+      - name: Check generated Markdown
+        run: bazel test --config=remote //docs:update_tests
+
   buildifier:
+    if: *run_ci
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
     name: Verify buildifier formatting
     steps:
       - uses: actions/checkout@v6
-      - uses: ./.github/actions/buildbuddy-api-key
-        with:
-          api-key: ${{ github.ref == 'refs/heads/main' && secrets.BUILDBUDDY_CI_API_KEY || '' }}
+      - *buildbuddy
       - name: Verify buildifier formatting
         shell: bash
         run: |

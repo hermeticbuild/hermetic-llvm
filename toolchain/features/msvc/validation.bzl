@@ -32,7 +32,7 @@ def validate_msvc_configuration(
     enabled = {feature: True for feature in enabled_features}
     disabled = {feature: True for feature in disabled_features}
     if "dynamic_link_msvcrt" in disabled and "static_link_msvcrt" not in enabled:
-        return "MSVC ABI requires exactly one retail CRT mode: enable dynamic_link_msvcrt or static_link_msvcrt"
+        return "MSVC ABI requires exactly one CRT linkage mode: enable dynamic_link_msvcrt or static_link_msvcrt"
 
     for setting in enabled_build_settings:
         enabled[setting] = True

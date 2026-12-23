@@ -5,4 +5,5 @@ load("@llvm//toolchain/llvm:llvm.bzl", "declare_llvm_targets")
 declare_llvm_targets(
     exec_cpu = "{exec_cpu}",
     exec_os = "{exec_os}",
+    resource_dir_repo = "{resource_dir_repo}",
 )
