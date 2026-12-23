@@ -1,0 +1,6 @@
+load(":exec_settings_test.bzl", "exec_settings_test")
+
+# Requires Bazel 9+, like the internal symbolizer. This package is excluded from the Bazel 8 CI lane.
+exec_settings_test(
+    name = "exec_settings_test",
+)
