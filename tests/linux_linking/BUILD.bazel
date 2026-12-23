@@ -72,6 +72,12 @@ platform_transition_binary(
     target_platform = "@llvm//platforms:linux_aarch64",
 )
 
+platform_transition_filegroup(
+    name = "aarch64_builtins",
+    srcs = ["//runtimes/compiler-rt:clang_rt.builtins.static"],
+    target_platform = "@llvm//platforms:linux_aarch64",
+)
+
 exec_test(
     sh_test,
     name = "x86_64_musl_static_pie_test",
@@ -122,6 +128,18 @@ exec_test(
 
 exec_test(
     sh_test,
+    name = "aarch64_atomic_helpers_test",
+    srcs = ["verify_atomic_helpers.sh"],
+    args = [
+        "$(rootpath :llvm-readelf)",
+        "$(rootpath :aarch64_builtins)",
+    ],
+    data = [":aarch64_builtins"],
+    tools = [":llvm-readelf"],
+)
+
+exec_test(
+    sh_test,
     name = "aarch64_musl_static_pie_test",
     srcs = ["verify_static_pie.sh"],
     args = [
@@ -166,22 +184,4 @@ exec_test(
     tools = [
         ":llvm-readelf",
     ],
-)
-
-platform_transition_filegroup(
-    name = "aarch64_builtins",
-    srcs = ["//runtimes/compiler-rt:clang_rt.builtins.static"],
-    target_platform = "@llvm//platforms:linux_aarch64",
-)
-
-exec_test(
-    sh_test,
-    name = "aarch64_atomic_helpers_test",
-    srcs = ["verify_atomic_helpers.sh"],
-    args = [
-        "$(rootpath :llvm-readelf)",
-        "$(rootpath :aarch64_builtins)",
-    ],
-    data = [":aarch64_builtins"],
-    tools = [":llvm-readelf"],
 )
