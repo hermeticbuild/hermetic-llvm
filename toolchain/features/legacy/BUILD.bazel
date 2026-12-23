@@ -23,7 +23,10 @@ _CLANG_CL_CODEGEN_ACTIONS = _CLANG_CL_SOURCE_CODEGEN_ACTIONS + [
 
 cc_args(
     name = "legacy_default_cxx_compile_flags",
-    actions = ["@rules_cc//cc/toolchains/actions:cpp_compile_actions"],
+    actions = [
+        "@rules_cc//cc/toolchains/actions:cpp_compile_actions",
+        "@rules_cc//cc/toolchains/actions:cpp20_module_actions",
+    ],
     args = ["-std=c++17"],
 )
 
@@ -59,7 +62,7 @@ cc_args(
 
 cc_args(
     name = "legacy_default_frame_pointer",
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = ["//toolchain:compile_actions"],
     # Keep stack frames for debugging, even in opt mode. Product-specific
     # release policy may deliberately override this later in argument order.
     args = ["-fno-omit-frame-pointer"],
@@ -408,10 +411,7 @@ cc_args(
 
 cc_args(
     name = "compiler_input_source_file",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-        "@rules_cc//cc/toolchains/actions:cpp20_module_actions",
-    ],
+    actions = ["//toolchain:compile_actions"],
     args = ["{source_file}"],
     format = {"source_file": "@rules_cc//cc/toolchains/variables:source_file"},
     requires_not_none = "@rules_cc//cc/toolchains/variables:source_file",

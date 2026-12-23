@@ -42,6 +42,8 @@ cc_feature_set(
 _DEBUG_INFO_COMPILE_ACTIONS = [
     "@rules_cc//cc/toolchains/actions:c_compile",
     "@rules_cc//cc/toolchains/actions:cpp_compile",
+    "@rules_cc//cc/toolchains/actions:cpp20_module_compile",
+    "@rules_cc//cc/toolchains/actions:cpp20_module_codegen",
     "@rules_cc//cc/toolchains/actions:lto_backend",
     "@rules_cc//cc/toolchains/actions:objc_compile",
     "@rules_cc//cc/toolchains/actions:objcpp_compile",
@@ -59,7 +61,7 @@ _CONFIGURATION_COMPILE_ACTIONS = select({
         "@rules_cc//cc/toolchains/actions:cpp_header_parsing",
         "@rules_cc//cc/toolchains/actions:lto_backend",
     ],
-    "//conditions:default": ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    "//conditions:default": ["//toolchain:compile_actions"],
 })
 
 _FINAL_LINK_ACTIONS = [
@@ -110,7 +112,7 @@ cc_args(
     name = "no_exceptions_args",
     # Preserve the generic Clang behavior previously provided by --copt,
     # whose user_compile_flags expansion covers rules_cc compile_actions.
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = ["//toolchain:compile_actions"],
     args = ["-fno-exceptions"],
 )
 
@@ -124,7 +126,7 @@ cc_args(
     name = "no_rtti_args",
     # Preserve the generic Clang behavior previously provided by --copt,
     # whose user_compile_flags expansion covers rules_cc compile_actions.
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = ["//toolchain:compile_actions"],
     args = ["-fno-rtti"],
 )
 
@@ -138,7 +140,7 @@ cc_args(
     name = "omit_frame_pointer_args",
     # Preserve the generic Clang behavior previously provided by --copt,
     # including C compilation and ThinLTO backend code generation.
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = ["//toolchain:compile_actions"],
     args = ["-fomit-frame-pointer"],
 )
 

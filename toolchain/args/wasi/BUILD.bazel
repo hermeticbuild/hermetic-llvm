@@ -5,7 +5,7 @@ package(default_visibility = ["//toolchain:__subpackages__"])
 
 cc_args(
     name = "ubsan_compiler_flags",
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = ["//toolchain:compile_actions"],
     args = ["-fsanitize-trap=undefined"],
     target_compatible_with = ["@platforms//os:wasi"],
 )

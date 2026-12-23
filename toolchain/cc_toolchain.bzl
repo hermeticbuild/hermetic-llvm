@@ -115,6 +115,7 @@ def cc_toolchain(
     cc_feature_set(
         name = name + "_generic_known_features",
         all_of = [
+            "@rules_cc//cc/toolchains/args/cpp_modules:cpp_modules",
             # TODO: Use rules_cc's layering_check once our minimum version includes https://github.com/bazelbuild/rules_cc/pull/976.
             "@llvm//toolchain/features:layering_check",
             "@rules_cc//cc/toolchains/args/layering_check:use_module_maps",
@@ -192,6 +193,7 @@ def cc_toolchain(
             "@llvm//toolchain/features:hosted_dynamic_linker",
             "@llvm//toolchain/features:prefer_pic_for_opt_binaries",
             "@llvm//toolchain/features:sanitize_pwd",
+            "@rules_cc//cc/toolchains/args/cpp_modules:feature",
             "@rules_cc//cc/toolchains/args/layering_check:module_maps",
             "@llvm//toolchain/features:module_map_home_cwd",
             "@llvm//toolchain/features:generate_submodules",
