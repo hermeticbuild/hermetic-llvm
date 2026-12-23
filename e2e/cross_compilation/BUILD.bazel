@@ -274,6 +274,19 @@ QEMU_MUSL_PLATFORMS = {
         "target_platform": ":linux_armv7_musl_vfpv4_d16",
         "qemu_cpu": "cortex-a7,neon=off,vfp-d32=off",
     },
+    # Published prebuilts lack the PowerPC backend, so these need a source-built
+    # compiler:
+    #   bazel test //:hello_linux_ppc64le_musl_qemu_test \
+    #     --extra_toolchains=@llvm//toolchain/bootstrap:all \
+    #     --@llvm//toolchain:bootstrap_stage=stage1_from_source
+    "linux_ppc_musl": {
+        "target_platform": "@llvm//platforms:linux_ppc_musl",
+        "test_tags": ["manual"],
+    },
+    "linux_ppc64le_musl": {
+        "target_platform": "@llvm//platforms:linux_ppc64le_musl",
+        "test_tags": ["manual"],
+    },
 }
 
 [
@@ -298,6 +311,7 @@ QEMU_MUSL_PLATFORMS = {
         exec_compatible_with = [
             "@platforms//os:linux",
         ],
+        tags = cfg.get("test_tags", []),
         target_compatible_with = [
             "@platforms//os:linux",
         ],

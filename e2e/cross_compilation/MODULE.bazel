@@ -11,9 +11,26 @@ local_path_override(
     path = "../../",
 )
 
+# TODO: Switch to the next rules_qemu release, which will include
+# https://github.com/hermeticbuild/rules_qemu/pull/14 so that
+# @platforms//cpu:ppc binaries run with qemu-ppc64.
+archive_override(
+    module_name = "rules_qemu",
+    integrity = "sha256-xauEsGxXw5Gfw25pGUkxHE3V87kDmiaDhnn9zwrx6k4=",
+    strip_prefix = "rules_qemu-e656b60907ecca6355f44d4e427a9aba1b853c07",
+    urls = ["https://github.com/hermeticbuild/rules_qemu/archive/e656b60907ecca6355f44d4e427a9aba1b853c07.tar.gz"],
+)
+
+# The PowerPC QEMU tests build a PowerPC compiler from source.
+llvm = use_extension("@llvm//extensions:llvm.bzl", "llvm")
+llvm.configure(targets = ["PowerPC"])
+use_repo(llvm, "llvm-project")
+
 qemu = use_extension("@rules_qemu//qemu/extension:qemu.bzl", "qemu")
 use_repo(
     qemu,
+    "qemu_prebuilts",
+    "qemu_system_toolchains",
     "qemu_user_toolchains",
 )
 
