@@ -2,6 +2,7 @@ load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
 load("@rules_cc//cc/toolchains:nested_args.bzl", "cc_nested_args")
+load(":fixed_features.bzl", "legacy_feature_set")
 
 _CLANG_CL_FRONTEND_ACTIONS = [
     "@rules_cc//cc/toolchains/actions:c_compile",
@@ -237,9 +238,9 @@ cc_feature_set(
 # personality. This duplication makes every unsupported or target-inapplicable
 # clang-cl slot auditable without an early shared-list abstraction.
 # https://github.com/bazelbuild/rules_cc/blob/541eda5d72e9b5f18e6a24e8d14975afcd865717/cc/toolchains/args/BUILD#L6-L42
-cc_feature_set(
+legacy_feature_set(
     name = "generic_legacy_replacements",
-    all_of = [
+    prefix = [
         "@rules_cc//cc/toolchains/args/archiver_flags:feature",
         "@rules_cc//cc/toolchains/args/pic_flags:feature",
         "@rules_cc//cc/toolchains/args/libraries_to_link:feature",
@@ -257,6 +258,8 @@ cc_feature_set(
         # Intentionally omitted since we link runtime libraries ourselves and
         # including this flag just raises a warning.
         # "@rules_cc//cc/toolchains/args/static_libgcc:feature",
+    ],
+    shared_flags = [
         # Inlined below without the cpp_module_codegen action.
         # TODO: Use upstream version after https://github.com/bazelbuild/rules_cc/pull/897
         ":include_flags",
@@ -278,9 +281,9 @@ cc_feature_set(
     ],
 )
 
-cc_feature_set(
+legacy_feature_set(
     name = "clang_cl_windows_msvc_legacy_replacements",
-    all_of = [
+    prefix = [
         # Target ABI/tool protocol: llvm-ar writes deterministic COFF archives.
         "//toolchain/features/msvc:archiver_flags",
         # Target-inapplicable under COFF: registered empty implementations.
@@ -299,6 +302,8 @@ cc_feature_set(
         ":set_soname",
 
         # static_libgcc remains intentionally omitted for every dialect.
+    ],
+    shared_flags = [
         "//toolchain/features/clang_cl:forced_includes",
         "//toolchain/features/clang_cl:include_paths",
         "//toolchain/features/clang_cl:link_flags",
