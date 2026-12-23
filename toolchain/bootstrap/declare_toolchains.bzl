@@ -100,10 +100,13 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
         "@llvm//toolchain:cpp_compile_actions_without_header_parsing": prefix + "/uefi-clang++",
     }
 
-    COMPLETE_ONLY_TOOLS = {
+    # UEFI must not inherit supports_pic from the hosted module compiler.
+    # Tool capabilities apply even when cpp_modules is off.
+    COMMON_COMPLETE_TOOLS = {
         "@rules_cc//cc/toolchains/actions:cpp_header_parsing": prefix + "/header-parser",
     } | _validate_static_library_tool(prefix)
 
+    CPP_MODULE_TOOLS = {}
     if exec_os != "windows":
         _bootstrap_cc_tool(
             prefix,
@@ -111,11 +114,12 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
             bootstrap_binary_kwargs,
             data = [prefix + "/clang_resource_directory"],
         )
-        COMPLETE_ONLY_TOOLS.update({
+        CPP_MODULE_TOOLS = {
             "@rules_cc//cc/toolchains/actions:cpp_module_deps_scanning": prefix + "/clang-scan-deps",
             "@rules_cc//cc/toolchains/actions:cpp20_module_compile": prefix + "/clang++",
             "@rules_cc//cc/toolchains/actions:cpp20_module_codegen": prefix + "/clang++",
-        })
+        }
+    COMPLETE_ONLY_TOOLS = COMMON_COMPLETE_TOOLS | CPP_MODULE_TOOLS
 
     component_tools(
         name = prefix + "/wasi_component_tools_for_runtime",
@@ -180,7 +184,7 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
 
     cc_tool_map(
         name = prefix + "/uefi_tools",
-        tools = UEFI_TOOLS_WITHOUT_LINKER | COMPLETE_ONLY_TOOLS | {
+        tools = UEFI_TOOLS_WITHOUT_LINKER | COMMON_COMPLETE_TOOLS | {
             "@rules_cc//cc/toolchains/actions:ar_actions": prefix + "/llvm-ar",
             "@rules_cc//cc/toolchains/actions:link_actions": prefix + "/uefi-clang++",
         },

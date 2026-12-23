@@ -210,6 +210,8 @@ cc_args(
         "//conditions:default": [],
     }),
     requires_any_of = ["@rules_cc//cc/toolchains/features/legacy:per_object_debug_info"],
+    # --save_temps reuses the action type but writes neither a BMI nor a DWO.
+    requires_not_none = "@rules_cc//cc/toolchains/variables:cpp_module_output_file",
 )
 
 # Toolchain arguments precede feature arguments, keeping -x before the source
