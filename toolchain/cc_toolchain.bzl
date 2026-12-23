@@ -9,7 +9,8 @@ def cc_toolchain(
         module_map = None,
         extra_args = None,
         supports_gnu_param_file_quoting = False,
-        requires_compiler_param_files = False):
+        requires_compiler_param_files = False,
+        supports_cpp_modules = False):
     extra_args = extra_args or []
 
     # Link and archive response files share a quoting feature. Enable the GNU
@@ -112,10 +113,18 @@ def cc_toolchain(
         }),
     )
 
+    # Unlike clang++, clang-scan-deps.exe expects Windows quoting in response
+    # files that Bazel writes with GNU quoting, even for non-Windows targets.
+    cpp_modules = [
+        "@rules_cc//cc/toolchains/args/cpp_modules:cpp_modules",
+    ] if supports_cpp_modules else []
+    cpp_module_flags = [
+        "@rules_cc//cc/toolchains/args/cpp_modules:feature",
+    ] if supports_cpp_modules else []
+
     cc_feature_set(
         name = name + "_generic_known_features",
-        all_of = [
-            "@rules_cc//cc/toolchains/args/cpp_modules:cpp_modules",
+        all_of = cpp_modules + [
             # TODO: Use rules_cc's layering_check once our minimum version includes https://github.com/bazelbuild/rules_cc/pull/976.
             "@llvm//toolchain/features:layering_check",
             "@rules_cc//cc/toolchains/args/layering_check:use_module_maps",
@@ -193,7 +202,7 @@ def cc_toolchain(
             "@llvm//toolchain/features:hosted_dynamic_linker",
             "@llvm//toolchain/features:prefer_pic_for_opt_binaries",
             "@llvm//toolchain/features:sanitize_pwd",
-            "@rules_cc//cc/toolchains/args/cpp_modules:feature",
+        ] + cpp_module_flags + [
             "@rules_cc//cc/toolchains/args/layering_check:module_maps",
             "@llvm//toolchain/features:module_map_home_cwd",
             "@llvm//toolchain/features:generate_submodules",

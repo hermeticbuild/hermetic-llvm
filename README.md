@@ -129,7 +129,11 @@ For a [two-module example](tests/cpp20_modules/BUILD.bazel), run:
 bazel test --experimental_cpp_modules //tests/cpp20_modules:geometry_test
 ```
 
-This supports user-defined modules, not `import std;` or `clang-cl`.
+This supports user-defined modules with Clang on Linux and macOS execution
+platforms, including cross-compilation to MinGW. The Windows dependency
+scanner cannot parse Bazel's response-file quoting. `import std;` and
+`clang-cl` are not supported.
+
 Avoid combining `cpp_modules` with Clang header modules or `layering_check`
 on the same target. If you enable `layering_check` globally, opt out with
 `features = ["cpp_modules", "-layering_check"]` as in the example.
