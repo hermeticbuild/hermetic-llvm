@@ -522,7 +522,7 @@ cc_args_list(
         "@platforms//os:uefi": [],
         "//constraints/windows/abi:msvc": [],
         "//conditions:default": [
-            # The scanner's `-- clang++` must precede all compiler arguments.
+            # The scanner's `-- ./clang++` must precede all compiler arguments.
             "//toolchain/args:cpp_module_deps_scanning",
             "//toolchain/args:cpp20_module_compile",
         ],

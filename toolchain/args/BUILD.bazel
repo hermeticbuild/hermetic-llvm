@@ -163,8 +163,9 @@ cc_args(
     ],
 )
 
-# clang-scan-deps interprets the command after `--` in-process. `clang++`
-# selects the driver mode; the toolchain supplies the resource dir explicitly.
+# clang-scan-deps interprets the command after `--` in-process. Use a relative
+# driver path to avoid PATH lookup, skip host configs, and set the language
+# explicitly for module suffixes Clang doesn't recognize (e.g. .ixx).
 cc_args(
     name = "cpp_module_deps_scanning",
     actions = ["@rules_cc//cc/toolchains/actions:cpp_module_deps_scanning"],
@@ -173,18 +174,23 @@ cc_args(
         "-o",
         "{output_file}",
         "--",
-        "clang++",
+        "./clang++",
+        "--no-default-config",
+        "-x",
+        "c++",
     ],
     format = {"output_file": "@rules_cc//cc/toolchains/variables:output_file"},
     requires_not_none = "@rules_cc//cc/toolchains/variables:output_file",
 )
 
-# Clang can read an imported inline function's source when emitting debug
-# info. The absolute path in the BMI belongs to the producer's sandbox.
+# Keep source paths relative to the execroot in the BMI. Embed the sources
+# so Clang can emit debug info for imported inline functions in another sandbox.
 cc_args(
     name = "cpp20_module_compile",
     actions = ["@rules_cc//cc/toolchains/actions:cpp20_module_compile"],
     args = [
+        "-Xclang",
+        "-fmodule-file-home-is-cwd",
         "-Xclang",
         "-fmodules-embed-all-files",
     ],

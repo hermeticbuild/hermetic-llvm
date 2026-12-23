@@ -20,7 +20,7 @@ _COPTS = [
 cc_library(
     name = "math",
     copts = _COPTS,
-    module_interfaces = ["math.cppm"],
+    module_interfaces = ["math.ixx"],
     tags = ["manual"],
 )
 
