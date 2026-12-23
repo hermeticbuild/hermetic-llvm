@@ -1,3 +1,4 @@
+load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 
@@ -79,11 +80,7 @@ cc_args(
 cc_args(
     name = "deterministic_codeview_flags",
     actions = _FRONTEND_ACTIONS,
-    args = [
-        "/clang:-gno-codeview-command-line",
-        # Omit the configuration-dependent /Fo path from CodeView S_OBJNAME.
-        "/clang:-object-file-name=-",
-    ],
+    args = ["/clang:-gno-codeview-command-line"],
 )
 
 cc_args(
@@ -375,4 +372,9 @@ cc_args_list(
         "//conditions:default": [":normalized_default_libs"],
     }),
     visibility = ["//visibility:public"],
+)
+
+bzl_library(
+    name = "codeview",
+    srcs = ["codeview.bzl"],
 )

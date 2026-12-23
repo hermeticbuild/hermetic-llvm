@@ -1,6 +1,7 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
+load("//toolchain/args/windows/msvc:codeview.bzl", "MSVC_DEBUG_INFO")
 load(":debug_paths.bzl", "runtime_bin_directory")
 
 package(default_visibility = ["//toolchain/runtimes:__subpackages__"])
@@ -38,7 +39,7 @@ cc_args(
     name = "opt_debug_info",
     actions = RUNTIME_SOURCE_COMPILE_ACTIONS,
     args = select({
-        "//constraints/windows/abi:msvc": ["/Z7"],
+        "//constraints/windows/abi:msvc": MSVC_DEBUG_INFO,
         "//conditions:default": ["-gline-tables-only"],
     }),
 )
@@ -88,7 +89,7 @@ cc_args(
     name = "dbg_debug_info",
     actions = RUNTIME_SOURCE_COMPILE_ACTIONS,
     args = select({
-        "//constraints/windows/abi:msvc": ["/Z7"],
+        "//constraints/windows/abi:msvc": MSVC_DEBUG_INFO,
         "//conditions:default": ["-g"],
     }),
 )

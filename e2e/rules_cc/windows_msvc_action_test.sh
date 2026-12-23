@@ -465,6 +465,7 @@ assert_absent "${action_dir}/release-compile-flags.txt" " -fno-rtti"
 assert_absent "${action_dir}/release-compile-flags.txt" " -fomit-frame-pointer"
 assert_contains "${action_dir}/dbg-compile-flags.txt" "/Od"
 assert_contains "${action_dir}/dbg-compile-flags.txt" "/Z7"
+assert_contains "${action_dir}/dbg-compile-flags.txt" "/clang:-object-file-name=-"
 assert_absent "${action_dir}/dbg-compile-flags.txt" "/O2"
 assert_absent "${action_dir}/dbg-compile-flags.txt" "/DNDEBUG"
 assert_absent "${action_dir}/dbg-compile-flags.txt" "/D_DEBUG"
@@ -492,6 +493,11 @@ done
 # --save_temps actions preprocess or emit assembly into their declared output,
 # without /c or /Fo, which would write an object file instead or be reported as
 # unused.
+for output in i s obj; do
+  if ! grep -Fq -- "/Z7" "${action_dir}/save-temps-$output-compile.txt"; then
+    assert_absent "${action_dir}/save-temps-$output-compile.txt" "/clang:-object-file-name="
+  fi
+done
 assert_arg_present "${action_dir}/save-temps-i-compile.txt" "/P"
 assert_matches "${action_dir}/save-temps-i-compile.txt" "/Fi[^ ]*save_temps_werror[.]i"
 assert_arg_absent "${action_dir}/save-temps-i-compile.txt" "/c"
