@@ -182,6 +182,41 @@ jobs:
             ~/.cache/bazel-repo
           key: ${{ steps.bazel-repository-cache.outputs.cache-primary-key }}
 
+  # The published prebuilts lack the PowerPC backend, so the PowerPC tests need a
+  # compiler built from source and are tagged manual. Once the prebuilts include
+  # it, drop the tags and this job: the cross_compilation job will run them.
+  test_powerpc:
+    if: *run_ci
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
+    name: Test PowerPC with a source-built compiler
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - *buildbuddy
+
+      - name: bazel test PowerPC
+        env:
+          USE_BAZEL_VERSION: 9.x
+        working-directory: e2e/cross_compilation
+        shell: bash
+        run: |
+          bazel \
+            --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
+            --bazelrc=.bazelrc \
+            test \
+            --repository_cache= \
+            --repo_contents_cache= \
+            --jobs=100 \
+            --extra_toolchains=@llvm//toolchain/bootstrap:all \
+            --@llvm//toolchain:bootstrap_stage=stage1_from_source \
+            //:dwp_byte_order_test \
+            //:fission_hello_linux_ppc64le_musl_dwp_test \
+            //:fission_hello_linux_ppc_musl_dwp_test \
+            //:hello_linux_ppc64le_musl_qemu_test \
+            //:hello_linux_ppc_musl_qemu_test
+
   test_windows:
     if: *run_ci
     strategy:
