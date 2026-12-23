@@ -1,0 +1,20 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255701
+(1fa97196a, [bazel] Keep enable_threads and llvm_enable_zstd out of exec tools).
+
+LLVM 22 and later declare this flag. The patches that add the zstd flag to
+LLVM 21, and enable_threads to every release, set the scope themselves.
+
+Bazel can ignore up to two lines at each end of a hunk. Keep three before the
+change, so that it cannot match another flag.
+
+diff --git a/third-party/BUILD.bazel b/third-party/BUILD.bazel
+--- a/third-party/BUILD.bazel
++++ b/third-party/BUILD.bazel
+@@ -8,6 +8,7 @@
+ 
+ bool_flag(
+     name = "llvm_enable_zstd",
+     build_setting_default = True,
++    scope = "target",
+ )
+ 

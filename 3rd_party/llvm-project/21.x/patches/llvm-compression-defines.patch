@@ -1,3 +1,15 @@
+Adapt LLVM 21 to zlib and zstd from the Bazel Central Registry. LLVM's own
+builds of these libraries carry the LLVM_ENABLE_* defines and declare the
+llvm_enable_zstd flag; those from the registry do neither, so do both here.
+
+LLVM 22 does this itself since
+https://github.com/llvm/llvm-project/commit/9626c90c3 (zlib) and
+https://github.com/llvm/llvm-project/commit/ac4cf404d (zstd).
+
+The target scope is pending upstream as
+https://github.com/llvm/llvm-project/pull/255701 (1fa97196a, [bazel] Keep
+enable_threads and llvm_enable_zstd out of exec tools).
+
 diff --git a/llvm/BUILD.bazel b/llvm/BUILD.bazel
 --- a/llvm/BUILD.bazel
 +++ b/llvm/BUILD.bazel
@@ -36,7 +48,7 @@ diff --git a/third-party/BUILD.bazel b/third-party/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/third-party/BUILD.bazel
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,14 @@
 +load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 +
 +package(default_visibility = ["//visibility:public"])
@@ -44,6 +56,7 @@ new file mode 100644
 +bool_flag(
 +    name = "llvm_enable_zstd",
 +    build_setting_default = True,
++    scope = "target",
 +)
 +
 +config_setting(
