@@ -1,0 +1,19 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255701
+(1fa97196a, [bazel] Keep enable_threads and llvm_enable_zstd out of exec tools).
+
+Keep the comment at the start of the hunk, which `diff -U3` leaves out: Bazel can
+ignore the first two lines, and must still match the name of the flag.
+
+diff --git a/llvm/BUILD.bazel b/llvm/BUILD.bazel
+--- a/llvm/BUILD.bazel
++++ b/llvm/BUILD.bazel
+@@ -47,8 +47,9 @@
+ # Build LLVM with threads, like LLVM_ENABLE_THREADS. Usage:
+ #   bazel build --@llvm-project//llvm:enable_threads=false @llvm-project//llvm:llvm
+ bool_flag(
+     name = "enable_threads",
+     build_setting_default = True,
++    scope = "target",
+ )
+ 
+ config_setting(
