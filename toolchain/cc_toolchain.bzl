@@ -113,8 +113,6 @@ def cc_toolchain(
         }),
     )
 
-    # Unlike clang++, clang-scan-deps.exe expects Windows quoting in response
-    # files that Bazel writes with GNU quoting, even for non-Windows targets.
     cpp_modules = [
         "@llvm//toolchain/features:cpp_modules",
         # The public fission_flags set installs an override for this feature.

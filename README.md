@@ -132,9 +132,14 @@ bazel test --experimental_cpp_modules //tests/cpp20_modules:geometry_test
 ```
 
 This supports user-defined modules with Clang on Linux and macOS execution
-platforms, including cross-compilation to MinGW. The Windows dependency
-scanner cannot parse Bazel's response-file quoting. `import std;` and
-`clang-cl` are not supported.
+platforms, including cross-compilation to MinGW. On Windows execution
+platforms, named modules require a source build with the default
+[scanner patch](3rd_party/llvm-project/x.x/patches/clang-scan-deps-rsp-quoting.patch)
+to read Bazel's GNU-quoted response files. The published Windows prebuilts
+have named modules disabled. If a custom LLVM source already supports
+`CLANG_SCAN_DEPS_RSP_QUOTING` or applies the patch via `remote_patches`, set
+`scan_deps_rsp_quoting = True` on the [source override](#building-another-llvm-source).
+`import std;` and `clang-cl` are not supported.
 
 You can enable `layering_check` globally. The toolchain skips it for C++20
 module scans, interface compiles and C++ sources on `cpp_modules` targets:

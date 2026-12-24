@@ -44,6 +44,8 @@ def declare_cc_toolchains(*, execs = SUPPORTED_EXECS):
             # Windows process creation limits command lines to 32,767
             # characters, whichever OS the action targets.
             requires_compiler_param_files = exec_os == "windows",
+            # The published Windows scanners predate clang-scan-deps-rsp-quoting.patch.
+            # Enable them together with their tool mappings after a prebuilt refresh.
             supports_cpp_modules = exec_os != "windows",
             # Paths below describe the concrete execution filesystem. Keep
             # target semantics in //toolchain's ordered argument composition.
