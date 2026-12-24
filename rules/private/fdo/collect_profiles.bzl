@@ -40,20 +40,6 @@ def _collect_profiles_impl(ctx):
         if library.label not in program[_TargetInfo].libraries:
             fail("%s must list %s in dynamic_deps" % (program.label, library.label))
 
-    # Isolated Windows training actions stage program runfiles only under
-    # <exe>.runfiles/, so also pass those built next to the executable, and
-    # in ../lib for a bin/ tool such as Clang.
-    runtime_files = []
-    runfiles = program[DefaultInfo].default_runfiles
-    if runfiles and ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo]):
-        exe_dir = ctx.executable.program.dirname.lower()
-        prefixes = (exe_dir + "/", exe_dir.removesuffix("/bin") + "/lib/") if exe_dir.endswith("/bin") else (exe_dir + "/",)
-        runtime_files = [
-            f
-            for f in runfiles.files.to_list() + [s.target_file for s in runfiles.symlinks.to_list() + runfiles.root_symlinks.to_list()]
-            if f != ctx.executable.program and (f.path.lower() + "/").startswith(prefixes)
-        ]
-
     # Keep images separate (%m). Temporal profiles cannot merge at runtime,
     # so separate processes of the same image must also write distinct files.
     temporal = not ctx.attr.native_base_profile and ctx.attr._instrumentation[BuildSettingInfo].value == "ir_temporal"
@@ -72,7 +58,7 @@ def _collect_profiles_impl(ctx):
         args.add_all(workload.args, expand_directories = False)
         ctx.actions.run(
             executable = ctx.executable.program,
-            inputs = depset(runtime_files, transitive = [workload.inputs]),
+            inputs = workload.inputs,
             outputs = [directory],
             arguments = [args],
             # Keep training unmapped until Bazel can map paths in action env.
@@ -97,7 +83,6 @@ collect_profiles = rule(
         ),
         "workloads": attr.label_list(mandatory = True, allow_empty = False, providers = [WorkloadInfo]),
         "_instrumentation": attr.label(default = "//config:fdo_instrumentation"),
-        "_windows": attr.label(default = "@platforms//os:windows"),
     },
     provides = [RawProfilesInfo],
     toolchains = [_RUNNER],

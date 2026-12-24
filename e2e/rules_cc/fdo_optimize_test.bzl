@@ -1,6 +1,5 @@
 """Checks native FDO profile arguments and inputs on ThinLTO actions."""
 
-load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 
 def _is_raw_assembly(action):
@@ -119,56 +118,6 @@ windows_msvc_fdo_instrument_frontend_test = analysistest.make(
         "//command_line_option:fdo_instrument": "fdo_out",
         str(Label("@llvm//config:fdo_instrumentation")): "frontend",
     }),
-)
-
-_FdoTrainActionsInfo = provider(
-    doc = "FdoTrain actions collected from a training target.",
-    fields = ["actions"],
-)
-
-def _fdo_train_actions_aspect_impl(target, ctx):
-    actions = [a for a in target.actions if a.mnemonic == "FdoTrain"]
-    collection = getattr(ctx.rule.attr, "collection", None)
-    if collection:
-        actions.extend(collection[_FdoTrainActionsInfo].actions)
-    return [_FdoTrainActionsInfo(actions = actions)]
-
-_fdo_train_actions_aspect = aspect(
-    implementation = _fdo_train_actions_aspect_impl,
-    attr_aspects = ["collection"],
-)
-
-def _msvc_fdo_dll_training_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
-    actions = target[_FdoTrainActionsInfo].actions
-    if len(actions) != 1:
-        fail("expected exactly 1 FdoTrain action, got %d" % len(actions))
-    action = actions[0]
-    exe = action.argv[0]
-    if not exe.endswith("/" + ctx.attr.expected_executable_basename):
-        fail("expected FdoTrain executable ending with /%s, got %s" % (ctx.attr.expected_executable_basename, exe))
-    exe_dir = exe.rpartition("/")[0]
-    input_paths = {f.path: True for f in action.inputs.to_list()}
-    for name in ctx.attr.expected_siblings:
-        expected_path = paths.normalize(paths.join(exe_dir, name))
-        if expected_path not in input_paths:
-            fail("FdoTrain action missing direct sibling input %s (inputs: %s)" % (expected_path, sorted(input_paths)))
-    return analysistest.end(env)
-
-windows_msvc_fdo_dll_training_test = analysistest.make(
-    _msvc_fdo_dll_training_test_impl,
-    attrs = {
-        "expected_executable_basename": attr.string(mandatory = True),
-        "expected_siblings": attr.string_list(mandatory = True),
-    },
-    config_settings = dict(_WINDOWS_MSVC_SETTINGS, **{
-        "//command_line_option:extra_execution_platforms": [
-            str(Label("@platforms//host")),
-            str(Label("@llvm//platforms:windows_x86_64_msvc")),
-        ],
-    }),
-    extra_target_under_test_aspects = [_fdo_train_actions_aspect],
 )
 
 windows_msvc_cs_fdo_instrument_test = analysistest.make(
