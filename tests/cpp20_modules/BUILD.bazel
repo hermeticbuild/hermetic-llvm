@@ -2,15 +2,8 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load(":save_temps_test.bzl", "save_temps_test")
 
-package(features = [
-    "cpp_modules",
-    # Clang would otherwise treat <array> as an import of the libc++ header
-    # module, which the C++20 dependency scanner doesn't have.
-    "-layering_check",
-])
+package(features = ["cpp_modules"])
 
-# These targets require --experimental_cpp_modules, so keep them out of
-# wildcard builds, including those with Bazel 8.
 _COPTS = [
     "-std=c++20",
     "-Werror",
@@ -18,6 +11,10 @@ _COPTS = [
     "-g",
 ]
 
+# These targets require --experimental_cpp_modules, so keep them out of
+# wildcard builds, including those with Bazel 8.
+# TODO: Move .ixx and .cppm to srcs when upgrading past rules_cc 0.2.29
+# (https://github.com/bazelbuild/rules_cc/commit/0dafaa99c).
 cc_library(
     name = "math",
     copts = _COPTS,
@@ -42,6 +39,7 @@ cc_test(
 )
 
 # rules_cc only registers --save_temps actions for ordinary source extensions.
+# Switch to a .cppm once https://github.com/bazelbuild/rules_cc/issues/1054 is fixed.
 cc_library(
     name = "save_temps_module",
     copts = _COPTS,

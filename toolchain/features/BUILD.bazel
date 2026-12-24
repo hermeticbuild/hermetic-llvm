@@ -4,6 +4,7 @@ load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_constraint.bzl", "cc_feature_constraint")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
 load("@rules_cc//cc/toolchains:mutually_exclusive_category.bzl", "cc_mutually_exclusive_category")
+load("@rules_cc//cc/toolchains:nested_args.bzl", "cc_nested_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 
 package(default_visibility = ["//visibility:public"])
@@ -802,31 +803,97 @@ cc_feature(
     visibility = ["//visibility:public"],
 )
 
-# rules_cc's layering_check feature, except that its flags are limited to
-# source_compile_actions; rules_cc adds them to compile_actions, which includes
-# lto_backend (see module_map_home_cwd_args above). rules_cc's feature can't be
-# overridden, so the toolchain uses this one in its place. The module map and
-# module name args are rules_cc's own: they need build variables that ThinLTO
-# backends never set.
-cc_args(
-    name = "layering_check_args",
-    actions = ["//toolchain:source_compile_actions"],
+# With C++20 named modules, Clang turns includes such as <array> into
+# imports of //toolchain/cc_runtimes:libcxx, whose PCM isn't available to
+# the scanner or the compile. Gate both layering_check and its implied
+# use_module_maps arguments: even a dependency map alone triggers imports.
+# Only cc_args supports negative feature constraints, not cc_feature.
+cc_nested_args(
+    name = "layering_check_flags",
     args = [
         "-fmodules-strict-decluse",
         "-Wprivate-header",
     ],
 )
 
+_MODULE_MAP_PREFIX = select({
+    "@rules_cc//cc/settings:apple_constraint": ["-Xclang"],
+    "//conditions:default": [],
+})
+
+cc_nested_args(
+    name = "module_map_file",
+    args = _MODULE_MAP_PREFIX + ["-fmodule-map-file={module_map_file}"],
+    format = {"module_map_file": "@rules_cc//cc/toolchains/variables:module_map_file"},
+    requires_not_none = "@rules_cc//cc/toolchains/variables:module_map_file",
+)
+
+cc_nested_args(
+    name = "module_name",
+    args = _MODULE_MAP_PREFIX + ["-fmodule-name={module_name}"],
+    format = {"module_name": "@rules_cc//cc/toolchains/variables:module_name"},
+    requires_not_none = "@rules_cc//cc/toolchains/variables:module_name",
+)
+
+cc_nested_args(
+    name = "dependent_module_map_files",
+    args = _MODULE_MAP_PREFIX + ["-fmodule-map-file={dependent_module_map_files}"],
+    format = {"dependent_module_map_files": "@rules_cc//cc/toolchains/variables:dependent_module_map_files"},
+    iterate_over = "@rules_cc//cc/toolchains/variables:dependent_module_map_files",
+    requires_not_none = "@rules_cc//cc/toolchains/variables:dependent_module_map_files",
+)
+
+_LAYERING_CHECK_FLAGS = [
+    ":layering_check_flags",
+    ":module_map_file",
+    ":module_name",
+]
+
+cc_args(
+    name = "layering_check_args",
+    actions = ["//toolchain/args:non_module_source_compile_actions"],
+    nested = _LAYERING_CHECK_FLAGS,
+)
+
+cc_args(
+    name = "layering_check_cpp_args",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp_compile"],
+    nested = _LAYERING_CHECK_FLAGS,
+    requires_any_of = ["//toolchain/args:cpp_modules_disabled"],
+)
+
 cc_feature(
     name = "layering_check",
     args = [
         ":layering_check_args",
-        "@rules_cc//cc/toolchains/args/layering_check:module_map_file_args",
-        "@rules_cc//cc/toolchains/args/layering_check:module_name_args",
+        ":layering_check_cpp_args",
     ],
     feature_name = "layering_check",
-    implies = ["@rules_cc//cc/toolchains/args/layering_check:use_module_maps"],
+    implies = [":use_module_maps"],
     visibility = ["//visibility:public"],
+)
+
+cc_args(
+    name = "use_module_maps_args",
+    actions = ["//toolchain/args:non_module_source_compile_actions"],
+    nested = [":dependent_module_map_files"],
+)
+
+cc_args(
+    name = "use_module_maps_cpp_args",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp_compile"],
+    nested = [":dependent_module_map_files"],
+    requires_any_of = ["//toolchain/args:cpp_modules_disabled"],
+)
+
+cc_feature(
+    name = "use_module_maps",
+    args = [
+        ":use_module_maps_args",
+        ":use_module_maps_cpp_args",
+    ],
+    feature_name = "use_module_maps",
+    requires_any_of = ["@rules_cc//cc/toolchains/args/layering_check:module_maps"],
 )
 
 # Places each header of a target into its own submodule of the target's

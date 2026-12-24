@@ -121,8 +121,10 @@ Compiled header modules can speed up incremental builds after the initial module
 
 With Bazel 9 and the Clang driver, pass `--experimental_cpp_modules` and
 set `features = ["cpp_modules"]` and `copts = ["-std=c++20"]` on both the
-module providers and their importers. List interface units in
-`module_interfaces` and declare dependencies between modules with `deps`.
+module providers and their importers. Declare dependencies with `deps`.
+List `.cppm` and `.ixx` interfaces in `module_interfaces` with the pinned
+`rules_cc` 0.2.29, or in `srcs` with versions that include
+[rules_cc#941](https://github.com/bazelbuild/rules_cc/commit/0dafaa99cbae3e149af5382422e5cb46a9963b5e).
 For a [two-module example](tests/cpp20_modules/BUILD.bazel), run:
 
 ```sh
@@ -134,9 +136,11 @@ platforms, including cross-compilation to MinGW. The Windows dependency
 scanner cannot parse Bazel's response-file quoting. `import std;` and
 `clang-cl` are not supported.
 
-Avoid combining `cpp_modules` with Clang header modules or `layering_check`
-on the same target. If you enable `layering_check` globally, opt out with
-`features = ["cpp_modules", "-layering_check"]` as in the example.
+You can enable `layering_check` globally. The toolchain skips it for C++20
+module scans, interface compiles and C++ sources on `cpp_modules` targets:
+otherwise Clang treats includes like `<array>` as imports of a compiled
+libc++ header module that the scanner doesn't have. Avoid enabling Clang
+header modules on those targets.
 
 With `rules_cc` 0.2.29, enabling FDO or ThinLTO on a `cpp_modules` target
 fails during analysis. Module compiles need [additional toolchain variables
@@ -147,8 +151,9 @@ The toolchain instruments module interfaces for coverage, but `rules_cc`
 0.2.29 omits `module_interfaces` from Bazel's coverage manifest. As a result,
 the combined LCOV report excludes these files.
 
-Avoid `--save_temps` with `cpp_modules` on `rules_cc` 0.2.29. The temporary
-actions lack module map inputs and can crash Bazel 9.3.2 when requested.
+Avoid `--save_temps` with `cpp_modules` until [rules_cc#1054](https://github.com/bazelbuild/rules_cc/issues/1054)
+is fixed. Interface outputs can be missing and requesting an importer's
+temporary files can crash Bazel 9.3.2.
 
 ### Registering a subset of all toolchains
 

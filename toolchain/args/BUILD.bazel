@@ -1,4 +1,5 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load("@rules_cc//cc/toolchains:actions.bzl", "cc_action_type_set")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:feature_constraint.bzl", "cc_feature_constraint")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
@@ -130,25 +131,49 @@ cc_args_list(
         "//constraints/windows/abi:msvc": [],
         "//conditions:default": [
             ":no_cxx_modules",
+            ":no_cxx_modules_cpp_compile",
             ":module_map_warnings",
         ],
     }),
 )
 
-# Keep Clang module map semantics for layering_check unless the target
-# explicitly opts into C++20 named modules.
+# Only ordinary C++ compiles can run in either mode. Scans and interface
+# compiles always need named modules; other actions (including C compiles
+# and header parsing in the same target) always keep Clang module maps.
+cc_action_type_set(
+    name = "non_module_source_compile_actions",
+    actions = ["//toolchain:source_compile_actions"],
+    excludes = [
+        "@rules_cc//cc/toolchains/actions:cpp_compile",
+        "@rules_cc//cc/toolchains/actions:cpp_module_deps_scanning",
+        "@rules_cc//cc/toolchains/actions:cpp20_module_compile",
+    ],
+)
+
 cc_feature_constraint(
     name = "cpp_modules_disabled",
     none_of = ["//toolchain/features:cpp_modules"],
 )
 
+_NO_CXX_MODULES = [
+    "-Xclang",
+    "-fno-cxx-modules",
+]
+
 cc_args(
     name = "no_cxx_modules",
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
-    args = [
-        "-Xclang",
-        "-fno-cxx-modules",
+    actions = [
+        ":non_module_source_compile_actions",
+        "@rules_cc//cc/toolchains/actions:cpp_module_codegen",
+        "@rules_cc//cc/toolchains/actions:lto_backend",
     ],
+    args = _NO_CXX_MODULES,
+)
+
+cc_args(
+    name = "no_cxx_modules_cpp_compile",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp_compile"],
+    args = _NO_CXX_MODULES,
     requires_any_of = [":cpp_modules_disabled"],
 )
 
