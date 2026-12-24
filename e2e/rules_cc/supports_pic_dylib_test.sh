@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BIN="$(rlocation "$BINARY")" && [[ -n "$BIN" ]] || { echo "cannot find ${BINARY} in runfiles" >&2; exit 1; }
-
 if [[ ! -e "$BIN" ]]; then
   echo "supports_pic dylib test: binary not found: $BIN"
   exit 1

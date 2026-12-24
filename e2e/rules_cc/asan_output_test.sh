@@ -4,13 +4,13 @@ set -euo pipefail
 EXPECTED_OUTPUT="ERROR: AddressSanitizer: heap-use-after-free on address"
 EXPECTED_SYMBOLIZED_FRAME="in main"
 
-BIN="$(rlocation "$BINARY")" && [[ -n "$BIN" ]] || { echo "cannot find ${BINARY} in runfiles" >&2; exit 1; }
+[[ -z "${ASAN_SYMBOLIZER_PATH:-}" ]] || export ASAN_SYMBOLIZER_PATH="$(rlocation "$ASAN_SYMBOLIZER_PATH")"
 
 echo "Using binary: ${BIN}"
 ls -l "${BIN}" 2>/dev/null || true
 
 set +e
-OUTPUT="$($BIN 2>&1)"
+OUTPUT="$("$BIN" 2>&1)"
 STATUS=$?
 set -e
 

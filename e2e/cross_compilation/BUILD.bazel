@@ -289,8 +289,12 @@ QEMU_MUSL_PLATFORMS = {
 [
     sh_test(
         name = "hello_{}_qemu_test".format(platform),
-        srcs = ["test_hello_qemu.sh"],
-        data = [":hello_{}".format(platform)],
+        srcs = ["run_with_binary.sh"],
+        args = ["test_hello_qemu.sh"],
+        data = [
+            "test_hello_qemu.sh",
+            ":hello_{}".format(platform),
+        ],
         env = {
             "BINARY": "$(rlocationpath :hello_{})".format(platform),
             "EXPECTED_OUTPUT": "Hello, World corentin!",
@@ -301,7 +305,7 @@ QEMU_MUSL_PLATFORMS = {
         target_compatible_with = [
             "@platforms//os:linux",
         ],
-        use_bash_launcher = True,
+        deps = ["@rules_shell//shell/runfiles"],
     )
     for platform, cfg in QEMU_MUSL_PLATFORMS.items()
 ]

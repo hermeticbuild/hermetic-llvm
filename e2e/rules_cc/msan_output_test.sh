@@ -3,13 +3,11 @@ set -euo pipefail
 
 EXPECTED_OUTPUT="MemorySanitizer: use-of-uninitialized-value"
 
-BIN="$(rlocation "$BINARY")" && [[ -n "$BIN" ]] || { echo "cannot find ${BINARY} in runfiles" >&2; exit 1; }
-
 echo "Using binary: ${BIN}"
 ls -l "${BIN}" 2>/dev/null || true
 
 set +e
-OUTPUT="$($BIN 2>&1)"
+OUTPUT="$("$BIN" 2>&1)"
 STATUS=$?
 set -e
 
