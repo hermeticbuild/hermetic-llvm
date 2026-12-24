@@ -36,6 +36,7 @@ _BEFORE_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/before23.x/patches:clang-hardlink-filenames.patch",
     "//3rd_party/llvm-project/before23.x/patches:thinlto-roundtrip-before-codegen.patch",
     "//3rd_party/llvm-project/before23.x/patches:llvm-abi-breaking-checks.patch",
+    "//3rd_party/llvm-project/before23.x/patches:llvm-windows-prefer-forward-slash.patch",
 ]
 
 _LLVM_21_SOURCE_PATCHES = [

@@ -642,6 +642,10 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
         stage2_prefix = "stage2_" + exec_prefix
         stage3_prefix = "stage3_" + exec_prefix
         msvc_case_overlays = [] if exec_os == "windows" else ["@llvm//toolchain/args/windows/msvc:case_overlays"]
+        supports_cpp_modules = _supports_cpp_modules(exec_os)
+        cpp_module_args = [
+            "@llvm//toolchain/args:cpp20_module_windows_exec_paths",
+        ] if exec_os == "windows" and supports_cpp_modules else []
 
         _declare_exec_platform(exec_os, exec_cpu)
         declare_tool_map(
@@ -689,7 +693,7 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
                 name = cc_toolchain_name,
                 supports_gnu_param_file_quoting = exec_os in ["linux", "macos"],
                 requires_compiler_param_files = exec_os == "windows",
-                supports_cpp_modules = _supports_cpp_modules(exec_os),
+                supports_cpp_modules = supports_cpp_modules,
                 extra_args = select({
                     # UEFI has no runtimes to merge into a link directory, but
                     # its compiles still name the shared resource directory.
@@ -705,7 +709,7 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
                         "@llvm//toolchain/args/windows/msvc:normalized_sdk_compile_args",
                     ] + msvc_case_overlays,
                     "//conditions:default": [],
-                }),
+                }) + cpp_module_args,
                 tool_map = select({
                     "@llvm//platforms/config:wasi_components": ":%s/wasi_component_tools_for_runtime" % tool_prefix,
                     "@platforms//os:uefi": ":%s/uefi_tools" % tool_prefix,

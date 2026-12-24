@@ -131,15 +131,28 @@ For a [two-module example](tests/cpp20_modules/BUILD.bazel), run:
 bazel test --experimental_cpp_modules //tests/cpp20_modules:geometry_test
 ```
 
-This supports user-defined modules with Clang on Linux and macOS execution
-platforms, including cross-compilation to MinGW. On Windows execution
-platforms, named modules require a source build with the default
-[scanner patch](3rd_party/llvm-project/x.x/patches/clang-scan-deps-rsp-quoting.patch)
-to read Bazel's GNU-quoted response files. The published Windows prebuilts
-have named modules disabled. If a custom LLVM source already supports
-`CLANG_SCAN_DEPS_RSP_QUOTING` or applies the patch via `remote_patches`, set
-`scan_deps_rsp_quoting = True` on the [source override](#building-another-llvm-source).
+Clang supports user-defined modules on Linux and macOS execution platforms,
+including cross-compilation to MinGW from either host.
 `import std;` and `clang-cl` are not supported.
+
+When actions run on Windows, locally or remotely:
+
+- Build LLVM from source with the default
+  [scanner patch](3rd_party/llvm-project/x.x/patches/clang-scan-deps-rsp-quoting.patch)
+  to read Bazel's GNU-quoted response files. The published Windows prebuilts
+  have named modules disabled.
+- The Bazel client must supply `aggregate-ddi.exe` and `generate-modmap.exe`.
+  Both helpers must run on the Windows execution platform. Stock Bazel 9.3.2
+  for Linux lacks both files, so the build fails before dispatch to a remote
+  Windows worker.
+
+If a [custom LLVM source](#building-another-llvm-source) already supports
+`CLANG_SCAN_DEPS_RSP_QUOTING` or applies the scanner patch via `remote_patches`,
+set `scan_deps_rsp_quoting = True` on the source override. To preserve source
+paths across imports, the toolchain sets `LLVM_WINDOWS_PREFER_FORWARD_SLASH=1`
+when compiling module interfaces on Windows. Older custom sources also need
+[LLVM's runtime override](https://github.com/llvm/llvm-project/commit/70321b9c3b2674d7613193e54dec5abf6b831bf7),
+included in the default patches for LLVM 21 and 22.
 
 You can enable `layering_check` globally. The toolchain skips it for C++20
 module scans, interface compiles and C++ sources on `cpp_modules` targets:
