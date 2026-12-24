@@ -15,7 +15,9 @@ FASTBUILD_OPTIMIZATION_MODES = [
     "Oz",
 ]
 
-INSTRUMENTATION_SETTINGS = [
+# Flag order follows these lists. For each entry, instrumentation.bzl uses
+# :<name>_enabled and the corresponding compiler and linker flag groups.
+SANITIZERS = [
     "ubsan",
     "cfi",
     "msan",
@@ -27,6 +29,9 @@ INSTRUMENTATION_SETTINGS = [
     "tsan",
     "asan",
     "lsan",
+]
+
+INSTRUMENTATION_SETTINGS = SANITIZERS + [
     "xray",
     "fuzzer",
 ]

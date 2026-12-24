@@ -2,6 +2,7 @@ load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
+load(":instrumentation.bzl", "INSTRUMENTATION_ARGS_BY_SETTING")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -469,16 +470,14 @@ cc_args_list(
     }),
 )
 
-cc_args_list(
-    name = "ubsan_flags",
-    args = select({
-        "//config:ubsan_enabled": [
-            ":ubsan_compiler_flags",
-            ":ubsan_linker_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
+# Individual flag groups for callers that compose their own toolchain arguments.
+[
+    cc_args_list(
+        name = setting + "_flags",
+        args = args,
+    )
+    for setting, args in INSTRUMENTATION_ARGS_BY_SETTING.items()
+]
 
 #######
 
@@ -523,17 +522,6 @@ cc_args(
     },
 )
 
-cc_args_list(
-    name = "cfi_flags",
-    args = select({
-        "//config:cfi_enabled": [
-            ":cfi_compiler_flags",
-            ":cfi_linker_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
 #######
 
 cc_args(
@@ -558,17 +546,6 @@ cc_args(
     args = [
         "-fsanitize=memory",
     ],
-)
-
-cc_args_list(
-    name = "msan_flags",
-    args = select({
-        "//config:msan_enabled": [
-            ":msan_compiler_flags",
-            ":msan_linker_flags",
-        ],
-        "//conditions:default": [],
-    }),
 )
 
 #######
@@ -603,17 +580,6 @@ cc_args(
     ],
 )
 
-cc_args_list(
-    name = "dfsan_flags",
-    args = select({
-        "//config:dfsan_enabled": [
-            ":dfsan_compiler_flags",
-            ":dfsan_linker_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
 #######
 
 cc_args(
@@ -638,17 +604,6 @@ cc_args(
     args = [
         "-fsanitize=numerical",
     ],
-)
-
-cc_args_list(
-    name = "nsan_flags",
-    args = select({
-        "//config:nsan_enabled": [
-            ":nsan_compiler_flags",
-            ":nsan_linker_flags",
-        ],
-        "//conditions:default": [],
-    }),
 )
 
 #######
@@ -677,17 +632,6 @@ cc_args(
     ],
 )
 
-cc_args_list(
-    name = "safestack_flags",
-    args = select({
-        "//config:safestack_enabled": [
-            ":safestack_compiler_flags",
-            ":safestack_linker_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
 #######
 
 cc_args(
@@ -712,17 +656,6 @@ cc_args(
     args = [
         "-fsanitize=realtime",
     ],
-)
-
-cc_args_list(
-    name = "rtsan_flags",
-    args = select({
-        "//config:rtsan_enabled": [
-            ":rtsan_compiler_flags",
-            ":rtsan_linker_flags",
-        ],
-        "//conditions:default": [],
-    }),
 )
 
 #######
@@ -751,17 +684,6 @@ cc_args(
     ],
 )
 
-cc_args_list(
-    name = "tysan_flags",
-    args = select({
-        "//config:tysan_enabled": [
-            ":tysan_compiler_flags",
-            ":tysan_linker_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
 #######
 
 cc_args(
@@ -786,17 +708,6 @@ cc_args(
     args = [
         "-fsanitize=thread",
     ],
-)
-
-cc_args_list(
-    name = "tsan_flags",
-    args = select({
-        "//config:tsan_enabled": [
-            ":tsan_compiler_flags",
-            ":tsan_linker_flags",
-        ],
-        "//conditions:default": [],
-    }),
 )
 
 #######
@@ -825,17 +736,6 @@ cc_args(
     ],
 )
 
-cc_args_list(
-    name = "asan_flags",
-    args = select({
-        "//config:asan_enabled": [
-            ":asan_compiler_flags",
-            ":asan_linker_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
 #######
 
 cc_args(
@@ -862,17 +762,6 @@ cc_args(
     ],
 )
 
-cc_args_list(
-    name = "lsan_flags",
-    args = select({
-        "//config:lsan_enabled": [
-            ":lsan_compiler_flags",
-            ":lsan_linker_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
 #######
 
 cc_args(
@@ -895,17 +784,6 @@ cc_args(
         "-fxray-instrument",
         "-fxray-modes=xray-basic",
     ],
-)
-
-cc_args_list(
-    name = "xray_flags",
-    args = select({
-        "//config:xray_enabled": [
-            ":xray_compiler_flags",
-            ":xray_linker_flags",
-        ],
-        "//conditions:default": [],
-    }),
 )
 
 cc_args(
@@ -1047,18 +925,6 @@ cc_args(
         "@platforms//os:windows": [
             "-Wl,-u,__llvm_profile_runtime",
             "-Wl,/include:__llvm_profile_runtime",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
-cc_args_list(
-    name = "fuzzer_flags",
-    args = select({
-        "//config:fuzzer_enabled": [
-            ":fuzzer_compiler_flags",
-            ":fuzzer_linker_flags",
-            ":profile_runtime_windows_linker_flags",
         ],
         "//conditions:default": [],
     }),
@@ -1292,4 +1158,10 @@ bzl_library(
         "//constraints/wasi:variants",
         "//constraints/windows/abi:abis",
     ],
+)
+
+bzl_library(
+    name = "instrumentation",
+    srcs = ["instrumentation.bzl"],
+    deps = ["//config:defs"],
 )
