@@ -500,7 +500,7 @@ exec_test(
     name = "libstdcxx_main_dynamic_output_test",
     srcs = ["libstdcxx_main_dynamic_output_test.sh"],
     data = [":libstdcxx_main_dynamic_linux_x86_64"],
-    env = {"BINARY": "$(rootpath :libstdcxx_main_dynamic_linux_x86_64)"},
+    env = {"BINARY": "$(rlocationpath :libstdcxx_main_dynamic_linux_x86_64)"},
     target_compatible_with = select({
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
@@ -508,6 +508,7 @@ exec_test(
         "@platforms//os:linux": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 exec_test(
@@ -515,7 +516,7 @@ exec_test(
     name = "libstdcxx_main_dynamic_with_linkopts_output_test",
     srcs = ["libstdcxx_main_dynamic_output_test.sh"],
     data = [":libstdcxx_main_dynamic_with_linkopts_linux_x86_64"],
-    env = {"BINARY": "$(rootpath :libstdcxx_main_dynamic_with_linkopts_linux_x86_64)"},
+    env = {"BINARY": "$(rlocationpath :libstdcxx_main_dynamic_with_linkopts_linux_x86_64)"},
     target_compatible_with = select({
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
@@ -523,6 +524,7 @@ exec_test(
         "@platforms//os:linux": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 # dynamic linker + static runtime libs
@@ -1133,11 +1135,12 @@ exec_test(
     name = "cfi_output_test",
     srcs = ["cfi_output_test.sh"],
     data = [":cfi_fail"],
-    env = {"BINARY": "$(rootpath :cfi_fail)"},
+    env = {"BINARY": "$(rlocationpath :cfi_fail)"},
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 # Valid standard-library operations must not produce MSan false positives.
@@ -1167,11 +1170,12 @@ exec_test(
     name = "msan_output_test",
     srcs = ["msan_output_test.sh"],
     data = [":msan_fail"],
-    env = {"BINARY": "$(rootpath :msan_fail)"},
+    env = {"BINARY": "$(rlocationpath :msan_fail)"},
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 dfsan_cc_binary(
@@ -1189,13 +1193,14 @@ exec_test(
     srcs = ["dfsan_output_test.sh"],
     data = [":dfsan_fail"],
     env = {
-        "BINARY": "$(rootpath :dfsan_fail)",
+        "BINARY": "$(rlocationpath :dfsan_fail)",
         "DFSAN_OPTIONS": "warn_unimplemented=1",
     },
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 nsan_cc_binary(
@@ -1214,7 +1219,7 @@ exec_test(
     srcs = ["nsan_output_test.sh"],
     data = [":nsan_fail"],
     env = {
-        "BINARY": "$(rootpath :nsan_fail)",
+        "BINARY": "$(rlocationpath :nsan_fail)",
         "NSAN_OPTIONS": "check_nan=true,halt_on_error=0",
     },
     target_compatible_with = select({
@@ -1222,6 +1227,7 @@ exec_test(
         "@llvm//platforms/config:linux_x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 safestack_cc_binary(
@@ -1238,11 +1244,12 @@ exec_test(
     name = "safestack_output_test",
     srcs = ["safestack_output_test.sh"],
     data = [":safestack_fail"],
-    env = {"BINARY": "$(rootpath :safestack_fail)"},
+    env = {"BINARY": "$(rlocationpath :safestack_fail)"},
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 rtsan_cc_binary(
@@ -1259,11 +1266,12 @@ exec_test(
     name = "rtsan_output_test",
     srcs = ["rtsan_output_test.sh"],
     data = [":rtsan_fail"],
-    env = {"BINARY": "$(rootpath :rtsan_fail)"},
+    env = {"BINARY": "$(rlocationpath :rtsan_fail)"},
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 tysan_cc_binary(
@@ -1280,11 +1288,12 @@ exec_test(
     name = "tysan_output_test",
     srcs = ["tysan_output_test.sh"],
     data = [":tysan_fail"],
-    env = {"BINARY": "$(rootpath :tysan_fail)"},
+    env = {"BINARY": "$(rlocationpath :tysan_fail)"},
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 tsan_cc_binary(
@@ -1302,7 +1311,7 @@ exec_test(
     name = "tsan_output_test",
     srcs = ["tsan_output_test.sh"],
     data = [":tsan_fail"],
-    env = {"BINARY": "$(rootpath :tsan_fail)"},
+    env = {"BINARY": "$(rlocationpath :tsan_fail)"},
     target_compatible_with = select({
         # firecracker + docker on arm64 is too restrictive.
         # macOS: the TSan dylib builds/links/loads, but the runtime crashes
@@ -1311,6 +1320,7 @@ exec_test(
         "@llvm//platforms/config:linux_x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 asan_cc_binary(
@@ -1349,16 +1359,17 @@ exec_test(
     env = select({
         "@platforms//os:macos": {
             "ASAN_SYMBOLIZER_PATH": "$(rootpath @llvm//tools:llvm-symbolizer)",
-            "BINARY": "$(rootpath :asan_fail)",
+            "BINARY": "$(rlocationpath :asan_fail)",
         },
         "@platforms//os:linux": {
-            "BINARY": "$(rootpath :asan_fail)",
+            "BINARY": "$(rlocationpath :asan_fail)",
         } if _ASAN_INTERNAL_SYMBOLIZER_SUPPORTED else {
             "ASAN_SYMBOLIZER_PATH": "$(rootpath @llvm//tools:llvm-symbolizer)",
-            "BINARY": "$(rootpath :asan_fail)",
+            "BINARY": "$(rlocationpath :asan_fail)",
         },
-        "//conditions:default": {"BINARY": "$(rootpath :asan_fail)"},
+        "//conditions:default": {"BINARY": "$(rlocationpath :asan_fail)"},
     }),
+    use_bash_launcher = True,
 )
 
 asan_filegroup(
@@ -1408,11 +1419,12 @@ exec_test(
     name = "lsan_output_test",
     srcs = ["lsan_output_test.sh"],
     data = [":lsan_fail"],
-    env = {"BINARY": "$(rootpath :lsan_fail)"},
+    env = {"BINARY": "$(rlocationpath :lsan_fail)"},
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 # A cc_test links dynamically, so on macOS its sanitizer runtime dylib is
@@ -1490,11 +1502,12 @@ sh_test(
     name = "supports_pic_dylib_test",
     srcs = ["supports_pic_dylib_test.sh"],
     data = [":supports_pic_"],
-    env = {"BINARY": "$(rootpath :supports_pic_)"},
+    env = {"BINARY": "$(rlocationpath :supports_pic_)"},
     target_compatible_with = select({
         "@platforms//os:osx": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 platform_transition_binary(
@@ -1687,7 +1700,7 @@ exec_test(
     srcs = ["fuzzer_output_test.sh"],
     data = [":fuzzer_main"],
     env = {
-        "BINARY": "$(rootpath :fuzzer_main)",
+        "BINARY": "$(rlocationpath :fuzzer_main)",
     },
     tags = ["no-remote"],
     target_compatible_with = select({
@@ -1695,6 +1708,7 @@ exec_test(
         "@platforms//os:macos": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 fuzzer_asan_cc_binary(
@@ -1713,7 +1727,7 @@ exec_test(
     srcs = ["fuzzer_sanitizer_output_test.sh"],
     data = [":fuzzer_asan_main"],
     env = {
-        "BINARY": "$(rootpath :fuzzer_asan_main)",
+        "BINARY": "$(rlocationpath :fuzzer_asan_main)",
         "EXPECTED_OUTPUT": "ERROR: AddressSanitizer: heap-use-after-free",
         "EXPECT_NONZERO": "1",
         "INPUT_TEXT": "ASAN",
@@ -1724,6 +1738,7 @@ exec_test(
         "@platforms//os:macos": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 fuzzer_cc_binary(
@@ -1742,7 +1757,7 @@ exec_test(
     srcs = ["fuzzer_sanitizer_output_test.sh"],
     data = [":fuzzer_ubsan_main"],
     env = {
-        "BINARY": "$(rootpath :fuzzer_ubsan_main)",
+        "BINARY": "$(rlocationpath :fuzzer_ubsan_main)",
         "EXPECTED_OUTPUT": "runtime error: signed integer overflow",
         "EXPECT_NONZERO": "0",
         "INPUT_TEXT": "UBSAN",
@@ -1753,6 +1768,7 @@ exec_test(
         "@platforms//os:macos": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    use_bash_launcher = True,
 )
 
 fdo_instrument_cc_binary(

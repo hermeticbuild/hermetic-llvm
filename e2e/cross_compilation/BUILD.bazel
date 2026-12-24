@@ -292,7 +292,7 @@ QEMU_MUSL_PLATFORMS = {
         srcs = ["test_hello_qemu.sh"],
         data = [":hello_{}".format(platform)],
         env = {
-            "BINARY": "$(rootpath :hello_{})".format(platform),
+            "BINARY": "$(rlocationpath :hello_{})".format(platform),
             "EXPECTED_OUTPUT": "Hello, World corentin!",
         } | ({"QEMU_CPU": cfg["qemu_cpu"]} if "qemu_cpu" in cfg else {}),
         exec_compatible_with = [
@@ -301,6 +301,7 @@ QEMU_MUSL_PLATFORMS = {
         target_compatible_with = [
             "@platforms//os:linux",
         ],
+        use_bash_launcher = True,
     )
     for platform, cfg in QEMU_MUSL_PLATFORMS.items()
 ]

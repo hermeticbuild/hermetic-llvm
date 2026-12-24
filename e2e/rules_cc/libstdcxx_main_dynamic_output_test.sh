@@ -3,15 +3,7 @@ set -euo pipefail
 
 EXPECTED_OUTPUT="Hello, World!"
 
-BIN="$BINARY"
-
-if [[ ! -x "$BIN" && -n "${RUNFILES_DIR:-}" ]]; then
-  if [[ -x "${RUNFILES_DIR}/${BIN}" ]]; then
-    BIN="${RUNFILES_DIR}/${BIN}"
-  elif [[ -x "${RUNFILES_DIR}/_main/${BIN}" ]]; then
-    BIN="${RUNFILES_DIR}/_main/${BIN}"
-  fi
-fi
+BIN="$(rlocation "$BINARY")" && [[ -n "$BIN" ]] || { echo "cannot find ${BINARY} in runfiles" >&2; exit 1; }
 
 if [[ ! -x "$BIN" ]]; then
   echo "libstdc++ dynamic binary is not executable: ${BIN}"
