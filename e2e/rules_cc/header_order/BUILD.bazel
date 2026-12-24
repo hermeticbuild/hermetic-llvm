@@ -157,10 +157,12 @@ filegroup(
 
 # glibc 2.31 to 2.40 reject Clang in their tgmath.h, so Clang's builtin
 # tgmath.h must come before the libc headers. Check the default glibc and both
-# ends of that range.
+# ends of that range. linkstatic skips the shared library, whose link would
+# build compiler-rt and libc++ for each glibc version.
 cc_library(
     name = "tgmath",
     srcs = ["tgmath.c"],
+    linkstatic = True,
     tags = ["manual"],
 )
 
