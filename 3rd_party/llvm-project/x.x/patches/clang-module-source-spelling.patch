@@ -1,0 +1,122 @@
+For named modules built with -fmodule-file-home-is-cwd, preserve relative
+requested names and logical #line names so __builtin_FILE() on import agrees
+with __FILE__ at build time. Still normalize physical paths and relocate
+absolute inputs as usual. Distinct spellings of the same file need distinct
+input IDs so the first include does not supply the name for later ones.
+Have system-header pragmas inherit the current name rather than turning a
+physical path into a logical filename in the line table.
+
+diff --git a/clang/include/clang/Serialization/ASTWriter.h b/clang/include/clang/Serialization/ASTWriter.h
+--- a/clang/include/clang/Serialization/ASTWriter.h
++++ b/clang/include/clang/Serialization/ASTWriter.h
+@@ -18,4 +18,5 @@
+ #include "clang/AST/Decl.h"
+ #include "clang/AST/Type.h"
++#include "clang/Basic/FileEntry.h"
+ #include "clang/Basic/LLVM.h"
+ #include "clang/Basic/SourceLocation.h"
+@@ -30,4 +31,5 @@
+ #include "llvm/ADT/DenseSet.h"
+ #include "llvm/ADT/MapVector.h"
++#include "llvm/ADT/PointerUnion.h"
+ #include "llvm/ADT/STLExtras.h"
+ #include "llvm/ADT/SetVector.h"
+@@ -181,5 +183,10 @@
+   /// Mapping from input file entries to the index into the
+   /// offset table where information about that input file is stored.
+-  llvm::DenseMap<const FileEntry *, uint32_t> InputFileIDs;
++  using InputFileKey =
++      llvm::PointerUnion<const FileEntry *, const FileEntryRef::MapEntry *>;
++  llvm::DenseMap<InputFileKey, uint32_t> InputFileIDs;
++
++  bool shouldPreserveSourceSpelling() const;
++  uint32_t &getInputFileID(FileEntryRef File);
+
+   /// Stores a declaration or a type to be written to the AST file.
+diff --git a/clang/lib/Serialization/ASTWriter.cpp b/clang/lib/Serialization/ASTWriter.cpp
+--- a/clang/lib/Serialization/ASTWriter.cpp
++++ b/clang/lib/Serialization/ASTWriter.cpp
+@@ -1825,6 +1825,19 @@ SourceLocation ASTWriter::getAffectingIncludeLoc(const SourceManager &SourceMgr,
+   }
+   return IncludeLoc;
+ }
+
++bool ASTWriter::shouldPreserveSourceSpelling() const {
++  return isWritingStdCXXNamedModules() &&
++         PP->getHeaderSearchInfo().getHeaderSearchOpts().ModuleFileHomeIsCwd;
++}
++
++uint32_t &ASTWriter::getInputFileID(FileEntryRef File) {
++  // A FileEntry can be reached through more than one spelling. Use the same
++  // identity as FileEntryRef::isSameRef when the spelling is observable.
++  if (shouldPreserveSourceSpelling())
++    return InputFileIDs[&File.getMapEntry()];
++  return InputFileIDs[&File.getFileEntry()];
++}
++
+ void ASTWriter::WriteInputFiles(SourceManager &SourceMgr) {
+   using namespace llvm;
+@@ -1928,5 +1941,5 @@ void ASTWriter::WriteInputFiles(SourceManager &SourceMgr) {
+   std::vector<uint64_t> InputFileOffsets;
+   for (const auto &Entry : SortedFiles) {
+-    uint32_t &InputFileID = InputFileIDs[Entry.File];
++    uint32_t &InputFileID = getInputFileID(Entry.File);
+     if (InputFileID != 0)
+       continue; // already recorded this file.
+@@ -1945,5 +1958,7 @@ void ASTWriter::WriteInputFiles(SourceManager &SourceMgr) {
+       SmallString<128> NameAsRequested = Entry.File.getNameAsRequested();
+       SmallString<128> Name = Entry.File.getName();
+
+-      PreparePathForOutput(NameAsRequested);
++      if (!shouldPreserveSourceSpelling() ||
++          llvm::sys::path::has_root_directory(NameAsRequested))
++        PreparePathForOutput(NameAsRequested);
+       PreparePathForOutput(Name);
+@@ -2406,5 +2421,6 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
+         // The source location entry is a file. Emit input file ID.
+-        assert(InputFileIDs[*Content->OrigEntry] != 0 && "Missed file entry");
+-        Record.push_back(InputFileIDs[*Content->OrigEntry]);
++        uint32_t InputFileID = getInputFileID(*Content->OrigEntry);
++        assert(InputFileID != 0 && "Missed file entry");
++        Record.push_back(InputFileID);
+
+         Record.push_back(getAdjustedNumCreatedFIDs(FID));
+@@ -2512,7 +2528,14 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
+       for (auto &LE : L.second) {
+-        if (FilenameMap.insert(std::make_pair(LE.FilenameID,
+-                                              FilenameMap.size() - 1)).second)
+-          AddPath(LineTable.getFilename(LE.FilenameID), Record);
++        if (!FilenameMap.try_emplace(LE.FilenameID, FilenameMap.size() - 1)
++                 .second)
++          continue;
++
++        StringRef Filename = LineTable.getFilename(LE.FilenameID);
++        // #line names are user text. A zero length terminates the name list.
++        if (shouldPreserveSourceSpelling() && !Filename.empty())
++          AddString(Filename, Record);
++        else
++          AddPath(Filename, Record);
+       }
+     }
+     Record.push_back(0);
+diff --git a/clang/lib/Lex/Pragma.cpp b/clang/lib/Lex/Pragma.cpp
+--- a/clang/lib/Lex/Pragma.cpp
++++ b/clang/lib/Lex/Pragma.cpp
+@@ -23,4 +23,5 @@
+ #include "clang/Basic/TokenKinds.h"
+ #include "clang/Lex/HeaderSearch.h"
++#include "clang/Lex/HeaderSearchOptions.h"
+ #include "clang/Lex/LexDiagnostic.h"
+ #include "clang/Lex/Lexer.h"
+@@ -495,5 +496,10 @@ void Preprocessor::HandlePragmaSystemHeader(Token &SysHeaderTok) {
+     return;
+
+-  unsigned FilenameID = SourceMgr.getLineTableFilenameID(PLoc.getFilename());
++  // In a relocatable named module, inherit the existing name. Otherwise an
++  // absolute header path becomes indistinguishable from an explicit #line.
++  int FilenameID = -1;
++  if (getLangOpts().getCompilingModule() != LangOptions::CMK_ModuleInterface ||
++      !HeaderInfo.getHeaderSearchOpts().ModuleFileHomeIsCwd)
++    FilenameID = SourceMgr.getLineTableFilenameID(PLoc.getFilename());
+
+   // Notify the client, if desired, that we are in a new source file.

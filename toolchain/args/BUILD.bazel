@@ -221,15 +221,6 @@ cc_args(
     ],
 )
 
-# Windows Clang otherwise writes backslashes into the BMI, changing
-# __builtin_FILE() when the module is imported, even for non-Windows targets.
-cc_args(
-    name = "cpp20_module_windows_exec_paths",
-    actions = ["@rules_cc//cc/toolchains/actions:cpp20_module_compile"],
-    env = {"LLVM_WINDOWS_PREFER_FORWARD_SLASH": "1"},
-    requires_not_none = "@rules_cc//cc/toolchains/variables:cpp_module_output_file",
-)
-
 # The interface compile writes the object, but rules_cc 0.2.29 only sets
 # split-DWARF flags for a separate codegen action. Mirror its DWO predicate.
 # TODO: Remove after https://github.com/bazelbuild/rules_cc/pull/1053.

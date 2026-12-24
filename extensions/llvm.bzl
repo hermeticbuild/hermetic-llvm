@@ -13,6 +13,7 @@ _DEFAULT_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:llvm-musl-stack-size.patch",
     "//3rd_party/llvm-project/x.x/patches:clang-prepend-arg-reexec.patch",
     _SCAN_DEPS_RSP_PATCH,
+    "//3rd_party/llvm-project/x.x/patches:clang-module-source-spelling.patch",
     "//3rd_party/llvm-project/x.x/patches:no_frontend_builtin_headers.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-driver-best-tool-match.patch",
     "//3rd_party/llvm-project/x.x/patches:compiler-rt-symbolizer_skip_cxa_atexit.patch",
@@ -36,7 +37,6 @@ _BEFORE_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/before23.x/patches:clang-hardlink-filenames.patch",
     "//3rd_party/llvm-project/before23.x/patches:thinlto-roundtrip-before-codegen.patch",
     "//3rd_party/llvm-project/before23.x/patches:llvm-abi-breaking-checks.patch",
-    "//3rd_party/llvm-project/before23.x/patches:llvm-windows-prefer-forward-slash.patch",
 ]
 
 _LLVM_21_SOURCE_PATCHES = [
