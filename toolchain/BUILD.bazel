@@ -174,17 +174,28 @@ cc_args_list(
     }),
 )
 
+# Keep the startfiles outside the resource directory. Clang does not
+# search it for crtstuff on every target.
 cc_args_list(
-    name = "default_startfiles",
+    name = "startfiles_and_default_libs",
     args = select({
-        "@platforms//os:macos": [],
+        "@platforms//os:macos": [
+            "//toolchain/args/macos:default_libs",
+        ],
         "@platforms//os:linux": [
             "//toolchain/args:crt_search_directory",
+            "//toolchain/args/linux:default_libs",
         ],
-        "@platforms//os:windows": ["//toolchain/args/windows:default_startfiles"],
+        "@platforms//os:windows": [
+            "//toolchain/args/windows:default_startfiles",
+            "//toolchain/args/windows:default_libs",
+        ],
         "@platforms//os:uefi": [],
         "@platforms//os:none": [],
-        "@platforms//os:wasi": ["//toolchain/args/wasi:default_startfiles"],
+        "@platforms//os:wasi": [
+            "//toolchain/args/wasi:default_startfiles",
+            "//toolchain/args/wasi:default_libs",
+        ],
     }),
 )
 
@@ -211,21 +222,6 @@ cc_args_list(
     name = "nostdincxx_if_enabled",
     args = select({
         "//config:nostdincxx_enabled": ["//toolchain/args:nostdincxx"],
-        "//conditions:default": [],
-    }),
-)
-
-cc_args_list(
-    name = "default_libs",
-    args = select({
-        "@platforms//os:macos": [
-            "//toolchain/args/macos:default_libs",
-        ],
-        "@platforms//os:linux": [
-            "//toolchain/args/linux:default_libs",
-        ],
-        "@platforms//os:windows": ["//toolchain/args/windows:default_libs"],
-        "@platforms//os:wasi": ["//toolchain/args/wasi:default_libs"],
         "//conditions:default": [],
     }),
 )
@@ -269,24 +265,17 @@ cc_args_list(
 )
 
 cc_args_list(
-    name = "sysroot_flags",
+    name = "sysroot_and_header_flags",
     args = select({
         "@platforms//os:macos": [
             "//toolchain/args/macos:macos_sdk_sysroot",
         ],
-        "@platforms//os:windows": ["//toolchain/args/windows:sysroot_flags"],
+        "@platforms//os:windows": [
+            "//toolchain/args/windows:sysroot_flags",
+            "//toolchain/args/windows:hermetic_compile_flags",
+        ],
         "//conditions:default": [
             "//toolchain/args:empty_sysroot_flags",
-        ],
-    }),
-)
-
-cc_args_list(
-    name = "hermetic_compile_flags",
-    args = select({
-        "@platforms//os:macos": [],
-        "@platforms//os:windows": ["//toolchain/args/windows:hermetic_compile_flags"],
-        "//conditions:default": [
             "//toolchain/args:hermetic_compile_flags",
         ],
     }),
@@ -404,8 +393,7 @@ cc_args_list(
         "//toolchain/args:deterministic_compile_flags",
         "//toolchain/args:module_map",
         "//toolchain/args:header_module_compile",
-        ":sysroot_flags",
-        ":hermetic_compile_flags",
+        ":sysroot_and_header_flags",
 
         # User system paths precede the toolchain's internal include category.
         "@rules_cc//cc/toolchains/args/external_include_paths:external_include_paths",
@@ -441,9 +429,7 @@ cc_args_list(
         ":unwindlib",
         "//toolchain/args:validate_static_library_args",
         ":default_link_flags",
-        # Needs to stay out of resource_dir since clang does not always search for crtstuff for all targets.
-        ":default_startfiles",
-        ":default_libs",
+        ":startfiles_and_default_libs",
         # TODO: rules_cc passes extra args to these actions, ideally these would be fixed in rules_cc.
         "//toolchain/args:ignore_unused_command_line_argument",
     ],
@@ -462,8 +448,7 @@ cc_args_list(
         "//toolchain/args/windows:deterministic_compile_flags",
         "//toolchain/args:module_map",
         "//toolchain/args/windows:header_module_compile",
-        ":sysroot_flags",
-        ":hermetic_compile_flags",
+        ":sysroot_and_header_flags",
 
         # User paths retain their driver-defined position relative to builtins.
         ":windows_external_include_paths",
@@ -499,9 +484,7 @@ cc_args_list(
         ":unwindlib",
         "//toolchain/args:validate_static_library_args",
         ":default_link_flags",
-        # Needs to stay out of resource_dir since clang does not always search for crtstuff for all targets.
-        ":default_startfiles",
-        ":default_libs",
+        ":startfiles_and_default_libs",
         "//toolchain/args/windows:crt_linkage_args",
         "//toolchain/args/windows:ignore_unused_command_line_argument",
     ],
@@ -536,8 +519,7 @@ cc_args_list(
         "//toolchain/args:no_absolute_paths_for_builtins",
         "//toolchain/args:deterministic_compile_flags",
         "//toolchain/args:module_map",
-        ":sysroot_flags",
-        ":hermetic_compile_flags",
+        ":sysroot_and_header_flags",
         "@rules_cc//cc/toolchains/args/external_include_paths:external_include_paths",
         ":linker",
         "//toolchain/args/uefi:default_link_flags",

@@ -107,6 +107,17 @@ cc_args_list(
     visibility = ["//toolchain:__subpackages__"],
 )
 
+_STARTFILES_AND_DEFAULT_LIBS = select({
+    "//toolchain:runtimes_all": [],
+    "//toolchain:runtimes_stage1": [
+        "//toolchain:startfiles_and_default_libs",
+    ],
+    "//toolchain:runtimes_stage1_hosted": [
+        "//toolchain:startfiles_and_default_libs",
+    ],
+    "//toolchain:runtimes_none": [],
+})
+
 cc_args_list(
     name = "generic_toolchain_args",
     args = [
@@ -116,8 +127,7 @@ cc_args_list(
         "//toolchain/args:deterministic_compile_flags",
         "//toolchain/args:module_map",
         "//toolchain/runtimes/args:optimization_flags",
-        "//toolchain:sysroot_flags",
-        "//toolchain:hermetic_compile_flags",
+        "//toolchain:sysroot_and_header_flags",
         ":hermetic_link_flags",
 
         # Keep external -isystem directories before the toolchain C headers.
@@ -149,9 +159,7 @@ cc_args_list(
         "//toolchain/args:lto_plugin_target_flags",
         ":rtlib",
         ":default_link_flags",
-        # Needs to stay out of resource_dir since clang does not always search for crtstuff for all targets.
-        ":default_startfiles",
-        ":default_libs",
+    ] + _STARTFILES_AND_DEFAULT_LIBS + [
         # TODO: rules_cc passes extra args to these actions, ideally these would be fixed in rules_cc.
         "//toolchain/args:ignore_unused_command_line_argument",
     ],
@@ -178,8 +186,7 @@ cc_args_list(
         "//toolchain/args/windows:deterministic_compile_flags",
         "//toolchain/args:module_map",
         "//toolchain/runtimes/args:optimization_flags",
-        "//toolchain:sysroot_flags",
-        "//toolchain:hermetic_compile_flags",
+        "//toolchain:sysroot_and_header_flags",
         ":hermetic_link_flags",
 
         # User paths retain their driver-defined position relative to builtins.
@@ -208,9 +215,7 @@ cc_args_list(
         "//toolchain/args:lto_plugin_target_flags",
         ":rtlib",
         ":default_link_flags",
-        # Needs to stay out of resource_dir since clang does not always search for crtstuff for all targets.
-        ":default_startfiles",
-        ":default_libs",
+    ] + _STARTFILES_AND_DEFAULT_LIBS + [
         "//toolchain/args/windows:crt_linkage_args",
         "//toolchain/args/windows:ignore_unused_command_line_argument",
     ],
@@ -228,21 +233,6 @@ cc_args_list(
 
 #TODO(cerisier): Maybe with a _gt_x select we could reuse this everywhere.
 
-cc_args_list(
-    name = "generic_default_startfiles",
-    args = select({
-        "//toolchain:runtimes_all": [],
-        "//toolchain:runtimes_stage1": ["//toolchain:default_startfiles"],
-        "//toolchain:runtimes_stage1_hosted": ["//toolchain:default_startfiles"],
-        "//toolchain:runtimes_none": [],
-    }),
-)
-
-cc_args_list(
-    name = "default_startfiles",
-    args = ["generic_default_startfiles"],
-)
-
 # Use compiler-rt for intermediate links on every ABI: Microsoft's CRT does
 # not provide every compiler-generated helper (e.g. __udivti3). Stage0 builds
 # these libraries; complete toolchains add //toolchain:rtlib directly through
@@ -259,26 +249,6 @@ cc_args_list(
         ],
         "//toolchain:runtimes_none": [],
     }),
-)
-
-#TODO(cerisier): Need a level of indirection to handle OS differences between stages.
-cc_args_list(
-    name = "generic_default_libs",
-    args = select({
-        "//toolchain:runtimes_all": [],
-        "//toolchain:runtimes_stage1": [
-            "//toolchain:default_libs",
-        ],
-        "//toolchain:runtimes_stage1_hosted": [
-            "//toolchain:default_libs",
-        ],
-        "//toolchain:runtimes_none": [],
-    }),
-)
-
-cc_args_list(
-    name = "default_libs",
-    args = ["generic_default_libs"],
 )
 
 bzl_library(
