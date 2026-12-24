@@ -84,9 +84,15 @@ _bazel_fdo_instrument_requested_transition = transition(
 )
 
 def _fission_active_transition_impl(settings, _attr):
-    return {
-        "//config:fission_active": settings["//command_line_option:compilation_mode"] in settings["//command_line_option:fission"],
-    }
+    mode = settings["//command_line_option:compilation_mode"]
+    fission = settings["//command_line_option:fission"]
+
+    # Bazel 8/9 pass a list of modes. Bazel 10 passes "yes", "no", or comma-separated modes.
+    if type(fission) == "string":
+        if fission in ("yes", "no"):
+            return {"//config:fission_active": fission == "yes"}
+        fission = fission.split(",")
+    return {"//config:fission_active": mode in fission}
 
 _fission_active_transition = transition(
     implementation = _fission_active_transition_impl,
@@ -272,8 +278,8 @@ def config_settings():
         )
         _declare_sanitizer_config_setting(setting)
 
-    # --fission is a list of compilation modes; config_setting matches the
-    # entire list, not membership of the current mode.
+    # config_setting can't directly test whether --fission includes the current
+    # compilation mode, so expose the transition's result as a feature flag.
     bool_setting(
         name = "fission_active",
         build_setting_default = False,
