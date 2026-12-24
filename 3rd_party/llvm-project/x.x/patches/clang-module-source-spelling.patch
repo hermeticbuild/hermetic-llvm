@@ -3,57 +3,77 @@ requested names and logical #line names so __builtin_FILE() on import agrees
 with __FILE__ at build time. Still normalize physical paths and relocate
 absolute inputs as usual. Distinct spellings of the same file need distinct
 input IDs so the first include does not supply the name for later ones.
-Record the producer's spelling at a system-header pragma, independently of
-the importer's VFS. A rooted physical path must relocate even if a #line
-directive uses the very same string as a logical name.
+Save each file's default spelling before the importer's VFS can redirect
+it. System-header pragmas and number-only #line directives inherit that
+name unless an explicit logical filename is in effect.
 
 diff --git a/clang/include/clang/Basic/SourceManagerInternals.h b/clang/include/clang/Basic/SourceManagerInternals.h
 --- a/clang/include/clang/Basic/SourceManagerInternals.h
 +++ b/clang/include/clang/Basic/SourceManagerInternals.h
-@@ -40,5 +40,12 @@ struct LineEntry {
-   /// \#line 4 "foo.c".  This is -1 if not specified.
-   int FilenameID;
+@@ -91,4 +91,8 @@ class LineTableInfo {
+   /// at which they occur in the file).
+   std::map<FileID, std::vector<LineEntry>> LineEntries;
 
-+  /// An imported physical spelling still refers to the original source buffer.
-+  bool IsPhysicalFilename = false;
++  /// Imported files can share a content cache but have different default
++  /// spellings. Only record names that differ from the importer's.
++  std::map<FileID, unsigned> ImportedFilenames;
 +
-+  // The line-table record stores a 32-bit filename index in a 64-bit field.
-+  // Leave the index intact for readers that only use the low 32 bits.
-+  static constexpr uint64_t PhysicalFilenameFlag = 1ULL << 32;
+ public:
+@@ -97,5 +101,15 @@ public:
+     FilenamesByID.clear();
+     LineEntries.clear();
++    ImportedFilenames.clear();
++  }
 +
-   /// Set the 0 if no flags, 1 if a system header,
-   SrcMgr::CharacteristicKind FileKind;
++  void setImportedFilename(FileID FID, StringRef Name) {
++    ImportedFilenames[FID] = getLineTableFilenameID(Name);
++  }
++
++  StringRef getImportedFilename(FileID FID, StringRef Fallback) const {
++    auto I = ImportedFilenames.find(FID);
++    return I == ImportedFilenames.end() ? Fallback : getFilename(I->second);
+   }
+
+   unsigned getLineTableFilenameID(StringRef Str);
 diff --git a/clang/lib/Basic/SourceManager.cpp b/clang/lib/Basic/SourceManager.cpp
 --- a/clang/lib/Basic/SourceManager.cpp
 +++ b/clang/lib/Basic/SourceManager.cpp
-@@ -1502,6 +1502,6 @@
-       if (Entry->FilenameID != -1) {
-         Filename = LineTable->getFilename(Entry->FilenameID);
--        // The contents of files referenced by #line are not in the
--        // SourceManager
--        FID = FileID::get(0);
-+        // Only logical #line names lack a source buffer.
-+        if (!Entry->IsPhysicalFilename)
-+          FID = FileID::get(0);
-       }
+@@ -1492,4 +1492,9 @@ PresumedLoc SourceManager::getPresumedLoc(SourceLocation Loc,
+   SourceLocation IncludeLoc = FI.getIncludeLoc();
 
++  // The producer's physical name applies even before the first line note.
++  // Keep the FileID for debug checksums unless a logical #line replaces it.
++  if (LineTable && isLoadedFileID(FID))
++    Filename = LineTable->getImportedFilename(FID, Filename);
++
+   // If we have #line directives in this file, update and overwrite the physical
+   // location info if appropriate.
 diff --git a/clang/lib/Serialization/ASTReader.cpp b/clang/lib/Serialization/ASTReader.cpp
 --- a/clang/lib/Serialization/ASTReader.cpp
 +++ b/clang/lib/Serialization/ASTReader.cpp
-@@ -1749,9 +1749,12 @@ void ASTReader::ParseLineTable(ModuleFile &F, const RecordData &Record) {
-       unsigned FileOffset = Record[Idx++];
-       unsigned LineNo = Record[Idx++];
--      int FilenameID = FileIDs[Record[Idx++]];
-+      uint64_t EncodedID = Record[Idx++];
-+      int FilenameID = FileIDs[static_cast<int>(EncodedID)];
-       SrcMgr::CharacteristicKind FileKind
-         = (SrcMgr::CharacteristicKind)Record[Idx++];
-       unsigned IncludeOffset = Record[Idx++];
-       Entries.push_back(LineEntry::get(FileOffset, LineNo, FilenameID,
-                                        FileKind, IncludeOffset));
-+      Entries.back().IsPhysicalFilename =
-+          FilenameID != -1 && (EncodedID & LineEntry::PhysicalFilenameFlag);
+@@ -2025,5 +2025,22 @@
+           FileDeclsInfo(F, llvm::ArrayRef(FirstDecl, NumFileDecls));
      }
+
++    if (!Blob.empty() && Blob != File->getName()) {
++      SourceMgr.getLineTable().setImportedFilename(FID, Blob);
++      // The importer may already have read different contents at the
++      // requested path. Keep the producer's embedded bytes and checksums
++      // local to this FileID instead of overriding the importer's cache.
++      if (OverriddenBuffer) {
++        auto Buffer = ReadBuffer(SLocEntryCursor, Blob);
++        if (!Buffer)
++          return true;
++        auto &Cache = SourceMgr.createMemBufferContentCache(std::move(Buffer));
++        Cache.OrigEntry = Cache.ContentsEntry = File;
++        Cache.Filename = File->getName();
++        Cache.BufferOverridden = true;
++        FileInfo.ContentAndKind.setPointer(&Cache);
++        break;
++      }
++    }
+     const SrcMgr::ContentCache &ContentCache =
+         SourceMgr.getOrCreateContentCache(*File, isSystem(FileCharacter));
 diff --git a/clang/include/clang/Serialization/ASTWriter.h b/clang/include/clang/Serialization/ASTWriter.h
 --- a/clang/include/clang/Serialization/ASTWriter.h
 +++ b/clang/include/clang/Serialization/ASTWriter.h
@@ -120,7 +140,28 @@ diff --git a/clang/lib/Serialization/ASTWriter.cpp b/clang/lib/Serialization/AST
 +          llvm::sys::path::has_root_directory(NameAsRequested))
 +        PreparePathForOutput(NameAsRequested);
        PreparePathForOutput(Name);
-@@ -2406,5 +2421,6 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
+@@ -1999,4 +2014,5 @@
+ /// file.
+-static unsigned CreateSLocFileAbbrev(llvm::BitstreamWriter &Stream) {
++static unsigned CreateSLocFileAbbrev(llvm::BitstreamWriter &Stream,
++                                     bool PreserveSpelling) {
+   using namespace llvm;
+
+@@ -2012,4 +2028,6 @@
+   Abbrev->Add(BitCodeAbbrevOp(BitCodeAbbrevOp::VBR, 24)); // FirstDeclIndex
+   Abbrev->Add(BitCodeAbbrevOp(BitCodeAbbrevOp::VBR, 8)); // NumDecls
++  if (PreserveSpelling)
++    Abbrev->Add(BitCodeAbbrevOp(BitCodeAbbrevOp::Blob)); // Default filename
+   return Stream.EmitAbbrev(std::move(Abbrev));
+ }
+@@ -2351,4 +2369,5 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
+   // Abbreviations for the various kinds of source-location entries.
+-  unsigned SLocFileAbbrv = CreateSLocFileAbbrev(Stream);
++  const bool PreserveSpelling = shouldPreserveSourceSpelling();
++  unsigned SLocFileAbbrv = CreateSLocFileAbbrev(Stream, PreserveSpelling);
+   unsigned SLocBufferAbbrv = CreateSLocBufferAbbrev(Stream);
+   unsigned SLocBufferBlobAbbrv = CreateSLocBufferBlobAbbrev(Stream, false);
+@@ -2406,5 +2425,6 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
          // The source location entry is a file. Emit input file ID.
 -        assert(InputFileIDs[*Content->OrigEntry] != 0 && "Missed file entry");
 -        Record.push_back(InputFileIDs[*Content->OrigEntry]);
@@ -129,59 +170,40 @@ diff --git a/clang/lib/Serialization/ASTWriter.cpp b/clang/lib/Serialization/AST
 +        Record.push_back(InputFileID);
 
          Record.push_back(getAdjustedNumCreatedFIDs(FID));
-@@ -2507,12 +2523,38 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
-     llvm::DenseMap<int, int> FilenameMap;
-     FilenameMap[-1] = -1; // For unspecified filenames.
-+    const bool Preserve = shouldPreserveSourceSpelling();
-+    auto IsPhysical = [Preserve](const LineEntry &LE) {
-+      return Preserve && LE.FilenameID == -1 && LE.FileKind == SrcMgr::C_System;
-+    };
-+    llvm::DenseMap<FileID, unsigned> PhysicalFilenames;
-     for (const auto &L : LineTable) {
-       if (L.first.ID < 0)
-         continue;
+@@ -2420,5 +2440,14 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
+
+-        Stream.EmitRecordWithAbbrev(SLocFileAbbrv, Record);
++        if (PreserveSpelling) {
++          // The producer's VFS may itself redirect the requested name.
++          StringRef Name = Content->OrigEntry->getName();
++          if (llvm::sys::path::has_root_directory(Name))
++            EmitRecordWithPath(SLocFileAbbrv, Record, Name);
++          else
++            Stream.EmitRecordWithBlob(SLocFileAbbrv, Record, Name);
++        } else {
++          Stream.EmitRecordWithAbbrev(SLocFileAbbrv, Record);
++        }
+
+         if (Content->BufferOverridden || Content->IsTransient)
+           EmitBlob = true;
+@@ -2512,7 +2541,14 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
        for (auto &LE : L.second) {
 -        if (FilenameMap.insert(std::make_pair(LE.FilenameID,
 -                                              FilenameMap.size() - 1)).second)
 -          AddPath(LineTable.getFilename(LE.FilenameID), Record);
-+        // A system-header pragma without a preceding #line inherits the
-+        // physical name. Freeze it here, before the importer's VFS can
-+        // redirect the file. Keep these IDs separate from logical names.
-+        unsigned NextID = FilenameMap.size() - 1 + PhysicalFilenames.size();
-+        if (IsPhysical(LE)) {
-+          auto File = SourceMgr.getFileEntryRefForID(L.first);
-+          if (!File || !PhysicalFilenames.try_emplace(L.first, NextID).second)
-+            continue;
-+          StringRef Name = File->getName();
-+          if (llvm::sys::path::has_root_directory(Name))
-+            AddPath(Name, Record);
-+          else
-+            AddString(Name, Record);
-+          continue;
-+        }
-+        if (!FilenameMap.try_emplace(LE.FilenameID, NextID).second)
++        if (!FilenameMap.try_emplace(LE.FilenameID, FilenameMap.size() - 1)
++                 .second)
 +          continue;
 +
 +        StringRef Filename = LineTable.getFilename(LE.FilenameID);
 +        // #line names are user text. A zero length terminates the name list.
-+        if (Preserve && !Filename.empty())
++        if (PreserveSpelling && !Filename.empty())
 +          AddString(Filename, Record);
 +        else
 +          AddPath(Filename, Record);
        }
      }
      Record.push_back(0);
-@@ -2531,5 +2573,9 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
-         Record.push_back(LE.FileOffset);
-         Record.push_back(LE.LineNo);
--        Record.push_back(FilenameMap[LE.FilenameID]);
-+        auto Physical = PhysicalFilenames.find(L.first);
-+        if (IsPhysical(LE) && Physical != PhysicalFilenames.end())
-+          Record.push_back(LineEntry::PhysicalFilenameFlag | Physical->second);
-+        else
-+          Record.push_back(FilenameMap[LE.FilenameID]);
-         Record.push_back((unsigned)LE.FileKind);
-         Record.push_back(LE.IncludeOffset);
 diff --git a/clang/lib/Lex/Pragma.cpp b/clang/lib/Lex/Pragma.cpp
 --- a/clang/lib/Lex/Pragma.cpp
 +++ b/clang/lib/Lex/Pragma.cpp
