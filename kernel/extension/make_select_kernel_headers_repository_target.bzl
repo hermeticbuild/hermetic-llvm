@@ -75,7 +75,26 @@ def _make_select_kernel_headers_repository_target_from_linux_kernel(bazel_target
     }
     selection["@llvm//constraints/kernel/linux:unconstrained"] = _fallback_alias_name(bazel_target)
 
-    return select(selection)
+    all_versions = "_all_versions_" + bazel_target
+
+    # Start with the default and libc-mapped kernel series.
+    prefix = "@llvm//constraints/kernel/linux:"
+    common = {"//conditions:default": all_versions}
+    for version in ["unconstrained", DEFAULT_LINUX_KERNEL_VERSION] + [v.rsplit(".", 1)[0] for v in LIBC_KERNEL_VERSIONS.values()]:
+        if version and prefix + version in selection:
+            common[prefix + version] = selection[prefix + version]
+
+    if len(selection) <= len(common):
+        return select(selection)
+
+    native.alias(
+        name = all_versions,
+        actual = select(selection),
+        tags = ["manual"],
+        visibility = ["//visibility:private"],
+    )
+
+    return select(common)
 
 def declare_kernel_headers_repository_target(name, bazel_target = None, **kwargs):
     """Declare a kernel headers alias that honors explicit Linux kernel constraints.
