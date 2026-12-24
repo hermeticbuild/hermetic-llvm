@@ -77,16 +77,22 @@ def declare_config_settings_libc_aware():
             visibility = ["//visibility:public"],
         )
 
-    selects.config_setting_group(
+    # A platform can match only one value of the libc constraint.
+    glibcs = ["//constraints/libc:{}".format(libc) for libc in GLIBCS]
+    native.alias(
         name = "gnu",
+        actual = select({libc: libc for libc in glibcs} | {
+            "//conditions:default": ":_gnu_unconstrained",
+        }),
+        visibility = ["//visibility:public"],
+    )
+    selects.config_setting_group(
+        name = "_gnu_unconstrained",
         match_any = [
-            "//constraints/libc:{}".format(libc)
-            for libc in GLIBCS
-        ] + [
             "{}_{}_unconstrained".format(target_os, target_cpu)
             for (target_os, target_cpu) in LIBC_SUPPORTED_TARGETS
         ],
-        visibility = ["//visibility:public"],
+        visibility = ["//visibility:private"],
     )
 
     native.config_setting(
