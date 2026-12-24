@@ -1,6 +1,5 @@
 """Build the executable variant of a profiled target."""
 
-load(":collect_profiles.bzl", "WINDOWS_CONSTRAINT_ATTR", "adjacent_runtime_files")
 load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs", "optimized_target", "profile_output_groups")
 load(":transitions.bzl", "prepare")
 
@@ -12,31 +11,11 @@ def _fdo_binary_impl(ctx):
     name = ctx.label.name
     if executable.extension == "exe" and not name.endswith(".exe"):
         name += ".exe"
-    exe_path, runtime_files = adjacent_runtime_files(ctx, target, executable)
-    wrapper = exe_path[:-len(executable.basename)] + name.rsplit("/", 1)[-1]
-
-    # Stage the last runfile at each Windows path and none under a staged
-    # directory. A runfile at the wrapper's path stays only at its original path.
-    staged = {path.lower(): (path, f) for path, f in runtime_files}
-    directories = tuple([key + "/" for key, (_, f) in staged.items() if f.is_directory])
-    siblings = [
-        (path, f)
-        for key, (path, f) in staged.items()
-        if key != wrapper.lower() and not key.startswith(directories)
-    ]
-    root = ctx.label.name + ".fdo/"
-    output = ctx.actions.declare_file(root + wrapper if siblings else name)
+    output = ctx.actions.declare_file(name)
     ctx.actions.symlink(output = output, target_file = executable, is_executable = True)
-    additional_runfiles = [output]
-    for path, sibling in siblings:
-        declare = ctx.actions.declare_directory if sibling.is_directory else ctx.actions.declare_file
-        out_file = declare(root + path)
-        ctx.actions.symlink(output = out_file, target_file = sibling)
-        additional_runfiles.append(out_file)
-    runfiles = ctx.runfiles(additional_runfiles).merge(target[DefaultInfo].default_runfiles)
     providers = [
-        DefaultInfo(executable = output, runfiles = runfiles),
-        profile_output_groups(ctx, additional_runfiles = additional_runfiles),
+        DefaultInfo(executable = output, runfiles = target[DefaultInfo].default_runfiles),
+        profile_output_groups(ctx),
     ]
     if RunEnvironmentInfo in target:
         providers.append(target[RunEnvironmentInfo])
@@ -44,7 +23,7 @@ def _fdo_binary_impl(ctx):
 
 _fdo_binary = rule(
     implementation = _fdo_binary_impl,
-    attrs = fdo_rule_attrs(executable = True) | {"_windows": WINDOWS_CONSTRAINT_ATTR},
+    attrs = fdo_rule_attrs(executable = True),
     cfg = prepare,
     executable = True,
 )
@@ -84,15 +63,10 @@ cs_profile for the post-inlining counts. The resulting executable preserves
 the original runfiles and run environment. The fdo_profile and, when present,
 cs_fdo_profile output groups expose the indexed files separately.
 
-On Windows, files such as DLLs next to the target's executable are staged
-next to the optimized executable, together with the sibling lib directory
-of an executable in a bin directory. A genrule that runs it through $(execpath)
-does not see its runfiles, so list a filegroup selecting the
-additional_runfiles output group in tools as well.
-
-On Linux, bazel run can fail if the linked executable searches for shared
-libraries in the original target's runfiles tree. Package the libraries
-from this wrapper's runfiles at paths the executable can resolve.
+On Linux and Windows, bazel run can fail if the linked executable searches
+for shared libraries or DLLs in the original target's directory or runfiles
+tree. Package the libraries from this wrapper's runfiles at paths the
+executable can resolve.
 """,
     inherit_attrs = _fdo_binary,
     attrs = FDO_MACRO_ATTRS,

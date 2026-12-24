@@ -4,7 +4,6 @@ load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//:defs.bzl", "exec_test")
 load("@llvm//3rd_party/gcc:version.bzl", "DEFAULT_GCC_VERSION", "libstdcxx_constraint_value")
-load("@llvm//rules/experimental:llvm_fdo_binary.bzl", "llvm_fdo_binary")
 load("@llvm//rules/experimental:llvm_fdo_profile.bzl", "llvm_fdo_profile")
 load("@llvm//rules/experimental:llvm_workload.bzl", "llvm_workload")
 load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
@@ -64,10 +63,8 @@ load(
     ":fdo_optimize_test.bzl",
     "cs_fdo_optimize_test",
     "fdo_optimize_test",
-    "windows_mingw_fdo_dll_binary_test",
     "windows_msvc_cs_fdo_instrument_test",
     "windows_msvc_cs_fdo_optimize_test",
-    "windows_msvc_fdo_dll_binary_test",
     "windows_msvc_fdo_dll_training_test",
     "windows_msvc_fdo_instrument_frontend_test",
     "windows_msvc_fdo_instrument_temporal_test",
@@ -2410,133 +2407,47 @@ llvm_fdo_profile(
     workloads = [":windows_msvc_fdo_dll_workload"],
 )
 
-genrule(
-    name = "fdo_optimize_indexed_profile",
-    srcs = [":fdo_optimize_profile_data"],
-    outs = ["fdo_optimize_indexed.profdata"],
-    cmd = "$(execpath @llvm//tools:llvm-profdata) merge -o $@ $(execpath :fdo_optimize_profile_data)",
+copy_to_directory(
+    name = "windows_msvc_fdo_lib",
+    srcs = [":windows_add.dll"],
+    out = "lib",
     tags = ["manual"],
-    tools = ["@llvm//tools:llvm-profdata"],
 )
 
-llvm_fdo_binary(
-    name = "windows_msvc_fdo_dll_optimized",
+# Finds lib/ through ../lib, like Clang's resource directory.
+cc_binary(
+    name = "bin/windows_msvc_fdo_tool",
     testonly = True,
-    profile = ":fdo_optimize_indexed_profile",
+    srcs = ["profile_main.cc"],
+    data = [":windows_msvc_fdo_lib"],
     tags = ["manual"],
-    target = ":windows_msvc_fdo_dll_driver",
     target_compatible_with = [
         "@llvm//constraints/windows/abi:msvc",
         "@platforms//os:windows",
     ],
 )
 
-windows_msvc_fdo_dll_binary_test(
-    name = "windows_msvc_fdo_dll_binary_test",
-    expected_basename = "windows_msvc_fdo_dll_optimized.exe",
-    expected_short_path_suffix = "windows_msvc_fdo_dll_optimized.fdo/windows_msvc_fdo_dll_optimized.exe",
-    expected_siblings = [
-        "plugins",
-        "windows_add.dll",
-        "windows_explicit_def.dll",
-        "work.pyd",
-    ],
-    tags = [
-        "analysis",
-        "manual",
-    ],
-    target_under_test = "windows_msvc_fdo_dll_optimized",
-)
-
-llvm_fdo_binary(
-    name = "fdo",
-    testonly = True,
-    profile = ":fdo_optimize_indexed_profile",
-    tags = ["manual"],
-    target = "//fdo:windows_subpkg_app",
-    target_compatible_with = ["@platforms//os:windows"],
-)
-
-windows_msvc_fdo_dll_binary_test(
-    name = "windows_msvc_fdo_subpkg_binary_test",
-    expected_basename = "fdo.exe",
-    expected_runfiles = ["fdo/FDO.exe"],
-    expected_short_path_suffix = "fdo.fdo/fdo.exe",
-    expected_siblings = [
-        "alias.ini",
-        "lib",
-        "root_alias.ini",
-        "settings.ini",
-        "source_settings.ini",
-    ],
-    tags = [
-        "analysis",
-        "manual",
-    ],
-    target_under_test = ":fdo",
-)
-
-windows_mingw_fdo_dll_binary_test(
-    name = "windows_mingw_fdo_subpkg_binary_test",
-    expected_basename = "fdo.exe",
-    expected_runfiles = ["fdo/FDO.exe"],
-    expected_short_path_suffix = "fdo.fdo/fdo.exe",
-    expected_siblings = [
-        "alias.ini",
-        "lib",
-        "root_alias.ini",
-        "settings.ini",
-        "source_settings.ini",
-    ],
-    tags = [
-        "analysis",
-        "manual",
-    ],
-    target_under_test = ":fdo",
-)
-
-llvm_fdo_binary(
-    name = "windows_fdo_bin_release",
-    testonly = True,
-    profile = ":fdo_optimize_indexed_profile",
-    tags = ["manual"],
-    target = "//fdo:bin/frontend",
-    target_compatible_with = ["@platforms//os:windows"],
-)
-
-windows_msvc_fdo_dll_binary_test(
-    name = "windows_msvc_fdo_bin_binary_test",
-    expected_basename = "windows_fdo_bin_release.exe",
-    expected_short_path_suffix = "windows_fdo_bin_release.fdo/bin/windows_fdo_bin_release.exe",
-    expected_siblings = [
-        "../lib",
-        "alias.ini",
-    ],
-    tags = [
-        "analysis",
-        "manual",
-    ],
-    target_under_test = ":windows_fdo_bin_release",
-)
-
 llvm_fdo_profile(
-    name = "windows_fdo_bin_training",
+    name = "windows_msvc_fdo_bin_training",
     testonly = True,
-    program = "//fdo:bin/frontend",
+    program = ":bin/windows_msvc_fdo_tool",
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [
+        "@llvm//constraints/windows/abi:msvc",
+        "@platforms//os:windows",
+    ],
     workloads = [":windows_msvc_fdo_dll_workload"],
 )
 
 windows_msvc_fdo_dll_training_test(
     name = "windows_msvc_fdo_bin_training_test",
-    expected_executable_basename = "frontend.exe",
+    expected_executable_basename = "windows_msvc_fdo_tool.exe",
     expected_siblings = ["../lib"],
     tags = [
         "analysis",
         "manual",
     ],
-    target_under_test = ":windows_fdo_bin_training",
+    target_under_test = ":windows_msvc_fdo_bin_training",
 )
 
 windows_msvc_fdo_dll_training_test(
@@ -2562,16 +2473,12 @@ test_suite(
         name + "_test"
         for name, _, _, _ in _WINDOWS_MSVC_ARTIFACT_CONFIGS
     ] + [
-        ":windows_mingw_fdo_subpkg_binary_test",
         ":windows_msvc_cs_fdo_instrument_test",
         ":windows_msvc_cs_fdo_optimize_test",
-        ":windows_msvc_fdo_bin_binary_test",
         ":windows_msvc_fdo_bin_training_test",
-        ":windows_msvc_fdo_dll_binary_test",
         ":windows_msvc_fdo_dll_training_test",
         ":windows_msvc_fdo_instrument_frontend_test",
         ":windows_msvc_fdo_instrument_temporal_test",
-        ":windows_msvc_fdo_subpkg_binary_test",
     ],
 )
 

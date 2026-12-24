@@ -8,55 +8,6 @@ visibility("private")
 
 _RUNNER = Label("//rules/private/fdo:runner_type")
 
-WINDOWS_CONSTRAINT_ATTR = attr.label(default = "@platforms//os:windows")
-
-def _runfiles_path(ctx, path):
-    return path[3:] if path.startswith("../") else ctx.workspace_name + "/" + path
-
-def adjacent_runtime_files(ctx, target, executable):
-    """Return the runfiles that a Windows executable finds relative to itself.
-
-    An executable in a bin directory also finds the sibling lib directory,
-    as Clang does for its resource directory.
-
-    Args:
-        ctx: Rule context carrying the private _windows constraint attribute.
-        target: Configured target owning executable and its default runfiles.
-        executable: Executable File whose runfiles tree is searched.
-
-    Returns:
-        Pair of the executable's path relative to a staging root and the
-        (path, File) runfiles under that root, excluding executable, in
-        increasing precedence. Off Windows, the list is empty.
-    """
-    if not ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo]):
-        return executable.basename, []
-    runfiles = target[DefaultInfo].default_runfiles
-    if not runfiles:
-        return executable.basename, []
-    directory = _runfiles_path(ctx, executable.short_path)[:-len(executable.basename)]
-    parent, _, name = directory[:-1].rpartition("/")
-    lib = parent.lower() + "/lib/"
-    siblings = []
-    lib_files = []
-
-    # Windows resolves paths case-insensitively. Later entries replace
-    # earlier ones, as in Bazel's runfiles tree.
-    for path, f in (
-        [(_runfiles_path(ctx, s.path), s.target_file) for s in runfiles.symlinks.to_list()] +
-        [(_runfiles_path(ctx, x.short_path), x) for x in runfiles.files.to_list()] +
-        [(s.path, s.target_file) for s in runfiles.root_symlinks.to_list()]
-    ):
-        if f == executable:
-            continue
-        if path.lower().startswith(directory.lower()):
-            siblings.append((path[len(directory):], f))
-        elif (path.lower() + "/").startswith(lib):
-            lib_files.append((path[len(parent) + 1:], f))
-    if name.lower() == "bin" and lib_files:
-        return name + "/" + executable.basename, [(name + "/" + p, f) for p, f in siblings] + lib_files
-    return executable.basename, siblings
-
 _TargetInfo = provider(
     doc = "Target settings used to check training and profile use.",
     fields = {
@@ -89,11 +40,19 @@ def _collect_profiles_impl(ctx):
         if library.label not in program[_TargetInfo].libraries:
             fail("%s must list %s in dynamic_deps" % (program.label, library.label))
 
-    # Isolated Windows training actions only stage program runfiles under
-    # <exe>.runfiles/, so also pass those already at their adjacent path.
-    exe_path, entries = adjacent_runtime_files(ctx, program, ctx.executable.program)
-    root = ctx.executable.program.path[:-len(exe_path)].lower()
-    runtime_files = [f for path, f in entries if f.path.lower() == root + path.lower()]
+    # Isolated Windows training actions stage program runfiles only under
+    # <exe>.runfiles/, so also pass those built next to the executable, and
+    # in ../lib for a bin/ tool such as Clang.
+    runtime_files = []
+    runfiles = program[DefaultInfo].default_runfiles
+    if runfiles and ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo]):
+        exe_dir = ctx.executable.program.dirname.lower()
+        prefixes = (exe_dir + "/", exe_dir.removesuffix("/bin") + "/lib/") if exe_dir.endswith("/bin") else (exe_dir + "/",)
+        runtime_files = [
+            f
+            for f in runfiles.files.to_list() + [s.target_file for s in runfiles.symlinks.to_list() + runfiles.root_symlinks.to_list()]
+            if f != ctx.executable.program and (f.path.lower() + "/").startswith(prefixes)
+        ]
 
     # Keep images separate (%m). Temporal profiles cannot merge at runtime,
     # so separate processes of the same image must also write distinct files.
@@ -138,7 +97,7 @@ collect_profiles = rule(
         ),
         "workloads": attr.label_list(mandatory = True, allow_empty = False, providers = [WorkloadInfo]),
         "_instrumentation": attr.label(default = "//config:fdo_instrumentation"),
-        "_windows": WINDOWS_CONSTRAINT_ATTR,
+        "_windows": attr.label(default = "@platforms//os:windows"),
     },
     provides = [RawProfilesInfo],
     toolchains = [_RUNNER],

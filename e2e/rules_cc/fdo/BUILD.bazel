@@ -1,5 +1,4 @@
 load("@bazel_features//:features.bzl", "bazel_features")
-load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//:defs.bzl", "exec_test")
 load("@llvm//rules/experimental:llvm_fdo_binary.bzl", "llvm_fdo_binary")
@@ -13,7 +12,6 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//:fdo_optimize_test.bzl", "windows_runfiles")
 load(":bolt_tests.bzl", "bolt_tests")
 load(":cs_fdo_tests.bzl", "cs_fdo_tests")
 load(":failure_test.bzl", "failure_test")
@@ -420,74 +418,6 @@ llvm_fdo_binary(
         ("startup", "twice,first,second", _COMPATIBLE),
     ]
 ]
-
-write_file(
-    name = "windows_subpkg_main",
-    out = "windows_subpkg_main.cc",
-    content = ["int main() { return 0; }"],
-)
-
-write_file(
-    name = "windows_subpkg_settings",
-    out = "settings.ini",
-    content = ["mode=test"],
-)
-
-# Shares the wrapper's executable name case-insensitively.
-cc_binary(
-    name = "FDO",
-    srcs = [":windows_subpkg_main"],
-    tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
-)
-
-copy_to_directory(
-    name = "windows_subpkg_lib",
-    srcs = [":windows_subpkg_settings"],
-    out = "lib",
-    tags = ["manual"],
-)
-
-windows_runfiles(
-    name = "windows_subpkg_runfiles",
-    src = "source_settings.ini",
-    root_symlinks = ["fdo/root_alias.ini"],
-    symlinks = [
-        "fdo/alias.ini",
-        "fdo/Bin/alias.ini",
-        # Under the lib directory.
-        "fdo/lib/settings.ini",
-    ],
-    tags = ["manual"],
-)
-
-cc_binary(
-    name = "windows_subpkg_app",
-    srcs = [":windows_subpkg_main"],
-    data = [
-        "source_settings.ini",
-        ":FDO",
-        ":windows_subpkg_lib",
-        ":windows_subpkg_runfiles",
-        ":windows_subpkg_settings",
-    ],
-    tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
-    visibility = ["//:__pkg__"],
-)
-
-# Finds lib/ through ../lib, like Clang's resource directory.
-cc_binary(
-    name = "bin/frontend",
-    srcs = [":windows_subpkg_main"],
-    data = [
-        ":windows_subpkg_lib",
-        ":windows_subpkg_runfiles",
-    ],
-    tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
-    visibility = ["//:__pkg__"],
-)
 
 cs_fdo_tests(
     compatible = _COMPATIBLE,

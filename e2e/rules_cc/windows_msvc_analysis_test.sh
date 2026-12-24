@@ -88,10 +88,8 @@ expect_failure \
 fdo_analysis_targets=(
   //:fdo_optimize_test
   //:windows_msvc_cs_fdo_instrument_test
-  //:windows_mingw_fdo_subpkg_binary_test
-  //:windows_msvc_fdo_dll_binary_test
+  //:windows_msvc_fdo_bin_training_test
   //:windows_msvc_fdo_dll_training_test
-  //:windows_msvc_fdo_subpkg_binary_test
   //:windows_msvc_fdo_instrument_frontend_test
   //:windows_msvc_fdo_instrument_temporal_test
 )

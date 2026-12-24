@@ -32,7 +32,6 @@ bzl_library(
     srcs = ["llvm_fdo_binary.bzl"],
     visibility = ["//rules/experimental:__pkg__"],
     deps = [
-        ":collect_profiles",
         ":optimization",
         ":transitions",
     ],

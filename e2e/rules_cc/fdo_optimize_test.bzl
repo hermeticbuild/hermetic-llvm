@@ -138,72 +138,6 @@ _fdo_train_actions_aspect = aspect(
     attr_aspects = ["collection"],
 )
 
-def _msvc_fdo_dll_binary_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
-    exe = target[DefaultInfo].files_to_run.executable
-    if exe.basename != ctx.attr.expected_basename:
-        fail("expected wrapper executable basename %r, got %r (%s)" % (ctx.attr.expected_basename, exe.basename, exe.path))
-    if not exe.short_path.endswith(ctx.attr.expected_short_path_suffix):
-        fail("expected wrapper short_path ending with %r, got %r" % (ctx.attr.expected_short_path_suffix, exe.short_path))
-    files = target[DefaultInfo].files.to_list()
-    if files != [exe]:
-        fail("expected DefaultInfo.files to hold only %s, got %s" % (exe.path, [f.path for f in files]))
-    outputs = {}
-    for action in analysistest.target_actions(env):
-        for output in action.outputs.to_list():
-            if output.path.lower() in outputs:
-                fail("%s and %s collide on Windows" % (outputs[output.path.lower()], output.path))
-            outputs[output.path.lower()] = output.path
-    for key, path in outputs.items():
-        parts = key.split("/")
-        for i in range(1, len(parts)):
-            if "/".join(parts[:i]) in outputs:
-                fail("%s is under output %s" % (path, outputs["/".join(parts[:i])]))
-    expected = [paths.normalize(paths.join(exe.dirname, name)) for name in ctx.attr.expected_siblings]
-    staged = {f.path: f for f in target[OutputGroupInfo].additional_runfiles.to_list()}
-    for path in [exe.path] + expected:
-        if path not in staged:
-            fail("additional_runfiles output group missing %s (found %s)" % (path, sorted(staged)))
-    for label, runfiles in (
-        ("default_runfiles", target[DefaultInfo].default_runfiles),
-        ("data_runfiles", target[DefaultInfo].data_runfiles),
-    ):
-        short_paths = {}
-        for f in runfiles.files.to_list():
-            short_paths.setdefault(f.short_path, []).append(f.path)
-        for f in staged.values():
-            if short_paths.get(f.short_path) != [f.path]:
-                fail("%s must hold only %s at %s, got %s" % (label, f.path, f.short_path, short_paths.get(f.short_path)))
-        for short_path in ctx.attr.expected_runfiles:
-            if short_path not in short_paths:
-                fail("%s missing original runfile %s" % (label, short_path))
-    return analysistest.end(env)
-
-windows_msvc_fdo_dll_binary_test = analysistest.make(
-    _msvc_fdo_dll_binary_test_impl,
-    attrs = {
-        "expected_basename": attr.string(mandatory = True),
-        "expected_runfiles": attr.string_list(),
-        "expected_short_path_suffix": attr.string(mandatory = True),
-        "expected_siblings": attr.string_list(mandatory = True),
-    },
-    config_settings = _WINDOWS_MSVC_SETTINGS,
-)
-
-windows_mingw_fdo_dll_binary_test = analysistest.make(
-    _msvc_fdo_dll_binary_test_impl,
-    attrs = {
-        "expected_basename": attr.string(mandatory = True),
-        "expected_runfiles": attr.string_list(),
-        "expected_short_path_suffix": attr.string(mandatory = True),
-        "expected_siblings": attr.string_list(mandatory = True),
-    },
-    config_settings = {
-        "//command_line_option:platforms": str(Label("@llvm//platforms:windows_x86_64")),
-    },
-)
-
 def _msvc_fdo_dll_training_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
@@ -251,26 +185,4 @@ windows_msvc_cs_fdo_instrument_test = analysistest.make(
         "//command_line_option:compilation_mode": "opt",
         "//command_line_option:cs_fdo_instrument": "cs_fdo_out",
     }),
-)
-
-def _windows_runfiles_impl(ctx):
-    src = ctx.file.src
-
-    # A second file at src's short_path, like cc_binary's copy of an imported DLL.
-    copy = ctx.actions.declare_file(src.basename)
-    ctx.actions.symlink(output = copy, target_file = src)
-    return [DefaultInfo(runfiles = ctx.runfiles(
-        [src, copy],
-        symlinks = {path: src for path in ctx.attr.symlinks},
-        root_symlinks = {ctx.workspace_name + "/" + path: src for path in ctx.attr.root_symlinks},
-    ))]
-
-windows_runfiles = rule(
-    implementation = _windows_runfiles_impl,
-    doc = "Runfiles mapping src to other paths, relative to the main repository.",
-    attrs = {
-        "root_symlinks": attr.string_list(),
-        "src": attr.label(allow_single_file = True, mandatory = True),
-        "symlinks": attr.string_list(),
-    },
 )

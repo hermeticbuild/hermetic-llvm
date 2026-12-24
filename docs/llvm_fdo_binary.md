@@ -26,15 +26,10 @@ cs_profile for the post-inlining counts. The resulting executable preserves
 the original runfiles and run environment. The fdo_profile and, when present,
 cs_fdo_profile output groups expose the indexed files separately.
 
-On Windows, files such as DLLs next to the target's executable are staged
-next to the optimized executable, together with the sibling lib directory
-of an executable in a bin directory. A genrule that runs it through $(execpath)
-does not see its runfiles, so list a filegroup selecting the
-additional_runfiles output group in tools as well.
-
-On Linux, bazel run can fail if the linked executable searches for shared
-libraries in the original target's runfiles tree. Package the libraries
-from this wrapper's runfiles at paths the executable can resolve.
+On Linux and Windows, bazel run can fail if the linked executable searches
+for shared libraries or DLLs in the original target's directory or runfiles
+tree. Package the libraries from this wrapper's runfiles at paths the
+executable can resolve.
 
 **ATTRIBUTES**
 

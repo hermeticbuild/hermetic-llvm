@@ -152,28 +152,9 @@ and has its own platform and link requirements.
   Workload arguments apply only to training. Supply run arguments
   explicitly. For shared library lookup, see
   [Packaging optimized Linux executables](#packaging-optimized-linux-executables).
-* On Windows, files such as DLLs next to the target's executable are staged
-  next to the optimized executable. A genrule that runs it through
-  `$(execpath)` does not see its runfiles, so list a filegroup selecting the
-  `additional_runfiles` output group in `tools` in place of the DLL labels:
-
-  ```starlark
-  filegroup(
-      name = "optimized_runtime",
-      srcs = [":optimized"],
-      output_group = "additional_runfiles",
-  )
-
-  genrule(
-      name = "packed",
-      outs = ["packed.txt"],
-      cmd_bat = "$(execpath :optimized) > $@",
-      tools = [
-          ":optimized",
-          ":optimized_runtime",
-      ],
-  )
-  ```
+  On Windows, the wrapper's executable is created in its own package without
+  the DLLs next to the original executable, so `bazel run` needs them beside
+  the wrapper or packaged from its runfiles, as for Linux shared libraries.
 
 ### Train a shared library
 
