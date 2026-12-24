@@ -13,14 +13,20 @@ def optimized_target(ctx):
     require_features(target, ["fdo_optimize", "cs_fdo_optimize"] if ctx.attr.native_cs_profile else ["fdo_optimize"])
     return target
 
-def profile_output_groups(ctx):
-    """Expose the indexed inputs separately so reuse preserves native CSFDO."""
+def profile_output_groups(ctx, **groups):
+    """Expose the indexed inputs separately so reuse preserves native CSFDO.
+
+    Args:
+        ctx: The FDO rule context.
+        **groups: Additional output groups to expose.
+
+    Returns:
+        OutputGroupInfo with the profile groups and groups.
+    """
+    groups["fdo_profile"] = [ctx.file.profdata]
     if ctx.file.cs_profdata:
-        return OutputGroupInfo(
-            fdo_profile = [ctx.file.profdata],
-            cs_fdo_profile = [ctx.file.cs_profdata],
-        )
-    return OutputGroupInfo(fdo_profile = [ctx.file.profdata])
+        groups["cs_fdo_profile"] = [ctx.file.cs_profdata]
+    return OutputGroupInfo(**groups)
 
 # The wrappers accept files. Only the private rules see native profile labels.
 FDO_MACRO_ATTRS = {

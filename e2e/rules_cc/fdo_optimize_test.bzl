@@ -145,6 +145,13 @@ def _msvc_fdo_dll_binary_test_impl(ctx):
         fail("expected wrapper executable basename %r, got %r (%s)" % (ctx.attr.expected_basename, exe.basename, exe.path))
     if not exe.short_path.endswith(ctx.attr.expected_short_path_suffix):
         fail("expected wrapper short_path ending with %r, got %r" % (ctx.attr.expected_short_path_suffix, exe.short_path))
+    files = target[DefaultInfo].files.to_list()
+    if files != [exe]:
+        fail("expected DefaultInfo.files to hold only %s, got %s" % (exe.path, [f.path for f in files]))
+    staged = {f.basename: True for f in target[OutputGroupInfo].additional_runfiles.to_list() if f.dirname == exe.dirname}
+    for name in [exe.basename] + ctx.attr.expected_siblings:
+        if name not in staged:
+            fail("additional_runfiles output group missing %s next to %s (found %s)" % (name, exe.path, sorted(staged)))
     for label, runfiles in (
         ("default_runfiles", target[DefaultInfo].default_runfiles),
         ("data_runfiles", target[DefaultInfo].data_runfiles),
