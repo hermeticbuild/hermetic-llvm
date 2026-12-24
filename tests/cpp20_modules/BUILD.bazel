@@ -40,8 +40,10 @@ cc_test(
 )
 
 # Requires the source-built Clang with clang-module-source-spelling.patch.
-cc_test(
+# Bazel 8 rejects additional_compiler_inputs on cc_test even for manual targets.
+cc_library(
     name = "source_spelling_test",
+    testonly = True,
     srcs = ["source_spelling_test.cc"],
     # The self-overlay can make Clang reopen the header by absolute path at import.
     additional_compiler_inputs = [
