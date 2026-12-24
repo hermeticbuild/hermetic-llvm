@@ -2463,6 +2463,9 @@ windows_msvc_fdo_dll_binary_test(
     expected_runfiles = ["fdo/FDO.exe"],
     expected_short_path_suffix = "fdo.fdo/fdo.exe",
     expected_siblings = [
+        "alias.ini",
+        "lib",
+        "root_alias.ini",
         "settings.ini",
         "source_settings.ini",
     ],
@@ -2479,6 +2482,9 @@ windows_mingw_fdo_dll_binary_test(
     expected_runfiles = ["fdo/FDO.exe"],
     expected_short_path_suffix = "fdo.fdo/fdo.exe",
     expected_siblings = [
+        "alias.ini",
+        "lib",
+        "root_alias.ini",
         "settings.ini",
         "source_settings.ini",
     ],
@@ -2487,6 +2493,50 @@ windows_mingw_fdo_dll_binary_test(
         "manual",
     ],
     target_under_test = ":fdo",
+)
+
+llvm_fdo_binary(
+    name = "windows_fdo_bin_release",
+    testonly = True,
+    profile = ":fdo_optimize_indexed_profile",
+    tags = ["manual"],
+    target = "//fdo:bin/frontend",
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+windows_msvc_fdo_dll_binary_test(
+    name = "windows_msvc_fdo_bin_binary_test",
+    expected_basename = "windows_fdo_bin_release.exe",
+    expected_short_path_suffix = "windows_fdo_bin_release.fdo/bin/windows_fdo_bin_release.exe",
+    expected_siblings = [
+        "../lib",
+        "alias.ini",
+    ],
+    tags = [
+        "analysis",
+        "manual",
+    ],
+    target_under_test = ":windows_fdo_bin_release",
+)
+
+llvm_fdo_profile(
+    name = "windows_fdo_bin_training",
+    testonly = True,
+    program = "//fdo:bin/frontend",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+    workloads = [":windows_msvc_fdo_dll_workload"],
+)
+
+windows_msvc_fdo_dll_training_test(
+    name = "windows_msvc_fdo_bin_training_test",
+    expected_executable_basename = "frontend.exe",
+    expected_siblings = ["../lib"],
+    tags = [
+        "analysis",
+        "manual",
+    ],
+    target_under_test = ":windows_fdo_bin_training",
 )
 
 windows_msvc_fdo_dll_training_test(
@@ -2515,6 +2565,8 @@ test_suite(
         ":windows_mingw_fdo_subpkg_binary_test",
         ":windows_msvc_cs_fdo_instrument_test",
         ":windows_msvc_cs_fdo_optimize_test",
+        ":windows_msvc_fdo_bin_binary_test",
+        ":windows_msvc_fdo_bin_training_test",
         ":windows_msvc_fdo_dll_binary_test",
         ":windows_msvc_fdo_dll_training_test",
         ":windows_msvc_fdo_instrument_frontend_test",

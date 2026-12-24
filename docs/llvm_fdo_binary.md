@@ -27,7 +27,8 @@ the original runfiles and run environment. The fdo_profile and, when present,
 cs_fdo_profile output groups expose the indexed files separately.
 
 On Windows, files such as DLLs next to the target's executable are staged
-next to the optimized executable. A genrule that runs it through $(execpath)
+next to the optimized executable, together with the sibling lib directory
+of an executable in a bin directory. A genrule that runs it through $(execpath)
 does not see its runfiles, so list a filegroup selecting the
 additional_runfiles output group in tools as well.
 

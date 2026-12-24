@@ -1,5 +1,6 @@
 """Checks native FDO profile arguments and inputs on ThinLTO actions."""
 
+load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 
 def _is_raw_assembly(action):
@@ -154,28 +155,28 @@ def _msvc_fdo_dll_binary_test_impl(ctx):
             if output.path.lower() in outputs:
                 fail("%s and %s collide on Windows" % (outputs[output.path.lower()], output.path))
             outputs[output.path.lower()] = output.path
-    prefix = exe.dirname + "/"
-    staged = {f.path[len(prefix):]: True for f in target[OutputGroupInfo].additional_runfiles.to_list() if f.path.startswith(prefix)}
-    for name in [exe.basename] + ctx.attr.expected_siblings:
-        if name not in staged:
-            fail("additional_runfiles output group missing %s next to %s (found %s)" % (name, exe.path, sorted(staged)))
+    for key, path in outputs.items():
+        parts = key.split("/")
+        for i in range(1, len(parts)):
+            if "/".join(parts[:i]) in outputs:
+                fail("%s is under output %s" % (path, outputs["/".join(parts[:i])]))
+    expected = [paths.normalize(paths.join(exe.dirname, name)) for name in ctx.attr.expected_siblings]
+    staged = {f.path: f for f in target[OutputGroupInfo].additional_runfiles.to_list()}
+    for path in [exe.path] + expected:
+        if path not in staged:
+            fail("additional_runfiles output group missing %s (found %s)" % (path, sorted(staged)))
     for label, runfiles in (
         ("default_runfiles", target[DefaultInfo].default_runfiles),
         ("data_runfiles", target[DefaultInfo].data_runfiles),
     ):
-        seen_short_paths = {}
-        adjacent = {}
+        short_paths = {}
         for f in runfiles.files.to_list():
-            if f.short_path in seen_short_paths and seen_short_paths[f.short_path] != f:
-                fail("%s has colliding short_path %s: %s vs %s" % (label, f.short_path, seen_short_paths[f.short_path].path, f.path))
-            seen_short_paths[f.short_path] = f
-            if f.path.startswith(prefix):
-                adjacent[f.path[len(prefix):]] = True
-        for name in ctx.attr.expected_siblings:
-            if name not in adjacent:
-                fail("%s missing sibling %s next to %s (found %s)" % (label, name, exe.path, sorted(adjacent)))
+            short_paths.setdefault(f.short_path, []).append(f.path)
+        for f in staged.values():
+            if short_paths.get(f.short_path) != [f.path]:
+                fail("%s must hold only %s at %s, got %s" % (label, f.path, f.short_path, short_paths.get(f.short_path)))
         for short_path in ctx.attr.expected_runfiles:
-            if short_path not in seen_short_paths:
+            if short_path not in short_paths:
                 fail("%s missing original runfile %s" % (label, short_path))
     return analysistest.end(env)
 
@@ -216,7 +217,7 @@ def _msvc_fdo_dll_training_test_impl(ctx):
     exe_dir = exe.rpartition("/")[0]
     input_paths = {f.path: True for f in action.inputs.to_list()}
     for name in ctx.attr.expected_siblings:
-        expected_path = exe_dir + "/" + name
+        expected_path = paths.normalize(paths.join(exe_dir, name))
         if expected_path not in input_paths:
             fail("FdoTrain action missing direct sibling input %s (inputs: %s)" % (expected_path, sorted(input_paths)))
     return analysistest.end(env)
@@ -250,4 +251,26 @@ windows_msvc_cs_fdo_instrument_test = analysistest.make(
         "//command_line_option:compilation_mode": "opt",
         "//command_line_option:cs_fdo_instrument": "cs_fdo_out",
     }),
+)
+
+def _windows_runfiles_impl(ctx):
+    src = ctx.file.src
+
+    # A second file at src's short_path, like cc_binary's copy of an imported DLL.
+    copy = ctx.actions.declare_file(src.basename)
+    ctx.actions.symlink(output = copy, target_file = src)
+    return [DefaultInfo(runfiles = ctx.runfiles(
+        [src, copy],
+        symlinks = {path: src for path in ctx.attr.symlinks},
+        root_symlinks = {ctx.workspace_name + "/" + path: src for path in ctx.attr.root_symlinks},
+    ))]
+
+windows_runfiles = rule(
+    implementation = _windows_runfiles_impl,
+    doc = "Runfiles mapping src to other paths, relative to the main repository.",
+    attrs = {
+        "root_symlinks": attr.string_list(),
+        "src": attr.label(allow_single_file = True, mandatory = True),
+        "symlinks": attr.string_list(),
+    },
 )
