@@ -7,12 +7,15 @@ EXPECTED_SYMBOLIZED_FRAME="^ *#[0-9]+ 0x[0-9a-f]+ in main[ +]"
 
 # compiler-rt expands %p and %b in the symbolizer path, so run from its directory.
 SYMBOLIZER_DIR=.
-if [[ -n "${ASAN_SYMBOLIZER_PATH:-}" ]]; then
-  SYMBOLIZER="$(rlocation "$ASAN_SYMBOLIZER_PATH")"
-  [[ -x "$SYMBOLIZER" ]] || { echo >&2 "cannot find $ASAN_SYMBOLIZER_PATH in runfiles"; exit 1; }
+if [[ -n "${ASAN_SYMBOLIZER_RUNFILE:-}" ]]; then
+  SYMBOLIZER="$(rlocation "$ASAN_SYMBOLIZER_RUNFILE")" && [[ -x "$SYMBOLIZER" ]] || { echo >&2 "cannot find $ASAN_SYMBOLIZER_RUNFILE in runfiles"; exit 1; }
   SYMBOLIZER_DIR="${SYMBOLIZER%/*}"
   export ASAN_SYMBOLIZER_PATH="./${SYMBOLIZER##*/}"
 fi
+# The assertion below needs the default frame format; the last option wins.
+export ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}stack_trace_format=DEFAULT"
+
+[[ $BIN == /* ]] || BIN=$PWD/$BIN # the cd below must not invalidate it
 
 echo "Using binary: ${BIN}"
 ls -l "${BIN}" 2>/dev/null || true

@@ -1405,13 +1405,13 @@ exec_test(
     }),
     env = select({
         "@platforms//os:macos": {
-            "ASAN_SYMBOLIZER_PATH": "$(rlocationpath @llvm//tools:llvm-symbolizer)",
+            "ASAN_SYMBOLIZER_RUNFILE": "$(rlocationpath @llvm//tools:llvm-symbolizer)",
             "BINARY": "$(rlocationpath :asan_fail)",
         },
         "@platforms//os:linux": {
             "BINARY": "$(rlocationpath :asan_fail)",
         } if _ASAN_INTERNAL_SYMBOLIZER_SUPPORTED else {
-            "ASAN_SYMBOLIZER_PATH": "$(rlocationpath @llvm//tools:llvm-symbolizer)",
+            "ASAN_SYMBOLIZER_RUNFILE": "$(rlocationpath @llvm//tools:llvm-symbolizer)",
             "BINARY": "$(rlocationpath :asan_fail)",
         },
         "//conditions:default": {"BINARY": "$(rlocationpath :asan_fail)"},
