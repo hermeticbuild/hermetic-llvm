@@ -148,7 +148,14 @@ def _msvc_fdo_dll_binary_test_impl(ctx):
     files = target[DefaultInfo].files.to_list()
     if files != [exe]:
         fail("expected DefaultInfo.files to hold only %s, got %s" % (exe.path, [f.path for f in files]))
-    staged = {f.basename: True for f in target[OutputGroupInfo].additional_runfiles.to_list() if f.dirname == exe.dirname}
+    outputs = {}
+    for action in analysistest.target_actions(env):
+        for output in action.outputs.to_list():
+            if output.path.lower() in outputs:
+                fail("%s and %s collide on Windows" % (outputs[output.path.lower()], output.path))
+            outputs[output.path.lower()] = output.path
+    prefix = exe.dirname + "/"
+    staged = {f.path[len(prefix):]: True for f in target[OutputGroupInfo].additional_runfiles.to_list() if f.path.startswith(prefix)}
     for name in [exe.basename] + ctx.attr.expected_siblings:
         if name not in staged:
             fail("additional_runfiles output group missing %s next to %s (found %s)" % (name, exe.path, sorted(staged)))
@@ -162,17 +169,21 @@ def _msvc_fdo_dll_binary_test_impl(ctx):
             if f.short_path in seen_short_paths and seen_short_paths[f.short_path] != f:
                 fail("%s has colliding short_path %s: %s vs %s" % (label, f.short_path, seen_short_paths[f.short_path].path, f.path))
             seen_short_paths[f.short_path] = f
-            if f.dirname == exe.dirname:
-                adjacent[f.basename] = True
+            if f.path.startswith(prefix):
+                adjacent[f.path[len(prefix):]] = True
         for name in ctx.attr.expected_siblings:
             if name not in adjacent:
                 fail("%s missing sibling %s next to %s (found %s)" % (label, name, exe.path, sorted(adjacent)))
+        for short_path in ctx.attr.expected_runfiles:
+            if short_path not in seen_short_paths:
+                fail("%s missing original runfile %s" % (label, short_path))
     return analysistest.end(env)
 
 windows_msvc_fdo_dll_binary_test = analysistest.make(
     _msvc_fdo_dll_binary_test_impl,
     attrs = {
         "expected_basename": attr.string(mandatory = True),
+        "expected_runfiles": attr.string_list(),
         "expected_short_path_suffix": attr.string(mandatory = True),
         "expected_siblings": attr.string_list(mandatory = True),
     },
@@ -183,6 +194,7 @@ windows_mingw_fdo_dll_binary_test = analysistest.make(
     _msvc_fdo_dll_binary_test_impl,
     attrs = {
         "expected_basename": attr.string(mandatory = True),
+        "expected_runfiles": attr.string_list(),
         "expected_short_path_suffix": attr.string(mandatory = True),
         "expected_siblings": attr.string_list(mandatory = True),
     },

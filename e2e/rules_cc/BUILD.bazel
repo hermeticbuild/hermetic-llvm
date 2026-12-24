@@ -1,4 +1,5 @@
 load("@bazel_features//:features.bzl", "bazel_features")
+load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_transition_filegroup")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//:defs.bzl", "exec_test")
@@ -2366,11 +2367,21 @@ cc_shared_library(
     deps = [":cxx_shared_library_lib"],
 )
 
+copy_to_directory(
+    name = "windows_msvc_fdo_plugins",
+    srcs = [":windows_add.dll"],
+    out = "plugins",
+    tags = ["manual"],
+)
+
 cc_binary(
     name = "windows_msvc_fdo_dll_driver",
     testonly = True,
     srcs = ["profile_main.cc"],
-    data = [":windows_explicit_def.dll"],
+    data = [
+        ":windows_explicit_def.dll",
+        ":windows_msvc_fdo_plugins",
+    ],
     dynamic_deps = [":windows_msvc_fdo_pyd"],
     tags = ["manual"],
     target_compatible_with = [
@@ -2425,6 +2436,7 @@ windows_msvc_fdo_dll_binary_test(
     expected_basename = "windows_msvc_fdo_dll_optimized.exe",
     expected_short_path_suffix = "windows_msvc_fdo_dll_optimized.fdo/windows_msvc_fdo_dll_optimized.exe",
     expected_siblings = [
+        "plugins",
         "windows_add.dll",
         "windows_explicit_def.dll",
         "work.pyd",
@@ -2448,8 +2460,12 @@ llvm_fdo_binary(
 windows_msvc_fdo_dll_binary_test(
     name = "windows_msvc_fdo_subpkg_binary_test",
     expected_basename = "fdo.exe",
+    expected_runfiles = ["fdo/FDO.exe"],
     expected_short_path_suffix = "fdo.fdo/fdo.exe",
-    expected_siblings = ["settings.ini"],
+    expected_siblings = [
+        "settings.ini",
+        "source_settings.ini",
+    ],
     tags = [
         "analysis",
         "manual",
@@ -2460,8 +2476,12 @@ windows_msvc_fdo_dll_binary_test(
 windows_mingw_fdo_dll_binary_test(
     name = "windows_mingw_fdo_subpkg_binary_test",
     expected_basename = "fdo.exe",
+    expected_runfiles = ["fdo/FDO.exe"],
     expected_short_path_suffix = "fdo.fdo/fdo.exe",
-    expected_siblings = ["settings.ini"],
+    expected_siblings = [
+        "settings.ini",
+        "source_settings.ini",
+    ],
     tags = [
         "analysis",
         "manual",
@@ -2473,6 +2493,7 @@ windows_msvc_fdo_dll_training_test(
     name = "windows_msvc_fdo_dll_training_test",
     expected_executable_basename = "windows_msvc_fdo_dll_driver.exe",
     expected_siblings = [
+        "plugins",
         "windows_add.dll",
         "windows_explicit_def.dll",
         "work.pyd",

@@ -11,25 +11,27 @@ _RUNNER = Label("//rules/private/fdo:runner_type")
 WINDOWS_CONSTRAINT_ATTR = attr.label(default = "@platforms//os:windows")
 
 def adjacent_runtime_files(ctx, target, executable):
-    """Return regular runfiles staged alongside a Windows executable.
+    """Return the runfiles that a Windows executable finds relative to itself.
 
     Args:
         ctx: Rule context carrying the private _windows constraint attribute.
         target: Configured target owning executable and its default runfiles.
-        executable: Executable File whose directory is searched for siblings.
+        executable: Executable File whose runfiles directory is searched.
 
     Returns:
-        List of regular File objects in executable.dirname excluding executable, or [] off Windows.
+        List of (relative path, File) pairs for files and directories under
+        the executable's runfiles directory, excluding executable, or [] off Windows.
     """
     if not ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo]):
         return []
     runfiles = target[DefaultInfo].default_runfiles
     if not runfiles:
         return []
+    prefix = executable.short_path[:-len(executable.basename)]
     return [
-        f
+        (f.short_path[len(prefix):], f)
         for f in runfiles.files.to_list()
-        if f != executable and not f.is_directory and f.dirname == executable.dirname
+        if f != executable and f.short_path.startswith(prefix) and (prefix or not f.short_path.startswith("../"))
     ]
 
 _TargetInfo = provider(
@@ -65,8 +67,13 @@ def _collect_profiles_impl(ctx):
             fail("%s must list %s in dynamic_deps" % (program.label, library.label))
 
     # Isolated Windows training actions only stage program runfiles under
-    # <exe>.runfiles/, so pass sibling runtime files directly next to exe.
-    runtime_files = adjacent_runtime_files(ctx, program, ctx.executable.program)
+    # <exe>.runfiles/, so also pass those under the exe's directory directly.
+    exe_dir = ctx.executable.program.dirname + "/"
+    runtime_files = [
+        f
+        for _, f in adjacent_runtime_files(ctx, program, ctx.executable.program)
+        if f.path.startswith(exe_dir)
+    ]
 
     # Keep images separate (%m). Temporal profiles cannot merge at runtime,
     # so separate processes of the same image must also write distinct files.

@@ -431,10 +431,22 @@ write_file(
     content = ["mode=test"],
 )
 
+# Shares the wrapper's executable name case-insensitively.
+cc_binary(
+    name = "FDO",
+    srcs = [":windows_subpkg_main"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
 cc_binary(
     name = "windows_subpkg_app",
     srcs = [":windows_subpkg_main"],
-    data = [":windows_subpkg_settings"],
+    data = [
+        "source_settings.ini",
+        ":FDO",
+        ":windows_subpkg_settings",
+    ],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//:__pkg__"],
