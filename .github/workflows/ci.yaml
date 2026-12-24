@@ -567,6 +567,21 @@ jobs:
               //tests/cpp20_modules:save_temps_test
           fi
 
+      # The pinned prebuilts lack the spelling patch. Bootstrap Clang only once.
+      - name: Test C++20 module source spelling with patched Clang
+        if: matrix.os == 'ubuntu-latest' && matrix.bazel_version == '9.x'
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
+        shell: bash
+        run: |
+          bazel \
+            --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
+            --bazelrc=.bazelrc \
+            test --experimental_cpp_modules \
+            --extra_toolchains=//toolchain:all,//toolchain/bootstrap:all \
+            --//toolchain:bootstrap_stage=stage1_from_source \
+            //tests/cpp20_modules:source_spelling_test
+
       - name: Stop Bazel before saving repository cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bazel-repository-cache.outputs.cache-hit != 'true'
         env:

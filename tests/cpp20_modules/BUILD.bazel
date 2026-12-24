@@ -34,6 +34,15 @@ cc_library(
 cc_test(
     name = "geometry_test",
     srcs = ["geometry_test.cc"],
+    copts = _COPTS,
+    tags = ["manual"],
+    deps = [":geometry"],
+)
+
+# Requires the source-built Clang with clang-module-source-spelling.patch.
+cc_test(
+    name = "source_spelling_test",
+    srcs = ["source_spelling_test.cc"],
     # The self-overlay can make Clang reopen the header by absolute path at import.
     additional_compiler_inputs = [
         "system_header.h",
