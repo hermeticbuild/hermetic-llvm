@@ -86,12 +86,18 @@ def declare_config_settings_libc_aware():
         }),
         visibility = ["//visibility:public"],
     )
-    selects.config_setting_group(
+
+    # Each condition requires a different CPU. Using the last as the default
+    # preserves the resolved label even when none of the conditions match.
+    unconstrained = [
+        ":{}_{}_unconstrained".format(target_os, target_cpu)
+        for (target_os, target_cpu) in LIBC_SUPPORTED_TARGETS
+    ]
+    native.alias(
         name = "_gnu_unconstrained",
-        match_any = [
-            "{}_{}_unconstrained".format(target_os, target_cpu)
-            for (target_os, target_cpu) in LIBC_SUPPORTED_TARGETS
-        ],
+        actual = select({condition: condition for condition in unconstrained[:-1]} | {
+            "//conditions:default": unconstrained[-1],
+        }),
         visibility = ["//visibility:private"],
     )
 
