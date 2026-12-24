@@ -166,7 +166,7 @@ jobs:
             --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
             --bazelrc=.bazelrc \
             build \
-            --strategy=CopyToDirectory=linux-sandbox \
+            --strategy=CopyToDirectory=sandboxed \
             --modify_execution_info=CopyToDirectory=+no-remote \
             //:compile_in_link
 
