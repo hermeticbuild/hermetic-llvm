@@ -186,7 +186,9 @@ cc_library(
 # The driver compiles the probe inside the link call, so only the link
 # resource directory supplies its builtin headers. Local sandboxes stage that
 # directory's source as a symlink, which once left it without include/.
-# Remote execution does not show the regression (#812).
+# Remote execution does not show the regression, so CI also builds this with
+# --strategy=CopyToDirectory=linux-sandbox and
+# --modify_execution_info=CopyToDirectory=+no-remote (#812).
 cc_binary(
     name = "compile_in_link",
     srcs = ["main.cc"],
