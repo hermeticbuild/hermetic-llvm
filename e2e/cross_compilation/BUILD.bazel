@@ -290,7 +290,7 @@ QEMU_MUSL_PLATFORMS = {
     sh_test(
         name = "hello_{}_qemu_test".format(platform),
         srcs = ["run_with_binary.sh"],
-        args = ["test_hello_qemu.sh"],
+        args = ["$(rlocationpath test_hello_qemu.sh)"],
         data = [
             "test_hello_qemu.sh",
             ":hello_{}".format(platform),

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Sources the test script $1 of the test's root package, with BIN set to the
-# runfile named by the rlocationpath in $BINARY.
+# Sources the test script at the rlocationpath $1, with BIN set to the runfile
+# named by the rlocationpath in $BINARY.
 
 # --- begin runfiles.bash initialization v3 ---
 set -uo pipefail; set +e; f=bazel_tools/tools/bash/runfiles/runfiles.bash
@@ -15,6 +15,6 @@ set -e
 # --- end runfiles.bash initialization v3 ---
 
 BIN="$(rlocation "$BINARY")" && [[ -n "$BIN" ]] || { echo >&2 "cannot find $BINARY in runfiles"; exit 1; }
-script="$(rlocation "$TEST_WORKSPACE/$1")" && [[ -n "$script" ]] || { echo >&2 "cannot find $1 in runfiles"; exit 1; }
+script="$(rlocation "$1")" && [[ -n "$script" ]] || { echo >&2 "cannot find $1 in runfiles"; exit 1; }
 set +e # the script sets its own shell options
 source "$script"
