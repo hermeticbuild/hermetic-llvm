@@ -3,9 +3,57 @@ requested names and logical #line names so __builtin_FILE() on import agrees
 with __FILE__ at build time. Still normalize physical paths and relocate
 absolute inputs as usual. Distinct spellings of the same file need distinct
 input IDs so the first include does not supply the name for later ones.
-Have system-header pragmas inherit the current name rather than turning a
-physical path into a logical filename in the line table.
+Record the producer's spelling at a system-header pragma, independently of
+the importer's VFS. A rooted physical path must relocate even if a #line
+directive uses the very same string as a logical name.
 
+diff --git a/clang/include/clang/Basic/SourceManagerInternals.h b/clang/include/clang/Basic/SourceManagerInternals.h
+--- a/clang/include/clang/Basic/SourceManagerInternals.h
++++ b/clang/include/clang/Basic/SourceManagerInternals.h
+@@ -40,5 +40,12 @@ struct LineEntry {
+   /// \#line 4 "foo.c".  This is -1 if not specified.
+   int FilenameID;
+
++  /// An imported physical spelling still refers to the original source buffer.
++  bool IsPhysicalFilename = false;
++
++  // The line-table record stores a 32-bit filename index in a 64-bit field.
++  // Leave the index intact for readers that only use the low 32 bits.
++  static constexpr uint64_t PhysicalFilenameFlag = 1ULL << 32;
++
+   /// Set the 0 if no flags, 1 if a system header,
+   SrcMgr::CharacteristicKind FileKind;
+diff --git a/clang/lib/Basic/SourceManager.cpp b/clang/lib/Basic/SourceManager.cpp
+--- a/clang/lib/Basic/SourceManager.cpp
++++ b/clang/lib/Basic/SourceManager.cpp
+@@ -1502,6 +1502,6 @@
+       if (Entry->FilenameID != -1) {
+         Filename = LineTable->getFilename(Entry->FilenameID);
+-        // The contents of files referenced by #line are not in the
+-        // SourceManager
+-        FID = FileID::get(0);
++        // Only logical #line names lack a source buffer.
++        if (!Entry->IsPhysicalFilename)
++          FID = FileID::get(0);
+       }
+
+diff --git a/clang/lib/Serialization/ASTReader.cpp b/clang/lib/Serialization/ASTReader.cpp
+--- a/clang/lib/Serialization/ASTReader.cpp
++++ b/clang/lib/Serialization/ASTReader.cpp
+@@ -1749,9 +1749,12 @@ void ASTReader::ParseLineTable(ModuleFile &F, const RecordData &Record) {
+       unsigned FileOffset = Record[Idx++];
+       unsigned LineNo = Record[Idx++];
+-      int FilenameID = FileIDs[Record[Idx++]];
++      uint64_t EncodedID = Record[Idx++];
++      int FilenameID = FileIDs[static_cast<int>(EncodedID)];
+       SrcMgr::CharacteristicKind FileKind
+         = (SrcMgr::CharacteristicKind)Record[Idx++];
+       unsigned IncludeOffset = Record[Idx++];
+       Entries.push_back(LineEntry::get(FileOffset, LineNo, FilenameID,
+                                        FileKind, IncludeOffset));
++      Entries.back().IsPhysicalFilename =
++          FilenameID != -1 && (EncodedID & LineEntry::PhysicalFilenameFlag);
+     }
 diff --git a/clang/include/clang/Serialization/ASTWriter.h b/clang/include/clang/Serialization/ASTWriter.h
 --- a/clang/include/clang/Serialization/ASTWriter.h
 +++ b/clang/include/clang/Serialization/ASTWriter.h
@@ -81,24 +129,59 @@ diff --git a/clang/lib/Serialization/ASTWriter.cpp b/clang/lib/Serialization/AST
 +        Record.push_back(InputFileID);
 
          Record.push_back(getAdjustedNumCreatedFIDs(FID));
-@@ -2512,7 +2528,14 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
+@@ -2507,12 +2523,38 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
+     llvm::DenseMap<int, int> FilenameMap;
+     FilenameMap[-1] = -1; // For unspecified filenames.
++    const bool Preserve = shouldPreserveSourceSpelling();
++    auto IsPhysical = [Preserve](const LineEntry &LE) {
++      return Preserve && LE.FilenameID == -1 && LE.FileKind == SrcMgr::C_System;
++    };
++    llvm::DenseMap<FileID, unsigned> PhysicalFilenames;
+     for (const auto &L : LineTable) {
+       if (L.first.ID < 0)
+         continue;
        for (auto &LE : L.second) {
 -        if (FilenameMap.insert(std::make_pair(LE.FilenameID,
 -                                              FilenameMap.size() - 1)).second)
 -          AddPath(LineTable.getFilename(LE.FilenameID), Record);
-+        if (!FilenameMap.try_emplace(LE.FilenameID, FilenameMap.size() - 1)
-+                 .second)
++        // A system-header pragma without a preceding #line inherits the
++        // physical name. Freeze it here, before the importer's VFS can
++        // redirect the file. Keep these IDs separate from logical names.
++        unsigned NextID = FilenameMap.size() - 1 + PhysicalFilenames.size();
++        if (IsPhysical(LE)) {
++          auto File = SourceMgr.getFileEntryRefForID(L.first);
++          if (!File || !PhysicalFilenames.try_emplace(L.first, NextID).second)
++            continue;
++          StringRef Name = File->getName();
++          if (llvm::sys::path::has_root_directory(Name))
++            AddPath(Name, Record);
++          else
++            AddString(Name, Record);
++          continue;
++        }
++        if (!FilenameMap.try_emplace(LE.FilenameID, NextID).second)
 +          continue;
 +
 +        StringRef Filename = LineTable.getFilename(LE.FilenameID);
 +        // #line names are user text. A zero length terminates the name list.
-+        if (shouldPreserveSourceSpelling() && !Filename.empty())
++        if (Preserve && !Filename.empty())
 +          AddString(Filename, Record);
 +        else
 +          AddPath(Filename, Record);
        }
      }
      Record.push_back(0);
+@@ -2531,5 +2573,9 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
+         Record.push_back(LE.FileOffset);
+         Record.push_back(LE.LineNo);
+-        Record.push_back(FilenameMap[LE.FilenameID]);
++        auto Physical = PhysicalFilenames.find(L.first);
++        if (IsPhysical(LE) && Physical != PhysicalFilenames.end())
++          Record.push_back(LineEntry::PhysicalFilenameFlag | Physical->second);
++        else
++          Record.push_back(FilenameMap[LE.FilenameID]);
+         Record.push_back((unsigned)LE.FileKind);
+         Record.push_back(LE.IncludeOffset);
 diff --git a/clang/lib/Lex/Pragma.cpp b/clang/lib/Lex/Pragma.cpp
 --- a/clang/lib/Lex/Pragma.cpp
 +++ b/clang/lib/Lex/Pragma.cpp

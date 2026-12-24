@@ -2,9 +2,14 @@ module;
 
 #include <array>
 
+#include "system_header.h"
+
 export module geometry;
 
 import math;
+
+export using ::system_header_file;
+export using ::system_header_builtin_file;
 
 export constexpr char geometry_file[] = __FILE__;
 export constexpr const char* geometry_builtin_file() { return __builtin_FILE(); }

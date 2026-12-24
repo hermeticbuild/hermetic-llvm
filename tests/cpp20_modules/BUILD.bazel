@@ -24,6 +24,7 @@ cc_library(
 
 cc_library(
     name = "geometry",
+    srcs = ["system_header.h"],
     copts = _COPTS,
     module_interfaces = ["geometry.cppm"],
     tags = ["manual"],
@@ -33,7 +34,15 @@ cc_library(
 cc_test(
     name = "geometry_test",
     srcs = ["geometry_test.cc"],
-    copts = _COPTS,
+    # The self-overlay can make Clang reopen the header by absolute path at import.
+    additional_compiler_inputs = [
+        "system_header.h",
+        "system_header.yaml",
+    ],
+    copts = _COPTS + [
+        "-ivfsoverlay",
+        "$(execpath :system_header.yaml)",
+    ],
     tags = ["manual"],
     deps = [":geometry"],
 )

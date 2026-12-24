@@ -1,0 +1,7 @@
+version: 0
+overlay-relative: true
+root-relative: overlay-dir
+roots:
+  - type: file
+    name: system_header.h
+    external-contents: system_header.h
