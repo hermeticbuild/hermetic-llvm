@@ -135,11 +135,23 @@ def _update_integrity_attrs(rctx, archive_info, remote_files_info, remote_patche
 
 def _check_patch_overlap(rctx):
     # Compare lines, as Bazel's patcher does, so that line endings don't matter.
-    default_patches = {tuple(rctx.read(patch).splitlines()): patch for patch in rctx.attr.default_patches}
+    default_patches = {
+        tuple(rctx.read(patch).splitlines()): patch
+        for patch in rctx.attr.default_patches + rctx.attr.optional_default_patches
+    }
     for patch in rctx.attr.patches:
         default_patch = default_patches.get(tuple(rctx.read(patch).splitlines()))
         if default_patch != None:
             fail("{} is the same patch as default patch {}; remove it from patches or exclude the default patch".format(patch, default_patch))
+
+def _patched_files(rctx, patch):
+    """Returns the paths, with one leading component stripped, that a patch changes."""
+    files = []
+    for line in rctx.read(patch).splitlines():
+        if line.startswith("+++ "):
+            path = line[len("+++ "):].split("\t")[0]
+            files.append(path.partition("/")[2])
+    return files
 
 def _llvm_project_archive_impl(rctx):
     _check_patch_overlap(rctx)
@@ -160,6 +172,9 @@ def _llvm_project_archive_impl(rctx):
     remote_files_info = download_remote_files(rctx)
     for default_patch in rctx.attr.default_patches:
         rctx.patch(default_patch, strip = 1)
+    for optional_patch in rctx.attr.optional_default_patches:
+        if all([rctx.path(path).exists for path in _patched_files(rctx, optional_patch)]):
+            rctx.patch(optional_patch, strip = 1)
     remote_patches_info = patch(rctx)
     _copy_files(rctx)
     write_llvm_project_files(rctx)
@@ -181,6 +196,10 @@ _llvm_project_archive_attrs = {
     "default_patches": attr.label_list(
         default = [],
         doc = "Patches applied with strip 1 before remote_patches and patches, independent of patch_args and patch_tool.",
+    ),
+    "optional_default_patches": attr.label_list(
+        default = [],
+        doc = "Like default_patches, applied after them, but each only if every file it changes was extracted, such as a test that excludes may drop.",
     ),
     "patches": attr.label_list(default = []),
     "remote_file_urls": attr.string_list_dict(default = {}),

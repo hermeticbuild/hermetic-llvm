@@ -472,7 +472,9 @@ with a fork. By default they apply only their own `patches`. To have
 `default_patches`, and skip any that the source already contains. These apply
 with `-p1` regardless of `patch_args`, which applies only to `patches`. A patch
 in `patches` that matches an applied default patch fails the fetch; a default
-patch that `remote_patches` also supplies is not detected, so exclude it:
+patch that `remote_patches` also supplies is not detected, so exclude it. Default
+patches that only change tests apply only when the files they change were
+extracted, so `excludes` may drop `llvm/test` or `llvm/unittests`:
 
 ```starlark
 llvm.version(llvm_version = "23.1.8")

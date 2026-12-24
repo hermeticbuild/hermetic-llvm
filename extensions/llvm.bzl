@@ -105,6 +105,21 @@ _LLVM_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
 ] + _DEFAULT_SOURCE_PATCHES
 
+# Tests for default patches. Each applies only if the files it changes were
+# extracted, so a source that excludes llvm/test or llvm/unittests still works.
+_OPTIONAL_SOURCE_PATCHES = [
+    "//3rd_party/llvm-project/x.x/patches:thinlto-deterministic-index-value-ids-unittest.patch",
+    "//3rd_party/llvm-project/x.x/patches:thinlto-deterministic-index-value-ids-lit-test.patch",
+]
+
+_LLVM_OPTIONAL_PATCHES_BY_MAJOR = {
+    21: _OPTIONAL_SOURCE_PATCHES,
+    22: _OPTIONAL_SOURCE_PATCHES,
+    23: _OPTIONAL_SOURCE_PATCHES,
+    # LLVM 24 has the GUID-ordered distributed ThinLTO index tests.
+    24: [],
+}
+
 _FLANG_RUNTIME_23_SOURCE_PATCH = "//3rd_party/llvm-project/23.x/patches:flang-runtime-build.patch"
 
 _LLVM_PATCHES_BY_MAJOR = {
@@ -141,7 +156,8 @@ def _archive_override_attrs(tag, llvm_version, include_flang):
 
     # Validate against the Flang patches too, so that one exclusion list works
     # whether or not HERMETIC_LLVM_INCLUDE_FLANG is set.
-    all_patches = [Label(patch) for patch in _default_source_patches(llvm_version, True)]
+    optional_patches = [Label(patch) for patch in _optional_source_patches(llvm_version)]
+    all_patches = [Label(patch) for patch in _default_source_patches(llvm_version, True)] + optional_patches
     for exclude in exclude_default_patches:
         if exclude not in all_patches:
             fail("{} is not one of LLVM {}'s default patches".format(exclude, llvm_version))
@@ -150,10 +166,12 @@ def _archive_override_attrs(tag, llvm_version, include_flang):
         for patch in [Label(patch) for patch in _default_source_patches(llvm_version, include_flang)]
         if patch not in exclude_default_patches
     ]
+    optional_patches = [patch for patch in optional_patches if patch not in exclude_default_patches]
     for patch in attrs["patches"]:
-        if patch in patches:
+        if patch in patches or patch in optional_patches:
             fail("{} is one of LLVM {}'s default patches; remove it from patches or add it to exclude_default_patches".format(patch, llvm_version))
     attrs["default_patches"] = patches
+    attrs["optional_default_patches"] = optional_patches
     return attrs
 
 def _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, targets):
@@ -209,6 +227,9 @@ def _default_source_patches(llvm_version, include_flang):
 
     return patches
 
+def _optional_source_patches(llvm_version):
+    return _LLVM_OPTIONAL_PATCHES_BY_MAJOR.get(_parse_llvm_major(llvm_version), [])
+
 def _source_archive_for_version(llvm_version, llvm_version_index, include_flang):
     source_info = llvm_version_index.get(llvm_version)
     if source_info == None:
@@ -233,6 +254,7 @@ def _source_archive_for_version(llvm_version, llvm_version_index, include_flang)
         sha256 = source_info["sha256"],
         patch_args = ["-p1"],
         patches = patches,
+        optional_default_patches = _optional_source_patches(llvm_version),
         excludes = excludes,
     )
 
