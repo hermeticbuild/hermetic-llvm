@@ -16,6 +16,7 @@ _DEFAULT_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:compiler-rt-symbolizer_skip_cxa_atexit.patch",
     "//3rd_party/llvm-project/x.x/patches:lit_test_stub.patch",
     "//3rd_party/llvm-project/x.x/patches:lld-macho-thinlto-obj-path.patch",
+    # Backport of llvm/llvm-project#234322; LLVM 24 has it.
     "//3rd_party/llvm-project/x.x/patches:thinlto-deterministic-index-value-ids.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-msvc-trapping-math.patch",
     "//3rd_party/llvm-project/x.x/patches:clang-modules-codegen-exclude-from-explicit-instantiation.patch",
@@ -112,8 +113,8 @@ _LLVM_PATCHES_BY_MAJOR = {
     23: _LLVM_23_SOURCE_PATCHES,
     # So that anyone can test with the next LLVM major easily.
     # LLVM 24 includes arm64e.x1 support, the instrumentor template rule, the
-    # fix for homing functions excluded from explicit instantiation and the
-    # dsymutil determinism fixes.
+    # fix for homing functions excluded from explicit instantiation, the
+    # dsymutil determinism fixes and GUID-ordered distributed ThinLTO indexes.
     24: [
         patch
         for patch in _LLVM_23_SOURCE_PATCHES
@@ -124,6 +125,7 @@ _LLVM_PATCHES_BY_MAJOR = {
             "//3rd_party/llvm-project/23.x/patches:dwarflinker-inlined-function-statics.patch",
             "//3rd_party/llvm-project/23.x/patches:dwarflinker-str-offsets-recloned-unit.patch",
             "//3rd_party/llvm-project/23.x/patches:acceltable-colliding-hash-order.patch",
+            "//3rd_party/llvm-project/x.x/patches:thinlto-deterministic-index-value-ids.patch",
         )
     ],
 }
