@@ -1,8 +1,6 @@
 Backport of llvm/llvm-project@df4dc7847 ([ThinLTO] Write distributed index summaries in GUID order (#234322)),
 which makes distributed ThinLTO index files byte-identical when unrelated
-modules change. LLVM 24 has it. Its tests are in
-thinlto-deterministic-index-value-ids-unittest.patch and
-thinlto-deterministic-index-value-ids-lit-test.patch.
+modules change. LLVM 24 has it.
 
 diff --git a/llvm/lib/Bitcode/Writer/BitcodeWriter.cpp b/llvm/lib/Bitcode/Writer/BitcodeWriter.cpp
 --- a/llvm/lib/Bitcode/Writer/BitcodeWriter.cpp

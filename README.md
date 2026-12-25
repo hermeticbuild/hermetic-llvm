@@ -488,12 +488,6 @@ llvm.from_archive(
 )
 ```
 
-Each ThinLTO index test patch is skipped if its target file is absent.
-Excluding `thinlto-deterministic-index-value-ids.patch`, for a source that
-already has the fix, doesn't exclude its tests: also exclude
-`thinlto-deterministic-index-value-ids-unittest.patch` and
-`thinlto-deterministic-index-value-ids-lit-test.patch`.
-
 ### Starlark LLVM version variables
 
 The `@llvm-project` repository exposes LLVM version variables:
