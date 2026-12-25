@@ -75,6 +75,10 @@ def _make_select_kernel_headers_repository_target_from_linux_kernel(bazel_target
     }
     selection["@llvm//constraints/kernel/linux:unconstrained"] = _fallback_alias_name(bazel_target)
 
+    # Skip computing the common-version select if its two required branches cannot shorten the table.
+    if len(selection) <= 2:
+        return select(selection)
+
     all_versions = "_all_versions_" + bazel_target
 
     # Start with the default and libc-mapped kernel series.
