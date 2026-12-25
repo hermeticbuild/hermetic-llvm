@@ -23,6 +23,7 @@ _DEFAULT_SOURCE_PATCHES = [
 ]
 
 _BEFORE_23_SOURCE_PATCHES = [
+    "//3rd_party/llvm-project/before23.x/patches:llvm-loop-invariant-dependence.patch",
     "//3rd_party/llvm-project/before23.x/patches:llvm-extra.patch",
     "//3rd_party/llvm-project/before23.x/patches:llvm-bzl-library.patch",
     "//3rd_party/llvm-project/before23.x/patches:llvm-cov-multicall.patch",
