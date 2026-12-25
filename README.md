@@ -472,9 +472,7 @@ with a fork. By default they apply only their own `patches`. To have
 `default_patches`, and skip any that the source already contains. These apply
 with `-p1` regardless of `patch_args`, which applies only to `patches`. A patch
 in `patches` that matches an applied default patch fails the fetch; a default
-patch that `remote_patches` also supplies is not detected, so exclude it. Default
-patches that only change tests apply only when the files they change were
-extracted, so `excludes` may drop `llvm/test` or `llvm/unittests`:
+patch that `remote_patches` also supplies is not detected, so exclude it:
 
 ```starlark
 llvm.version(llvm_version = "23.1.8")
@@ -489,6 +487,12 @@ llvm.from_archive(
     patches = ["//:my-fix.patch"],
 )
 ```
+
+Each ThinLTO index test patch is skipped if its target file is absent.
+Excluding `thinlto-deterministic-index-value-ids.patch`, for a source that
+already has the fix, doesn't exclude its tests: also exclude
+`thinlto-deterministic-index-value-ids-unittest.patch` and
+`thinlto-deterministic-index-value-ids-lit-test.patch`.
 
 ### Starlark LLVM version variables
 

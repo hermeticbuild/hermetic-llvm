@@ -105,8 +105,8 @@ _LLVM_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
 ] + _DEFAULT_SOURCE_PATCHES
 
-# Tests for default patches. Each applies only if the files it changes were
-# extracted, so a source that excludes llvm/test or llvm/unittests still works.
+# Tests for default patches. Each is skipped if a file it changes is absent,
+# such as llvm/test, which default extraction excludes.
 _OPTIONAL_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:thinlto-deterministic-index-value-ids-unittest.patch",
     "//3rd_party/llvm-project/x.x/patches:thinlto-deterministic-index-value-ids-lit-test.patch",
