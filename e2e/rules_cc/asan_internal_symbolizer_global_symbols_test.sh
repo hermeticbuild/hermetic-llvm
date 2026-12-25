@@ -7,6 +7,11 @@ set -euo pipefail
 # COMDAT the application also has, can capture the application's own.
 export LC_ALL=C
 "$NM" -f posix -g "$OBJECT" | cut -f 1,2 -d ' ' | sort -u >"$TEST_TMPDIR/actual.txt"
+# An empty bitcode merge also satisfies the allowlist. Require a real export.
+if ! grep -Fxq '__sanitizer_symbolize_code T' "$TEST_TMPDIR/actual.txt"; then
+  echo "Missing __sanitizer_symbolize_code definition in $OBJECT" >&2
+  exit 1
+fi
 grep -Ev '^#|^$' "$GLOBAL_SYMBOLS" | sort -u >"$TEST_TMPDIR/expected.txt"
 unexpected="$(comm -13 "$TEST_TMPDIR/expected.txt" "$TEST_TMPDIR/actual.txt")"
 if [[ -n "$unexpected" ]]; then

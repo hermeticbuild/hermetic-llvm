@@ -173,6 +173,70 @@ cc_feature(
     feature_name = "thin_lto_all_linkstatic_use_shared_nonlto_backends",
 )
 
+# Bazel treats fat objects as ordinary ELF inputs. If a target already uses
+# Bazel's thin_lto pipeline, preserve its indexing and backend protocol.
+cc_feature_constraint(
+    name = "without_thin_lto",
+    none_of = ["@rules_cc//cc/toolchains/args/thin_lto:feature"],
+)
+
+# CFI requires its own LTO link. The other sanitizers can run their
+# instrumentation twice under FatLTO (llvm/llvm-project#159629).
+selects.config_setting_group(
+    name = "_fat_lto_unsupported",
+    match_any = [
+        "//config:asan_enabled",
+        "//config:cfi_enabled",
+        "//config:dfsan_enabled",
+        "//config:msan_enabled",
+        "//config:tsan_enabled",
+    ],
+)
+
+_FAT_LTO_FLAGS = select({
+    ":_fat_lto_unsupported": [],
+    "//conditions:default": [
+        "-flto=full",
+        "-ffat-lto-objects",
+    ],
+})
+
+cc_args(
+    name = "fat_lto_compile_args",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:c_compile",
+        "@rules_cc//cc/toolchains/actions:cpp_compile",
+    ],
+    args = _FAT_LTO_FLAGS,
+    requires_any_of = [":without_thin_lto"],
+)
+
+cc_feature(
+    name = "fat_lto_objects",
+    args = [":fat_lto_compile_args"],
+    feature_name = "fat_lto_objects",
+)
+
+# is_cc_test covers the executable. With dynamic_link_test_srcs, rules_cc
+# also links a nodeps shared library without that variable set to true.
+cc_args(
+    name = "fat_lto_link_args",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:cpp_link_dynamic_library",
+        "@rules_cc//cc/toolchains/actions:cpp_link_executable",
+    ],
+    args = _FAT_LTO_FLAGS,
+    requires_any_of = [":without_thin_lto"],
+    requires_false = "@rules_cc//cc/toolchains/variables:is_cc_test",
+)
+
+cc_feature(
+    name = "fat_lto_link",
+    args = [":fat_lto_link_args"],
+    feature_name = "fat_lto_link",
+    requires_any_of = [":fat_lto_objects"],
+)
+
 # Allow external repositories to get included with -isystem instead of -I in
 # order to silence warnings from external headers. The complete generic and
 # Windows toolchain compositions expand external_include_paths before their
