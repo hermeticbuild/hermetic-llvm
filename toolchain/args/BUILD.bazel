@@ -1158,6 +1158,6 @@ bzl_library(
     srcs = ["instrumentation.bzl"],
     deps = [
         "//config:instrumentation",
-        "@rules_cc//cc/toolchains/impl:documented_api",
+        "@rules_cc//cc/toolchains:args_list",
     ],
 )

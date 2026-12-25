@@ -1,6 +1,6 @@
 """Compiler and linker flags for LLVM's instrumentation settings."""
 
-load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
+load("@rules_cc//cc/toolchains:args_list.bzl", "cc_args_list")
 load("//config:instrumentation.bzl", "INSTRUMENTATION_SETTINGS", "SANITIZERS")
 
 def instrumentation_flag_groups(for_runtime):
