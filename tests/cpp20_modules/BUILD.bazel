@@ -1,0 +1,79 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load(":save_temps_test.bzl", "save_temps_test")
+
+package(features = ["cpp_modules"])
+
+_COPTS = [
+    "-std=c++20",
+    "-Werror",
+    # Emitting debug info for square() needs its source in the importing sandbox.
+    "-g",
+]
+
+# These targets require --experimental_cpp_modules, so keep them out of
+# wildcard builds, including those with Bazel 8.
+# TODO: Move .ixx and .cppm to srcs when upgrading past rules_cc 0.2.29
+# (https://github.com/bazelbuild/rules_cc/commit/0dafaa99c).
+cc_library(
+    name = "math",
+    copts = _COPTS,
+    module_interfaces = ["math.ixx"],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "geometry",
+    srcs = [
+        "line_a.h",
+        "line_b.h",
+        "system_header.h",
+    ],
+    copts = _COPTS,
+    module_interfaces = ["geometry.cppm"],
+    tags = ["manual"],
+    deps = [":math"],
+)
+
+cc_test(
+    name = "geometry_test",
+    srcs = ["geometry_test.cc"],
+    copts = _COPTS,
+    tags = ["manual"],
+    deps = [":geometry"],
+)
+
+# Requires the source-built Clang with clang-module-source-spelling.patch.
+# Bazel 8 rejects additional_compiler_inputs on cc_test even for manual targets.
+cc_library(
+    name = "source_spelling_test",
+    testonly = True,
+    srcs = ["source_spelling_test.cc"],
+    # Only the importer sees the self-overlay and the shared line-number stub.
+    additional_compiler_inputs = [
+        "line_stub.h",
+        "system_header.h",
+        "system_header.yaml",
+    ],
+    copts = _COPTS + [
+        "-ivfsoverlay",
+        "$(execpath :system_header.yaml)",
+    ],
+    tags = ["manual"],
+    deps = [":geometry"],
+)
+
+# rules_cc only registers --save_temps actions for ordinary source extensions.
+# Switch to a .cppm once https://github.com/bazelbuild/rules_cc/issues/1054 is fixed.
+cc_library(
+    name = "save_temps_module",
+    copts = _COPTS,
+    module_interfaces = ["save_temps.cc"],
+    tags = ["manual"],
+)
+
+save_temps_test(
+    name = "save_temps_test",
+    tags = ["manual"],
+    target_under_test = ":save_temps_module",
+)

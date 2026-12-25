@@ -1,5 +1,7 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load("@rules_cc//cc/toolchains:actions.bzl", "cc_action_type_set")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
+load("@rules_cc//cc/toolchains:feature_constraint.bzl", "cc_feature_constraint")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
 
@@ -25,6 +27,8 @@ _CXX_COMPILE_ACTIONS = [
     "@rules_cc//cc/toolchains/actions:cpp_compile",
     "@rules_cc//cc/toolchains/actions:cpp_header_parsing",
     "@rules_cc//cc/toolchains/actions:cpp_module_compile",
+    "@rules_cc//cc/toolchains/actions:cpp_module_deps_scanning",
+    "@rules_cc//cc/toolchains/actions:cpp20_module_compile",
     "@rules_cc//cc/toolchains/actions:clif_match",
     "@rules_cc//cc/toolchains/actions:objcpp_compile",
 ]
@@ -60,7 +64,7 @@ cc_args(
 cc_args(
     name = "clang_target_flags",
     actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
+        "//toolchain:compile_actions",
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
     args = ["-target"] + LLVM_TARGET_TRIPLE + select({
@@ -121,28 +125,118 @@ cc_args(
     }),
 )
 
-cc_args(
+cc_args_list(
     name = "module_map",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
     args = select({
         "//constraints/windows/abi:msvc": [],
         "//conditions:default": [
-            # With C++20, Clang defaults to using C++ rather than Clang modules,
-            # which breaks Bazel's `use_module_maps` feature, which is used by
-            # `layering_check`. Since Bazel doesn't support C++ modules yet, it
-            # is safe to disable them globally until the toolchain shipped by
-            # Bazel sets this flag on `use_module_maps`.
-            # https://github.com/llvm/llvm-project/commit/0556138624edf48621dd49a463dbe12e7101f17d
-            "-Xclang",
-            "-fno-cxx-modules",
-            "-Wno-module-import-in-extern-c",
-            # This warning would mean we had an error configuring the toolchain or modulemap
-            "-Werror=incomplete-umbrella",
-            "-Wno-modules-import-nested-redundant",
+            ":no_cxx_modules",
+            ":no_cxx_modules_cpp_compile",
+            ":module_map_warnings",
         ],
     }),
+)
+
+# Only ordinary C++ compiles can run in either mode. Scans and interface
+# compiles always need named modules; other actions (including C compiles
+# and header parsing in the same target) always keep Clang module maps.
+cc_action_type_set(
+    name = "non_module_source_compile_actions",
+    actions = ["//toolchain:source_compile_actions"],
+    excludes = [
+        "@rules_cc//cc/toolchains/actions:cpp_compile",
+        "@rules_cc//cc/toolchains/actions:cpp_module_deps_scanning",
+        "@rules_cc//cc/toolchains/actions:cpp20_module_compile",
+    ],
+)
+
+cc_feature_constraint(
+    name = "cpp_modules_disabled",
+    none_of = ["//toolchain/features:cpp_modules"],
+)
+
+_NO_CXX_MODULES = [
+    "-Xclang",
+    "-fno-cxx-modules",
+]
+
+cc_args(
+    name = "no_cxx_modules",
+    actions = [
+        ":non_module_source_compile_actions",
+        "@rules_cc//cc/toolchains/actions:cpp_module_codegen",
+        "@rules_cc//cc/toolchains/actions:lto_backend",
+    ],
+    args = _NO_CXX_MODULES,
+)
+
+cc_args(
+    name = "no_cxx_modules_cpp_compile",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp_compile"],
+    args = _NO_CXX_MODULES,
+    requires_any_of = [":cpp_modules_disabled"],
+)
+
+cc_args(
+    name = "module_map_warnings",
+    actions = ["//toolchain:compile_actions"],
+    args = [
+        "-Wno-module-import-in-extern-c",
+        # This warning would mean we had an error configuring the toolchain or modulemap.
+        "-Werror=incomplete-umbrella",
+        "-Wno-modules-import-nested-redundant",
+    ],
+)
+
+# clang-scan-deps interprets the command after `--` in-process. Use a relative
+# driver path to avoid PATH lookup, skip host configs, and set the language
+# explicitly for module suffixes Clang doesn't recognize (e.g. .ixx).
+cc_args(
+    name = "cpp_module_deps_scanning",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp_module_deps_scanning"],
+    args = [
+        "-format=p1689",
+        "-o",
+        "{output_file}",
+        "--",
+        "./clang++",
+        "--no-default-config",
+        "-x",
+        "c++",
+    ],
+    format = {"output_file": "@rules_cc//cc/toolchains/variables:output_file"},
+    requires_not_none = "@rules_cc//cc/toolchains/variables:output_file",
+)
+
+# Keep source paths relative to the execroot in the BMI. Embed the sources
+# so Clang can emit debug info for imported inline functions in another sandbox.
+cc_args(
+    name = "cpp20_module_compile",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp20_module_compile"],
+    args = [
+        "-Xclang",
+        "-fmodule-file-home-is-cwd",
+        "-Xclang",
+        "-fmodules-embed-all-files",
+    ],
+)
+
+# The interface compile writes the object, but rules_cc 0.2.29 only sets
+# split-DWARF flags for a separate codegen action. Mirror its DWO predicate.
+# TODO: Remove after https://github.com/bazelbuild/rules_cc/pull/1053.
+cc_args(
+    name = "cpp20_module_fission",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp20_module_compile"],
+    args = select({
+        "//config:fission_enabled": [
+            "-gsplit-dwarf",
+            "-g",
+        ],
+        "//conditions:default": [],
+    }),
+    requires_any_of = ["@rules_cc//cc/toolchains/features/legacy:per_object_debug_info"],
+    # --save_temps reuses the action type but writes neither a BMI nor a DWO.
+    requires_not_none = "@rules_cc//cc/toolchains/variables:cpp_module_output_file",
 )
 
 # Toolchain arguments precede feature arguments, keeping -x before the source
@@ -271,14 +365,7 @@ cc_args(
 
 cc_args(
     name = "nostdincxx",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:linkstamp_compile",
-        "@rules_cc//cc/toolchains/actions:cpp_compile",
-        "@rules_cc//cc/toolchains/actions:cpp_header_parsing",
-        "@rules_cc//cc/toolchains/actions:cpp_module_compile",
-        "@rules_cc//cc/toolchains/actions:clif_match",
-        "@rules_cc//cc/toolchains/actions:objcpp_compile",
-    ],
+    actions = _CXX_COMPILE_ACTIONS,
     args = select({
         "//constraints/windows/abi:msvc": ["/clang:-nostdinc++"],
         "//conditions:default": ["-nostdinc++"],
@@ -424,9 +511,7 @@ cc_args(
 
 cc_args(
     name = "_ubsan_compiler_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fno-omit-frame-pointer",
         "-fsanitize=undefined",
@@ -484,9 +569,7 @@ cc_args_list(
 
 cc_args(
     name = "cfi_compiler_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fno-omit-frame-pointer",
         "-fsanitize=cfi-icall",
@@ -538,9 +621,7 @@ cc_args_list(
 
 cc_args(
     name = "msan_compiler_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fno-omit-frame-pointer",
         "-fsanitize=memory",
@@ -575,9 +656,7 @@ cc_args_list(
 
 cc_args(
     name = "dfsan_compiler_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fno-omit-frame-pointer",
         "-fsanitize=dataflow",
@@ -618,9 +697,7 @@ cc_args_list(
 
 cc_args(
     name = "nsan_compiler_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fno-omit-frame-pointer",
         "-fsanitize=numerical",
@@ -655,9 +732,7 @@ cc_args_list(
 
 cc_args(
     name = "safestack_compiler_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fno-omit-frame-pointer",
         "-fsanitize=safe-stack",
@@ -692,9 +767,7 @@ cc_args_list(
 
 cc_args(
     name = "rtsan_compiler_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fno-omit-frame-pointer",
         "-fsanitize=realtime",
@@ -729,9 +802,7 @@ cc_args_list(
 
 cc_args(
     name = "tysan_compiler_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fno-omit-frame-pointer",
         "-fsanitize=type",
@@ -766,9 +837,7 @@ cc_args_list(
 
 cc_args(
     name = "tsan_compiler_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fno-omit-frame-pointer",
         "-fsanitize=thread",
@@ -803,9 +872,7 @@ cc_args_list(
 
 cc_args(
     name = "asan_compiler_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fno-omit-frame-pointer",
         "-fsanitize=address",
@@ -840,9 +907,7 @@ cc_args_list(
 
 cc_args(
     name = "lsan_compiler_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fno-omit-frame-pointer",
         "-fsanitize=leak",
@@ -877,9 +942,7 @@ cc_args_list(
 
 cc_args(
     name = "xray_compiler_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fxray-instrument",
         "-fxray-modes=xray-basic",
@@ -910,9 +973,7 @@ cc_args_list(
 
 cc_args(
     name = "fuzzer_compiler_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fsanitize=fuzzer",
     ],
@@ -1029,7 +1090,7 @@ cc_args(
 # Bazel coverage selects llvm_coverage_map_format independently of FDO.
 cc_args(
     name = "llvm_coverage_map_format_compile_args",
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fprofile-instr-generate",
         "-fcoverage-mapping",
@@ -1068,14 +1129,8 @@ cc_args_list(
 
 cc_args(
     name = "hermetic_compile_flags",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:clif_match",
-        "@rules_cc//cc/toolchains/actions:cpp_compile",
-        "@rules_cc//cc/toolchains/actions:cpp_header_parsing",
+    actions = _CXX_COMPILE_ACTIONS + [
         "@rules_cc//cc/toolchains/actions:cpp_module_codegen",
-        "@rules_cc//cc/toolchains/actions:cpp_module_compile",
-        "@rules_cc//cc/toolchains/actions:linkstamp_compile",
-        "@rules_cc//cc/toolchains/actions:objcpp_compile",
         "@rules_cc//cc/toolchains/actions:c_compile",
         "@rules_cc//cc/toolchains/actions:preprocess_assemble",
         "@rules_cc//cc/toolchains/actions:objc_compile",
@@ -1118,7 +1173,7 @@ config_setting(
 cc_args(
     name = "empty_sysroot_flags",
     actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
+        "//toolchain:compile_actions",
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
     args = select({

@@ -9,7 +9,8 @@ def cc_toolchain(
         module_map = None,
         extra_args = None,
         supports_gnu_param_file_quoting = False,
-        requires_compiler_param_files = False):
+        requires_compiler_param_files = False,
+        supports_cpp_modules = False):
     extra_args = extra_args or []
 
     # Link and archive response files share a quoting feature. Enable the GNU
@@ -112,12 +113,22 @@ def cc_toolchain(
         }),
     )
 
+    cpp_modules = [
+        "@llvm//toolchain/features:cpp_modules",
+        # The public fission_flags set installs an override for this feature.
+        # Name it here so module arguments can require it alone.
+        "@rules_cc//cc/toolchains/features/legacy:per_object_debug_info",
+    ] if supports_cpp_modules else []
+    cpp_module_flags = [
+        "@rules_cc//cc/toolchains/args/cpp_modules:feature",
+        "@llvm//toolchain/features:fdo_or_thin_lto",
+    ] if supports_cpp_modules else []
+
     cc_feature_set(
         name = name + "_generic_known_features",
-        all_of = [
-            # TODO: Use rules_cc's layering_check once our minimum version includes https://github.com/bazelbuild/rules_cc/pull/976.
+        all_of = cpp_modules + [
             "@llvm//toolchain/features:layering_check",
-            "@rules_cc//cc/toolchains/args/layering_check:use_module_maps",
+            "@llvm//toolchain/features:use_module_maps",
             "@llvm//toolchain/features:static_link_cpp_runtimes",
             "@llvm//toolchain/features/runtime_library_search_directories:feature",
             "@llvm//toolchain/features:parse_headers",
@@ -129,13 +140,10 @@ def cc_toolchain(
             "@llvm//toolchain/features:fdo_optimize",
             "@llvm//toolchain/features:cs_fdo_optimize",
             "@llvm//toolchain/features:skip_virtual_includes",
+            "@llvm//toolchain/features:thin_lto",
             "@llvm//toolchain/features:thin_lto_linkstatic_tests_use_shared_nonlto_backends",
             "@llvm//toolchain/features:thin_lto_all_linkstatic_use_shared_nonlto_backends",
         ] + select({
-            "@platforms//cpu:wasm32": ["@llvm//toolchain/features/wasm:feature"],
-            "@platforms//cpu:wasm64": ["@llvm//toolchain/features/wasm:feature"],
-            "//conditions:default": ["@rules_cc//cc/toolchains/args/thin_lto:feature"],
-        }) + select({
             "@platforms//os:linux": [
                 "@llvm//toolchain/features:emit_relocs",
                 "@llvm//toolchain/features/interface_libraries:feature",
@@ -192,6 +200,7 @@ def cc_toolchain(
             "@llvm//toolchain/features:hosted_dynamic_linker",
             "@llvm//toolchain/features:prefer_pic_for_opt_binaries",
             "@llvm//toolchain/features:sanitize_pwd",
+        ] + cpp_module_flags + [
             "@rules_cc//cc/toolchains/args/layering_check:module_maps",
             "@llvm//toolchain/features:module_map_home_cwd",
             "@llvm//toolchain/features:generate_submodules",

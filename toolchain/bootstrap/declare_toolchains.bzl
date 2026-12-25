@@ -1,6 +1,6 @@
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//rules/directory:subdirectory.bzl", "subdirectory")
-load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
+load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR", "SCAN_DEPS_RSP_QUOTING")
 load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
 load("//platforms:common.bzl", "MSVC_TARGET_BOOTSTRAP_SUPPORTED_EXECS", "SUPPORTED_TARGETS")
@@ -20,6 +20,9 @@ def _validate_static_library_tool(prefix):
 
 def _exec_prefix(exec_os, exec_cpu):
     return "%s_%s" % (exec_os, exec_cpu)
+
+def _supports_cpp_modules(exec_os):
+    return exec_os != "windows" or SCAN_DEPS_RSP_QUOTING
 
 def _exec_platform_name(exec_os, exec_cpu):
     return _exec_prefix(exec_os, exec_cpu) + "_platform"
@@ -100,9 +103,29 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
         "@llvm//toolchain:cpp_compile_actions_without_header_parsing": prefix + "/uefi-clang++",
     }
 
-    COMPLETE_ONLY_TOOLS = {
+    # UEFI must not inherit supports_pic from the hosted module compiler.
+    # Tool capabilities apply even when cpp_modules is off.
+    COMMON_COMPLETE_TOOLS = {
         "@rules_cc//cc/toolchains/actions:cpp_header_parsing": prefix + "/header-parser",
     } | _validate_static_library_tool(prefix)
+
+    CPP_MODULE_TOOLS = {}
+    if _supports_cpp_modules(exec_os):
+        _bootstrap_cc_tool(
+            prefix,
+            "clang-scan-deps",
+            bootstrap_binary_kwargs,
+            data = [prefix + "/clang_resource_directory"],
+            # Bazel puts even the scanner options inside the GNU-quoted @file.
+            # Select the tokenizer before expanding it, as clang++ does.
+            env = {"CLANG_SCAN_DEPS_RSP_QUOTING": "posix"} if exec_os == "windows" else {},
+        )
+        CPP_MODULE_TOOLS = {
+            "@rules_cc//cc/toolchains/actions:cpp_module_deps_scanning": prefix + "/clang-scan-deps",
+            "@rules_cc//cc/toolchains/actions:cpp20_module_compile": prefix + "/clang++",
+            "@rules_cc//cc/toolchains/actions:cpp20_module_codegen": prefix + "/clang++",
+        }
+    COMPLETE_ONLY_TOOLS = COMMON_COMPLETE_TOOLS | CPP_MODULE_TOOLS
 
     component_tools(
         name = prefix + "/wasi_component_tools_for_runtime",
@@ -167,7 +190,7 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
 
     cc_tool_map(
         name = prefix + "/uefi_tools",
-        tools = UEFI_TOOLS_WITHOUT_LINKER | COMPLETE_ONLY_TOOLS | {
+        tools = UEFI_TOOLS_WITHOUT_LINKER | COMMON_COMPLETE_TOOLS | {
             "@rules_cc//cc/toolchains/actions:ar_actions": prefix + "/llvm-ar",
             "@rules_cc//cc/toolchains/actions:link_actions": prefix + "/uefi-clang++",
         },
@@ -666,6 +689,7 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
                 name = cc_toolchain_name,
                 supports_gnu_param_file_quoting = exec_os in ["linux", "macos"],
                 requires_compiler_param_files = exec_os == "windows",
+                supports_cpp_modules = _supports_cpp_modules(exec_os),
                 extra_args = select({
                     # UEFI has no runtimes to merge into a link directory, but
                     # its compiles still name the shared resource directory.

@@ -1,0 +1,14 @@
+version: 0
+overlay-relative: true
+root-relative: overlay-dir
+roots:
+  - type: file
+    name: system_header.h
+    external-contents: system_header.h
+  - type: file
+    name: line_a.h
+    external-contents: line_stub.h
+  - type: file
+    name: line_b.h
+    external-contents: line_stub.h
+    use-external-name: false

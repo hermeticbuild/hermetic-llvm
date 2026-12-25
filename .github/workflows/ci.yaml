@@ -557,6 +557,31 @@ jobs:
             //tools/case_insensitive_vfs:test \
             //tools/def_file_generator:test
 
+          if [[ "${{ matrix.bazel_version }}" != "8.x" ]]; then
+            # Check split DWARF and a project-wide layering_check request.
+            bazel \
+              --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
+              --bazelrc=.bazelrc \
+              test --experimental_cpp_modules --features=layering_check -c dbg --fission=yes \
+              //tests/cpp20_modules:geometry_test \
+              //tests/cpp20_modules:save_temps_test
+          fi
+
+      # The pinned prebuilts lack the spelling patch. Bootstrap Clang only once.
+      - name: Compile C++20 module source spelling assertions with patched Clang
+        if: matrix.os == 'ubuntu-latest' && matrix.bazel_version == '9.x'
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
+        shell: bash
+        run: |
+          bazel \
+            --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
+            --bazelrc=.bazelrc \
+            build --output_groups=compilation_outputs --experimental_cpp_modules \
+            --extra_toolchains=//toolchain:all,//toolchain/bootstrap:all \
+            --//toolchain:bootstrap_stage=stage1_from_source \
+            //tests/cpp20_modules:source_spelling_test
+
       - name: Stop Bazel before saving repository cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bazel-repository-cache.outputs.cache-hit != 'true'
         env:

@@ -6,11 +6,14 @@ load("//private:llvm_project_from_path.bzl", "llvm_project_from_path")
 
 _DEFAULT_LLVM_VERSIONS_INDEX_FILE = "//:llvm_versions.json"
 _FLANG_23_SOURCE_PATCH = "//3rd_party/llvm-project/23.x/patches:flang-rtbuilder-windows-gnu.patch"
+_SCAN_DEPS_RSP_PATCH = "//3rd_party/llvm-project/x.x/patches:clang-scan-deps-rsp-quoting.patch"
 
 _DEFAULT_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:llvm-mimalloc.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-musl-stack-size.patch",
     "//3rd_party/llvm-project/x.x/patches:clang-prepend-arg-reexec.patch",
+    _SCAN_DEPS_RSP_PATCH,
+    "//3rd_party/llvm-project/x.x/patches:clang-module-source-spelling.patch",
     "//3rd_party/llvm-project/x.x/patches:no_frontend_builtin_headers.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-driver-best-tool-match.patch",
     "//3rd_party/llvm-project/x.x/patches:compiler-rt-symbolizer_skip_cxa_atexit.patch",
@@ -155,6 +158,7 @@ def _archive_override_attrs(tag, llvm_version, include_flang):
 
 def _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, targets):
     had_override = False
+    scan_deps_rsp_quoting = False
     include_flang = mctx.getenv("HERMETIC_LLVM_INCLUDE_FLANG") == "1"
 
     for module in mctx.modules:
@@ -162,23 +166,32 @@ def _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, targ
             if had_override:
                 fail("Only one LLVM source override is allowed")
             had_override = True
+            scan_deps_rsp_quoting = tag.scan_deps_rsp_quoting
             llvm_project_from_path(name = "llvm-project", path = tag.path, targets = targets)
 
         for tag in module.tags.from_git:
             if had_override:
                 fail("Only one LLVM source override is allowed")
             had_override = True
-            llvm_project_from_git(name = "llvm-project", targets = targets, **structs.to_dict(tag))
+            attrs = structs.to_dict(tag)
+            scan_deps_rsp_quoting = attrs.pop("scan_deps_rsp_quoting") or Label(_SCAN_DEPS_RSP_PATCH) in tag.patches
+            llvm_project_from_git(name = "llvm-project", targets = targets, **attrs)
 
         for tag in module.tags.from_archive:
             if had_override:
                 fail("Only one LLVM source override is allowed")
             had_override = True
-            llvm_project_archive(name = "llvm-project", targets = targets, **_archive_override_attrs(tag, llvm_version, include_flang))
+            attrs = _archive_override_attrs(tag, llvm_version, include_flang)
+            patches = attrs.get("default_patches", []) + attrs["patches"]
+            scan_deps_rsp_quoting = attrs.pop("scan_deps_rsp_quoting") or Label(_SCAN_DEPS_RSP_PATCH) in patches
+            llvm_project_archive(name = "llvm-project", targets = targets, **attrs)
 
     if not had_override:
         source_archive = _source_archive_for_version(llvm_version, llvm_version_index, include_flang)
+        scan_deps_rsp_quoting = _SCAN_DEPS_RSP_PATCH in source_archive.patches
         llvm_project_archive(name = "llvm-project", targets = targets, **structs.to_dict(source_archive))
+
+    return scan_deps_rsp_quoting
 
 def _parse_llvm_major(llvm_version):
     major = llvm_version.partition(".")[0]
@@ -245,9 +258,10 @@ bzl_library(
 """)
     rctx.file(
         "version.bzl",
-        "LLVM_VERSION = {}\nLLVM_VERSION_MAJOR = {}\n".format(
+        "LLVM_VERSION = {}\nLLVM_VERSION_MAJOR = {}\nSCAN_DEPS_RSP_QUOTING = {}\n".format(
             repr(rctx.attr.llvm_version),
             repr(str(_parse_llvm_major(rctx.attr.llvm_version))),
+            rctx.attr.scan_deps_rsp_quoting,
         ),
     )
     return rctx.repo_metadata(reproducible = True)
@@ -256,6 +270,7 @@ _llvm_version_repository = repository_rule(
     implementation = _llvm_version_repository_impl,
     attrs = {
         "llvm_version": attr.string(mandatory = True),
+        "scan_deps_rsp_quoting": attr.bool(mandatory = True),
     },
 )
 
@@ -304,11 +319,14 @@ def _llvm_impl(mctx):
     llvm_version = _get_llvm_version(mctx)
     llvm_version_index = _get_llvm_version_index(mctx)
 
+    scan_deps_rsp_quoting = _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, _get_llvm_targets(mctx))
     _llvm_version_repository(
         name = "llvm_version",
         llvm_version = llvm_version,
+        # A source override may omit the scanner patch. Avoid fetching the
+        # LLVM source tree just to decide which toolchains to register.
+        scan_deps_rsp_quoting = scan_deps_rsp_quoting,
     )
-    _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, _get_llvm_targets(mctx))
 
     root_deps = _root_direct_deps(mctx)
     return mctx.extension_metadata(
@@ -329,14 +347,20 @@ _configure_tag = tag_class(
     },
 )
 
+_SOURCE_OVERRIDE_ATTRS = {
+    "scan_deps_rsp_quoting": attr.bool(
+        doc = "Set if the overridden clang-scan-deps already supports CLANG_SCAN_DEPS_RSP_QUOTING. The bundled patch is detected automatically.",
+    ),
+}
+
 _from_path_tag = tag_class(
-    attrs = {
+    attrs = _SOURCE_OVERRIDE_ATTRS | {
         "path": attr.string(mandatory = True),
     },
 )
 
 _from_git_tag = tag_class(
-    attrs = {
+    attrs = _SOURCE_OVERRIDE_ATTRS | {
         "remote": attr.string(mandatory = True),
         "commit": attr.string(default = ""),
         "tag": attr.string(default = ""),
@@ -355,7 +379,7 @@ _from_git_tag = tag_class(
 )
 
 _from_archive_tag = tag_class(
-    attrs = {
+    attrs = _SOURCE_OVERRIDE_ATTRS | {
         "default_patches": attr.bool(
             default = False,
             doc = "Apply the patches that the default source archive of llvm.version's release gets, with -p1, before remote_patches and patches.",

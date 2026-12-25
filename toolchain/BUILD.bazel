@@ -519,6 +519,14 @@ cc_args_list(
 cc_args_list(
     name = "toolchain_args",
     args = select({
+        "@platforms//os:uefi": [],
+        "//constraints/windows/abi:msvc": [],
+        "//conditions:default": [
+            # The scanner's `-- ./clang++` must precede all compiler arguments.
+            "//toolchain/args:cpp_module_deps_scanning",
+            "//toolchain/args:cpp20_module_compile",
+        ],
+    }) + select({
         "@platforms//os:uefi": ["//toolchain:uefi_toolchain_args"],
         "@platforms//os:windows": [":windows_toolchain_args"],
         "//conditions:default": [":generic_toolchain_args"],
@@ -618,6 +626,16 @@ cc_artifact_name_pattern(
     extension = ".tbd",
     prefix = "lib",
     visibility = ["//visibility:public"],
+)
+
+# rules_cc keeps C++20 module actions out of compile_actions because scanning
+# uses a different tool. Target and compiler flags still apply to both.
+cc_action_type_set(
+    name = "compile_actions",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:compile_actions",
+        "@rules_cc//cc/toolchains/actions:cpp20_module_actions",
+    ],
 )
 
 # rules_cc's source_compile_actions without cpp_module_codegen: module codegen

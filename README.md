@@ -117,6 +117,61 @@ Header parsing, module maps, and layering checks work with the Clang driver, inc
 
 Compiled header modules can speed up incremental builds after the initial module build, but require compatible dependencies and currently do not work for Windows targets. See the [header module guide](toolchain/features/header_modules/README.md) for setup and limitations.
 
+### C++20 named modules
+
+With Bazel 9 and the Clang driver, pass `--experimental_cpp_modules` and
+set `features = ["cpp_modules"]` and `copts = ["-std=c++20"]` on both the
+module providers and their importers. Declare dependencies with `deps`.
+List `.cppm` and `.ixx` interfaces in `module_interfaces` with the pinned
+`rules_cc` 0.2.29, or in `srcs` with versions that include
+[rules_cc#941](https://github.com/bazelbuild/rules_cc/commit/0dafaa99cbae3e149af5382422e5cb46a9963b5e).
+For a [two-module example](tests/cpp20_modules/BUILD.bazel), run:
+
+```sh
+bazel test --experimental_cpp_modules //tests/cpp20_modules:geometry_test
+```
+
+Clang supports user-defined modules on Linux and macOS execution platforms,
+including cross-compilation to MinGW from either host.
+`import std;` and `clang-cl` are not supported.
+
+When actions run on Windows, locally or remotely:
+
+- Build LLVM from source. The published Windows prebuilts have named modules
+  disabled. The default [scanner patch](3rd_party/llvm-project/x.x/patches/clang-scan-deps-rsp-quoting.patch)
+  lets `clang-scan-deps` read Bazel's GNU-quoted response files. The default
+  [source spelling patch](3rd_party/llvm-project/x.x/patches/clang-module-source-spelling.patch)
+  preserves relative source paths and logical `#line` filenames across imports
+  so `__builtin_FILE()` agrees with `__FILE__`.
+- The Bazel client must supply `aggregate-ddi.exe` and `generate-modmap.exe`.
+  Both helpers must run on the Windows execution platform. Stock Bazel 9.3.2
+  for Linux lacks both files, so the build fails before dispatch to a remote
+  Windows worker.
+
+For Windows execution, [custom LLVM sources](#building-another-llvm-source)
+need both fixes, even when targeting another OS. If your source already
+supports `CLANG_SCAN_DEPS_RSP_QUOTING` or you apply the scanner patch via
+`remote_patches`, set `scan_deps_rsp_quoting = True` on the source override.
+
+You can enable `layering_check` globally. The toolchain skips it for C++20
+module scans, interface compiles and C++ sources on `cpp_modules` targets:
+otherwise Clang treats includes like `<array>` as imports of a compiled
+libc++ header module that the scanner doesn't have. Avoid enabling Clang
+header modules on those targets.
+
+With `rules_cc` 0.2.29, enabling FDO or ThinLTO on a `cpp_modules` target
+fails during analysis. Module compiles need [additional toolchain variables
+and indexing support](https://github.com/bazelbuild/rules_cc/pull/1053) to
+produce complete profiles and ThinLTO objects.
+
+The toolchain instruments module interfaces for coverage, but `rules_cc`
+0.2.29 omits `module_interfaces` from Bazel's coverage manifest. As a result,
+the combined LCOV report excludes these files.
+
+Avoid `--save_temps` with `cpp_modules` until [rules_cc#1054](https://github.com/bazelbuild/rules_cc/issues/1054)
+is fixed. Interface outputs can be missing and requesting an importer's
+temporary files can crash Bazel 9.3.2.
+
 ### Registering a subset of all toolchains
 
 Use the toolchain module extension:

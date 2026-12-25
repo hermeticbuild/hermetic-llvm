@@ -163,9 +163,26 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         "@llvm//toolchain:cpp_compile_actions_without_header_parsing": ":uefi-clang++",
     }
 
-    COMPLETE_ONLY_TOOLS = {
+    # UEFI must not inherit supports_pic from the hosted module compiler.
+    # Tool capabilities apply even when cpp_modules is off.
+    COMMON_COMPLETE_TOOLS = {
         "@rules_cc//cc/toolchains/actions:cpp_header_parsing": ":header_parser",
     } | _VALIDATE_STATIC_LIBRARY_TOOL
+
+    CPP_MODULE_TOOLS = {}
+    if exec_os != "windows":
+        cc_tool(
+            name = "clang-scan-deps",
+            src = "bin/clang-scan-deps" + suffix,
+            data = [":builtin_resource_dir"],
+            allowlist_include_directories = builtin_resource_allowlist_directories,
+        )
+        CPP_MODULE_TOOLS = {
+            "@rules_cc//cc/toolchains/actions:cpp_module_deps_scanning": ":clang-scan-deps",
+            "@rules_cc//cc/toolchains/actions:cpp20_module_compile": ":clang++",
+            "@rules_cc//cc/toolchains/actions:cpp20_module_codegen": ":clang++",
+        }
+    COMPLETE_ONLY_TOOLS = COMMON_COMPLETE_TOOLS | CPP_MODULE_TOOLS
 
     component_tools(
         name = "wasi_component_tools_for_runtime",
@@ -235,7 +252,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
 
     cc_tool_map(
         name = "uefi_tools",
-        tools = UEFI_TOOLS_WITHOUT_LINKER | COMPLETE_ONLY_TOOLS | {
+        tools = UEFI_TOOLS_WITHOUT_LINKER | COMMON_COMPLETE_TOOLS | {
             "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-ar",
             "@rules_cc//cc/toolchains/actions:link_actions": ":uefi-clang++",
         },

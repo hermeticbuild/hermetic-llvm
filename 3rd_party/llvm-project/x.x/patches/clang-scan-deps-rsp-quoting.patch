@@ -1,0 +1,101 @@
+diff --git a/clang/tools/clang-scan-deps/ClangScanDeps.cpp b/clang/tools/clang-scan-deps/ClangScanDeps.cpp
+--- a/clang/tools/clang-scan-deps/ClangScanDeps.cpp
++++ b/clang/tools/clang-scan-deps/ClangScanDeps.cpp
+@@ -27,4 +27,5 @@
+ #include "llvm/Support/MemoryBuffer.h"
++#include "llvm/Support/Process.h"
+ #include "llvm/Support/Program.h"
+ #include "llvm/Support/Signals.h"
+ #include "llvm/Support/TargetSelect.h"
+@@ -131,7 +132,29 @@
+ static void ParseArgs(int argc, char **argv) {
+   ScanDepsOptTable Tbl;
+   llvm::StringRef ToolName = argv[0];
++
++  // Build systems may put the entire invocation, including the compiler
++  // command after "--", in one response file. Its quoting can differ from
++  // the host default and must be known before we can parse any options.
++  llvm::SmallVector<const char *, 0> ExpandedArgs;
++  if (auto Quoting = llvm::sys::Process::GetEnv("CLANG_SCAN_DEPS_RSP_QUOTING")) {
++    llvm::cl::TokenizerCallback Tokenize;
++    if (*Quoting == "posix")
++      Tokenize = llvm::cl::TokenizeGNUCommandLine;
++    else if (*Quoting == "windows")
++      Tokenize = llvm::cl::TokenizeWindowsCommandLine;
++    else {
++      llvm::errs() << "CLANG_SCAN_DEPS_RSP_QUOTING must be posix or windows\n";
++      std::exit(1);
++    }
++    ExpandedArgs.append(argv + 1, argv + argc);
++    if (!llvm::cl::ExpandResponseFiles(Saver, Tokenize, ExpandedArgs))
++      std::exit(1);
++  } else if (!llvm::cl::expandResponseFiles(argc, argv, nullptr, Saver,
++                                            ExpandedArgs)) {
++    std::exit(1);
++  }
+   llvm::opt::InputArgList Args =
+-      Tbl.parseArgs(argc, argv, OPT_UNKNOWN, Saver, [&](StringRef Msg) {
++      Tbl.parseExpandedArgs(ExpandedArgs, OPT_UNKNOWN, [&](StringRef Msg) {
+         llvm::errs() << Msg << '\n';
+         std::exit(1);
+diff --git a/llvm/include/llvm/Option/OptTable.h b/llvm/include/llvm/Option/OptTable.h
+--- a/llvm/include/llvm/Option/OptTable.h
++++ b/llvm/include/llvm/Option/OptTable.h
+@@ -444,5 +444,11 @@
+   InputArgList parseArgs(int Argc, char *const *Argv, OptSpecifier Unknown,
+                          StringSaver &Saver,
+                          std::function<void(StringRef)> ErrorFn) const;
+-
++
++  /// Parse already expanded arguments (without the program name), reporting
++  /// missing arguments and unknown options through ErrorFn.
++  InputArgList parseExpandedArgs(ArrayRef<const char *> Argv,
++                                 OptSpecifier Unknown,
++                                 std::function<void(StringRef)> ErrorFn) const;
++
+   /// Render the help text for an option table.
+diff --git a/llvm/lib/Option/OptTable.cpp b/llvm/lib/Option/OptTable.cpp
+--- a/llvm/lib/Option/OptTable.cpp
++++ b/llvm/lib/Option/OptTable.cpp
+@@ -588,6 +588,11 @@
+   cl::expandResponseFiles(Argc, Argv, EnvVar, Saver, NewArgv);
+-
++  return parseExpandedArgs(NewArgv, Unknown, std::move(ErrorFn));
++}
++
++InputArgList
++OptTable::parseExpandedArgs(ArrayRef<const char *> Argv, OptSpecifier Unknown,
++                            std::function<void(StringRef)> ErrorFn) const {
+   unsigned MAI, MAC;
+-  opt::InputArgList Args = ParseArgs(ArrayRef(NewArgv), MAI, MAC);
++  opt::InputArgList Args = ParseArgs(Argv, MAI, MAC);
+   if (MAC)
+     ErrorFn((Twine(Args.getArgString(MAI)) + ": missing argument").str());
+diff --git a/clang/test/ClangScanDeps/response-file-quoting.cpp b/clang/test/ClangScanDeps/response-file-quoting.cpp
+new file mode 100644
+--- /dev/null
++++ b/clang/test/ClangScanDeps/response-file-quoting.cpp
+@@ -0,0 +1,23 @@
++// RUN: rm -rf %t
++// RUN: split-file %s %t
++// RUN: cd %t
++// RUN: env CLANG_SCAN_DEPS_RSP_QUOTING=posix clang-scan-deps @gnu.rsp | FileCheck %s
++// RUN: env CLANG_SCAN_DEPS_RSP_QUOTING=windows not clang-scan-deps @gnu.rsp
++// RUN: env CLANG_SCAN_DEPS_RSP_QUOTING=windows clang-scan-deps @win.rsp | FileCheck %s
++// RUN: clang-scan-deps @win.rsp | FileCheck %s
++// RUN: env CLANG_SCAN_DEPS_RSP_QUOTING=bad not clang-scan-deps @gnu.rsp 2>&1 | FileCheck %s --check-prefix=BAD
++// CHECK: "logical-name": "example"
++// BAD: CLANG_SCAN_DEPS_RSP_QUOTING must be posix or windows
++
++//--- gnu.rsp
++-format=p1689 -- ./clang++ -std=c++20 -Ipublic\ headers -c tu.cpp -o tu.o
++
++//--- win.rsp
++-format=p1689 -- ./clang++ -std=c++20 "-Ipublic headers" -c tu.cpp -o tu.o
++
++//--- public headers/dep.h
++#define MODULE_NAME example
++
++//--- tu.cpp
++#include <dep.h>
++import MODULE_NAME;

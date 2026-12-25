@@ -3,9 +3,47 @@ load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_constraint.bzl", "cc_feature_constraint")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
+load("@rules_cc//cc/toolchains:mutually_exclusive_category.bzl", "cc_mutually_exclusive_category")
+load("@rules_cc//cc/toolchains:nested_args.bzl", "cc_nested_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 
 package(default_visibility = ["//visibility:public"])
+
+alias(
+    name = "thin_lto",
+    actual = select({
+        "@platforms//cpu:wasm32": "//toolchain/features/wasm:feature",
+        "@platforms//cpu:wasm64": "//toolchain/features/wasm:feature",
+        "//conditions:default": "@rules_cc//cc/toolchains/args/thin_lto:feature",
+    }),
+)
+
+# rules_cc 0.2.29 doesn't expose FDO or ThinLTO variables to named module
+# compiles. Reject these combinations instead of silently omitting profiles
+# or missing declared indexing outputs.
+# TODO: Use rules_cc's cpp_modules and extend the FDO argument filters after
+# https://github.com/bazelbuild/rules_cc/pull/1053.
+cc_mutually_exclusive_category(name = "module_codegen")
+
+cc_feature(
+    name = "cpp_modules",
+    args = ["//toolchain/args:cpp20_module_fission"],
+    feature_name = "cpp_modules",
+    mutually_exclusive = [":module_codegen"],
+)
+
+cc_feature(
+    name = "fdo_or_thin_lto",
+    feature_name = "fdo_or_thin_lto",
+    mutually_exclusive = [":module_codegen"],
+    requires_any_of = [
+        ":fdo_instrument",
+        ":cs_fdo_instrument",
+        ":fdo_optimize",
+        ":cs_fdo_optimize",
+        ":thin_lto",
+    ],
+)
 
 # GNU-driver response-file syntax is independent of target OS and runtime stage.
 # clang-cl's separate protocol composition selects Windows quoting instead.
@@ -42,6 +80,8 @@ cc_feature_set(
 _DEBUG_INFO_COMPILE_ACTIONS = [
     "@rules_cc//cc/toolchains/actions:c_compile",
     "@rules_cc//cc/toolchains/actions:cpp_compile",
+    "@rules_cc//cc/toolchains/actions:cpp20_module_compile",
+    "@rules_cc//cc/toolchains/actions:cpp20_module_codegen",
     "@rules_cc//cc/toolchains/actions:lto_backend",
     "@rules_cc//cc/toolchains/actions:objc_compile",
     "@rules_cc//cc/toolchains/actions:objcpp_compile",
@@ -59,7 +99,7 @@ _CONFIGURATION_COMPILE_ACTIONS = select({
         "@rules_cc//cc/toolchains/actions:cpp_header_parsing",
         "@rules_cc//cc/toolchains/actions:lto_backend",
     ],
-    "//conditions:default": ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    "//conditions:default": ["//toolchain:compile_actions"],
 })
 
 _FINAL_LINK_ACTIONS = [
@@ -110,7 +150,7 @@ cc_args(
     name = "no_exceptions_args",
     # Preserve the generic Clang behavior previously provided by --copt,
     # whose user_compile_flags expansion covers rules_cc compile_actions.
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = ["//toolchain:compile_actions"],
     args = ["-fno-exceptions"],
 )
 
@@ -124,7 +164,7 @@ cc_args(
     name = "no_rtti_args",
     # Preserve the generic Clang behavior previously provided by --copt,
     # whose user_compile_flags expansion covers rules_cc compile_actions.
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = ["//toolchain:compile_actions"],
     args = ["-fno-rtti"],
 )
 
@@ -138,7 +178,7 @@ cc_args(
     name = "omit_frame_pointer_args",
     # Preserve the generic Clang behavior previously provided by --copt,
     # including C compilation and ThinLTO backend code generation.
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = ["//toolchain:compile_actions"],
     args = ["-fomit-frame-pointer"],
 )
 
@@ -661,7 +701,7 @@ cc_feature(
 
 cc_args(
     name = "gcc_coverage_map_format_compile_args",
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = ["//toolchain:compile_actions"],
     args = [
         "-fprofile-arcs",
         "-ftest-coverage",
@@ -763,31 +803,97 @@ cc_feature(
     visibility = ["//visibility:public"],
 )
 
-# rules_cc's layering_check feature, except that its flags are limited to
-# source_compile_actions; rules_cc adds them to compile_actions, which includes
-# lto_backend (see module_map_home_cwd_args above). rules_cc's feature can't be
-# overridden, so the toolchain uses this one in its place. The module map and
-# module name args are rules_cc's own: they need build variables that ThinLTO
-# backends never set.
-cc_args(
-    name = "layering_check_args",
-    actions = ["//toolchain:source_compile_actions"],
+# With C++20 named modules, Clang turns includes such as <array> into
+# imports of //toolchain/cc_runtimes:libcxx, whose PCM isn't available to
+# the scanner or the compile. Gate both layering_check and its implied
+# use_module_maps arguments: even a dependency map alone triggers imports.
+# Only cc_args supports negative feature constraints, not cc_feature.
+cc_nested_args(
+    name = "layering_check_flags",
     args = [
         "-fmodules-strict-decluse",
         "-Wprivate-header",
     ],
 )
 
+_MODULE_MAP_PREFIX = select({
+    "@rules_cc//cc/settings:apple_constraint": ["-Xclang"],
+    "//conditions:default": [],
+})
+
+cc_nested_args(
+    name = "module_map_file",
+    args = _MODULE_MAP_PREFIX + ["-fmodule-map-file={module_map_file}"],
+    format = {"module_map_file": "@rules_cc//cc/toolchains/variables:module_map_file"},
+    requires_not_none = "@rules_cc//cc/toolchains/variables:module_map_file",
+)
+
+cc_nested_args(
+    name = "module_name",
+    args = _MODULE_MAP_PREFIX + ["-fmodule-name={module_name}"],
+    format = {"module_name": "@rules_cc//cc/toolchains/variables:module_name"},
+    requires_not_none = "@rules_cc//cc/toolchains/variables:module_name",
+)
+
+cc_nested_args(
+    name = "dependent_module_map_files",
+    args = _MODULE_MAP_PREFIX + ["-fmodule-map-file={dependent_module_map_files}"],
+    format = {"dependent_module_map_files": "@rules_cc//cc/toolchains/variables:dependent_module_map_files"},
+    iterate_over = "@rules_cc//cc/toolchains/variables:dependent_module_map_files",
+    requires_not_none = "@rules_cc//cc/toolchains/variables:dependent_module_map_files",
+)
+
+_LAYERING_CHECK_FLAGS = [
+    ":layering_check_flags",
+    ":module_map_file",
+    ":module_name",
+]
+
+cc_args(
+    name = "layering_check_args",
+    actions = ["//toolchain/args:non_module_source_compile_actions"],
+    nested = _LAYERING_CHECK_FLAGS,
+)
+
+cc_args(
+    name = "layering_check_cpp_args",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp_compile"],
+    nested = _LAYERING_CHECK_FLAGS,
+    requires_any_of = ["//toolchain/args:cpp_modules_disabled"],
+)
+
 cc_feature(
     name = "layering_check",
     args = [
         ":layering_check_args",
-        "@rules_cc//cc/toolchains/args/layering_check:module_map_file_args",
-        "@rules_cc//cc/toolchains/args/layering_check:module_name_args",
+        ":layering_check_cpp_args",
     ],
     feature_name = "layering_check",
-    implies = ["@rules_cc//cc/toolchains/args/layering_check:use_module_maps"],
+    implies = [":use_module_maps"],
     visibility = ["//visibility:public"],
+)
+
+cc_args(
+    name = "use_module_maps_args",
+    actions = ["//toolchain/args:non_module_source_compile_actions"],
+    nested = [":dependent_module_map_files"],
+)
+
+cc_args(
+    name = "use_module_maps_cpp_args",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp_compile"],
+    nested = [":dependent_module_map_files"],
+    requires_any_of = ["//toolchain/args:cpp_modules_disabled"],
+)
+
+cc_feature(
+    name = "use_module_maps",
+    args = [
+        ":use_module_maps_args",
+        ":use_module_maps_cpp_args",
+    ],
+    feature_name = "use_module_maps",
+    requires_any_of = ["@rules_cc//cc/toolchains/args/layering_check:module_maps"],
 )
 
 # Places each header of a target into its own submodule of the target's
