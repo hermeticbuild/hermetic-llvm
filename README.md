@@ -384,7 +384,7 @@ Binaries built with `/MDd` need the debug runtime DLLs at runtime (such as
 `ucrtbased.dll` and `vcruntime140d.dll`, plus `msvcp140d.dll` with Microsoft
 STL), which come with Visual Studio and the Windows SDK and may not be
 redistributed.
-Sanitizers, coverage/FDO, header parsing, module maps, and layering checks are
+Sanitizers, coverage, header parsing, module maps, and layering checks are
 not yet supported for MSVC targets; requests for unsupported features fail
 during analysis rather than being ignored.
 

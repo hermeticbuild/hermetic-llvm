@@ -85,12 +85,20 @@ expect_failure \
   --platforms=@llvm//platforms:windows_x86_64_msvc \
   //:windows_msvc_unsupported_feature_probe
 
-expect_failure \
-  windows-msvc-fdo-optimize \
-  "is provided by all of the following features: msvc_supported_configuration fdo_optimize" \
+fdo_analysis_targets=(
+  //:fdo_optimize_test
+  //:windows_msvc_cs_fdo_instrument_test
+  //:windows_msvc_fdo_instrument_frontend_test
+  //:windows_msvc_fdo_instrument_temporal_test
+)
+if [[ -z "$(bazel --bazelrc=.bazelrc query 'attr("target_compatible_with", "@platforms//:incompatible", //:cs_fdo_optimize_test)')" ]]; then
+  fdo_analysis_targets+=(//:cs_fdo_optimize_test)
+fi
+
+bazel --bazelrc=.bazelrc build \
   "${common_flags[@]}" \
   --platforms=@llvm//platforms:windows_x86_64_msvc \
-  //:windows_msvc_fdo_optimize_probe
+  "${fdo_analysis_targets[@]}"
 
 bazel --bazelrc=.bazelrc build \
   "${common_flags[@]}" \

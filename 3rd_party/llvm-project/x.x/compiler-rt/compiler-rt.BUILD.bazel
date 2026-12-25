@@ -976,12 +976,21 @@ SANITIZER_COMMON_CFLAGS = select({
     "//conditions:default": [
         "-fPIC",
     ],
+}) + select({
+    ":windows_msvc": [
+        "/clang:-fno-exceptions",
+        "/clang:-funwind-tables",
+        "/GS-",
+        "/clang:-fvisibility=hidden",
+    ],
+    "//conditions:default": [
+        "-fno-exceptions",
+        "-funwind-tables",
+        "-fno-stack-protector",
+        "-fvisibility=hidden",
+    ],
 }) + [
     "-fno-builtin",
-    "-fno-exceptions",
-    "-funwind-tables",
-    "-fno-stack-protector",
-    "-fvisibility=hidden",
     "-fno-lto",
     "-fno-modules",
     "-Wno-gnu",
@@ -1002,6 +1011,7 @@ SANITIZER_COMMON_CFLAGS = select({
 }) + select({
     # macOS uses the SDK libc++ on the default include path; don't strip it.
     "@platforms//os:macos": [],
+    ":windows_msvc": ["/clang:-nostdinc++"],
     "//conditions:default": ["-nostdinc++"],
 })
 
@@ -3225,9 +3235,12 @@ cc_library(
         ":profile_headers_sources",
         ":profile_interface_headers",
     ],
-    copts = SANITIZER_COMMON_CFLAGS + [
-        "-fvisibility=hidden",
-    ],
+    copts = SANITIZER_COMMON_CFLAGS,
+    features = select({
+        # clang-cl loads the profile runtime outside Bazel's LTO context; keep it native.
+        ":windows_msvc": ["-thin_lto"],
+        "//conditions:default": [],
+    }),
     implementation_deps = [
         ":sanitizers_interface_headers",
     ] + select({

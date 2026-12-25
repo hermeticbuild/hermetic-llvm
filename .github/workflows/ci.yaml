@@ -278,6 +278,25 @@ jobs:
               //header_order:precedence \
               //header_order:libcxx_c_wrappers \
               @external_include_paths_test//:builtin_header_precedence
+
+            # The default host platform resolves to MinGW; also check that
+            # clang-cl instrumented binaries write profiles. The test runner
+            # must satisfy every target constraint, including the MSVC ABI.
+            # The static CRT needs no Microsoft runtime DLLs on the runner.
+            bazel \
+              --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
+              --bazelrc=.bazelrc \
+              --noexperimental_remote_repo_contents_cache \
+              test \
+              --repository_cache= \
+              --repo_contents_cache= \
+              --jobs=100 \
+              "${extra_args[@]}" \
+              --host_platform="@llvm//platforms:windows_${cpu}_msvc" \
+              --features=-dynamic_link_msvcrt \
+              --features=static_link_msvcrt \
+              //:fdo_instrument_output_test \
+              //:cs_fdo_instrument_output_test
           fi
 
       - name: Check native Windows MSVC actions

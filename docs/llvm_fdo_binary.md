@@ -26,9 +26,10 @@ cs_profile for the post-inlining counts. The resulting executable preserves
 the original runfiles and run environment. The fdo_profile and, when present,
 cs_fdo_profile output groups expose the indexed files separately.
 
-On Linux, bazel run can fail if the linked executable searches for shared
-libraries in the original target's runfiles tree. Package the libraries
-from this wrapper's runfiles at paths the executable can resolve.
+On Linux and Windows, bazel run can fail if the linked executable searches
+for shared libraries or DLLs in the original target's directory or runfiles
+tree. Package the libraries from this wrapper's runfiles at paths the
+executable can resolve.
 
 **ATTRIBUTES**
 

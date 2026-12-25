@@ -1,4 +1,5 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load("@rules_cc//cc/toolchains:actions.bzl", "cc_action_type_set")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
@@ -934,6 +935,7 @@ cc_args(
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
     args = select({
+        "//platforms/config:windows_msvc": [],
         "@platforms//os:windows": [
             "-Wl,-u,__llvm_profile_runtime",
             "-Wl,/include:__llvm_profile_runtime",
@@ -942,12 +944,19 @@ cc_args(
     }),
 )
 
+# Raw assembly (.s) actions reject unused profile flags under -Werror / /WX.
+cc_action_type_set(
+    name = "fdo_compile_actions",
+    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    excludes = ["@rules_cc//cc/toolchains/actions:assemble"],
+)
+
 # --fdo_instrument supplies a directory. Clang's frontend takes a filename,
 # so use the same auto-merging pattern as IR instrumentation.
 cc_args(
     name = "fdo_instrument_args",
     actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
+        ":fdo_compile_actions",
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
     args = select({
@@ -983,7 +992,7 @@ cc_args(
 cc_args(
     name = "cs_fdo_instrument_args",
     actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
+        ":fdo_compile_actions",
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
     args = [
@@ -995,8 +1004,9 @@ cc_args(
     requires_not_none = "@rules_cc//cc/toolchains/variables:cs_fdo_instrument_path",
 )
 
-# Under ThinLTO on macOS the thin link drops __llvm_profile_filename, so CS
-# profiles go to ./default.profraw instead of the --cs_fdo_instrument directory.
+# Under ThinLTO on macOS and Windows MSVC the thin link drops
+# __llvm_profile_filename, so CS profiles go to ./default.profraw instead of
+# the --cs_fdo_instrument directory.
 cc_args(
     name = "cs_fdo_instrument_macos_linker_flags",
     actions = [
@@ -1004,6 +1014,10 @@ cc_args(
     ],
     args = select({
         "@platforms//os:macos": ["-Wl,-u,___llvm_profile_filename"],
+        "//platforms/config:windows_msvc": [
+            "/clang:-Xlinker",
+            "/clang:/include:__llvm_profile_filename",
+        ],
         "//conditions:default": [],
     }),
 )
@@ -1013,7 +1027,7 @@ cc_args(
 cc_args(
     name = "fdo_optimize_compile_args",
     actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
+        ":fdo_compile_actions",
     ],
     args = [
         "-fprofile-use={fdo_profile_path}",

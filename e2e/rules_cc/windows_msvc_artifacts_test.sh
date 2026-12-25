@@ -38,6 +38,9 @@ found_mtd=0
 found_preprocessed=0
 found_assembly=0
 found_thinlto=0
+found_fdo_instrument=0
+found_cs_fdo_instrument=0
+found_cs_fdo_optimize=0
 found_dll_consumer=0
 found_import_library=0
 found_pdb=0
@@ -244,6 +247,25 @@ for artifact_key in ${ARTIFACTS}; do
     windows_msvc_behavior_thinlto.exe)
       found_thinlto=1
       ;;
+    fdo_instrument_main.exe|cs_fdo_instrument_main.exe)
+      sections="$("${LLVM_READOBJ}" --sections "${artifact}")"
+      grep -Fq "Name: .lprfc" <<<"${sections}" ||
+        fail "profile-instrumented binary is missing .lprfc section: ${artifact}"
+      grep -Fq "Name: .lprfn" <<<"${sections}" ||
+        fail "profile-instrumented binary is missing .lprfn section: ${artifact}"
+      if [[ "${basename}" == fdo_instrument_main.exe ]]; then
+        found_fdo_instrument=1
+      else
+        if ! grep -a -Fq "cs_fdo_profiles/default_%m.profraw" "${artifact}" &&
+          ! grep -a -Fq 'cs_fdo_profiles\default_%m.profraw' "${artifact}"; then
+          fail "ThinLTO CS-FDO binary lost __llvm_profile_filename path: ${artifact}"
+        fi
+        found_cs_fdo_instrument=1
+      fi
+      ;;
+    windows_msvc_cs_fdo_optimize_main.exe)
+      found_cs_fdo_optimize=1
+      ;;
     windows_msvc_behavior_debug.exe)
       debug_executable="${artifact}"
       ;;
@@ -295,6 +317,11 @@ done
 [[ "${found_preprocessed}" == 1 ]] || fail "missing --save_temps preprocessed source"
 [[ "${found_assembly}" == 1 ]] || fail "missing --save_temps assembly listing"
 [[ "${found_thinlto}" == 1 ]] || fail "missing ThinLTO behavior executable"
+[[ "${found_fdo_instrument}" == 1 ]] || fail "missing FDO-instrumented executable"
+[[ "${found_cs_fdo_instrument}" == 1 ]] || fail "missing CS-FDO-instrumented executable"
+if [[ "${EXPECT_CS_FDO_OPTIMIZE:-1}" == 1 ]]; then
+  [[ "${found_cs_fdo_optimize}" == 1 ]] || fail "missing CS-FDO-optimized executable"
+fi
 [[ "${found_dll_consumer}" == 1 ]] || fail "missing DLL consumer executable"
 [[ "${found_import_library}" == 1 ]] || fail "missing declared import library"
 [[ "${found_pdb}" == 1 ]] || fail "missing declared PDB"

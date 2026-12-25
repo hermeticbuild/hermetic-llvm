@@ -26,7 +26,6 @@ _UNSUPPORTED_FEATURES = [
     "coverage",
     "dfsan",
     "fission",
-    "fdo_optimize",
     "fully_static_link",
     "fuzzer",
     "gcc_coverage_map_format",
@@ -49,7 +48,6 @@ _UNSUPPORTED_FEATURES = [
 
 _UNSUPPORTED_LEGACY_FEATURES = {
     "coverage": "@rules_cc//cc/toolchains/features/legacy:coverage",
-    "fdo_optimize": "@rules_cc//cc/toolchains/features/legacy:fdo_optimize",
     "fully_static_link": "@rules_cc//cc/toolchains/features/legacy:fully_static_link",
     "gcc_coverage_map_format": "@rules_cc//cc/toolchains/features/legacy:gcc_coverage_map_format",
     "llvm_coverage_map_format": "@rules_cc//cc/toolchains/features/legacy:llvm_coverage_map_format",

@@ -23,6 +23,7 @@ load(
     "assert_msvc_tuple_features",
     "cfi_cc_binary",
     "cs_fdo_instrument_cc_binary",
+    "cs_fdo_optimize_cc_binary",
     "dfsan_cc_binary",
     "external_include_paths_glibc_alias",
     "external_include_paths_glibc_headers_test",
@@ -55,7 +56,15 @@ load(
     "llvm_coverage_instrumented_test",
     "llvm_coverage_not_instrumented_test",
 )
-load(":fdo_optimize_test.bzl", "cs_fdo_optimize_test", "fdo_optimize_test")
+load(
+    ":fdo_optimize_test.bzl",
+    "cs_fdo_optimize_test",
+    "fdo_optimize_test",
+    "windows_msvc_cs_fdo_instrument_test",
+    "windows_msvc_cs_fdo_optimize_test",
+    "windows_msvc_fdo_instrument_frontend_test",
+    "windows_msvc_fdo_instrument_temporal_test",
+)
 load(":freestanding_link_test.bzl", "gnu_freestanding_link_test", "musl_freestanding_link_test")
 load(":module_map_flags_test.bzl", "module_map_flags_test")
 load(":musl_header_generation_tests.bzl", "musl_header_generation_tests")
@@ -98,11 +107,6 @@ config_setting(
     constraint_values = ["@llvm//constraints/windows/abi:msvc"],
 )
 
-_FDO_OPTIMIZE_COMPATIBLE = select({
-    "windows_msvc_abi": ["@platforms//:incompatible"],
-    "//conditions:default": [],
-})
-
 _WINDOWS_MSVC_RAW_ASSEMBLY_SRCS = select({
     "@llvm//platforms/config:windows_aarch64_msvc": ["windows_msvc_raw_assembly_aarch64.s"],
     "@llvm//platforms/config:windows_x86_64_msvc": [
@@ -126,17 +130,36 @@ _EXTERNAL_INCLUDE_PATHS_TEST_COMPATIBLE = (
 
 musl_header_generation_tests(name = "musl_header_generation_tests")
 
-# Analysis-only fixtures: their contents are never consumed by profile tools.
+# Minimal text-format profiles so llvm-profdata merge can consume them directly.
 write_file(
     name = "fdo_optimize_profile_data",
     out = "fdo_optimize.profdata",
-    content = [],
+    content = [
+        ":ir",
+        "unused_profile_fixture",
+        "# Func Hash:",
+        "0",
+        "# Num Counters:",
+        "1",
+        "# Counter Values:",
+        "1",
+    ],
 )
 
 write_file(
     name = "cs_fdo_optimize_profile_data",
     out = "cs_fdo_optimize.profdata",
-    content = [],
+    content = [
+        ":ir",
+        ":csir",
+        "unused_profile_fixture",
+        "# Func Hash:",
+        "0",
+        "# Num Counters:",
+        "1",
+        "# Counter Values:",
+        "1",
+    ],
 )
 
 fdo_profile(
@@ -152,17 +175,19 @@ fdo_profile(
 cc_binary(
     name = "fdo_optimize_probe",
     testonly = True,
-    srcs = ["profile_main.cc"],
+    srcs = ["profile_main.cc"] + _WINDOWS_MSVC_RAW_ASSEMBLY_SRCS,
+    copts = select({
+        "windows_msvc_abi": ["/WX"],
+        "//conditions:default": [],
+    }),
     features = ["thin_lto"],
     tags = ["manual"],
-    target_compatible_with = _FDO_OPTIMIZE_COMPATIBLE,
 )
 
 # Like the ThinLTO feature tests below, Windows CI builds these analysis tests.
 fdo_optimize_test(
     name = "fdo_optimize_test",
     tags = ["analysis"],
-    target_compatible_with = _FDO_OPTIMIZE_COMPATIBLE,
     target_under_test = "fdo_optimize_probe",
 )
 
@@ -171,7 +196,7 @@ cs_fdo_optimize_test(
     tags = ["analysis"],
     # Bazel 8's native profile merger requires legacy llvm-profdata tool-path
     # wiring; this toolchain provides the action-based mapping used by Bazel 9+.
-    target_compatible_with = _FDO_OPTIMIZE_COMPATIBLE if bazel_features.cc.supports_starlarkified_toolchains else ["@platforms//:incompatible"],
+    target_compatible_with = [] if bazel_features.cc.supports_starlarkified_toolchains else ["@platforms//:incompatible"],
     target_under_test = "fdo_optimize_probe",
 )
 
@@ -1757,7 +1782,11 @@ exec_test(
 
 fdo_instrument_cc_binary(
     name = "fdo_instrument_main",
-    srcs = ["profile_main.cc"],
+    srcs = ["profile_main.cc"] + _WINDOWS_MSVC_RAW_ASSEMBLY_SRCS,
+    copts = select({
+        "windows_msvc_abi": ["/WX"],
+        "//conditions:default": [],
+    }),
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -1791,7 +1820,12 @@ sh_test(
 
 cs_fdo_instrument_cc_binary(
     name = "cs_fdo_instrument_main",
-    srcs = ["profile_main.cc"],
+    srcs = ["profile_main.cc"] + _WINDOWS_MSVC_RAW_ASSEMBLY_SRCS,
+    copts = select({
+        "windows_msvc_abi": ["/WX"],
+        "//conditions:default": [],
+    }),
+    features = ["thin_lto"],
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -2106,17 +2140,6 @@ cc_library(
     ],
 )
 
-cc_library(
-    name = "windows_msvc_fdo_optimize_probe",
-    testonly = True,
-    srcs = ["windows_msvc_crt_default_probe.c"],
-    features = ["fdo_optimize"],
-    target_compatible_with = [
-        "@llvm//constraints/windows/abi:msvc",
-        "@platforms//os:windows",
-    ],
-)
-
 platform(
     name = "windows_x86_64_msvc_libstdcxx_invalid",
     constraint_values = [
@@ -2155,8 +2178,23 @@ _WINDOWS_MSVC_MD_ARTIFACTS = [
     "windows_msvc_generated_def_thinlto.dll",
     "windows_msvc_generated_def_thinlto_binary",
     "windows_msvc_generated_def_thinlto_interface_library",
+    "fdo_instrument_main",
+    "cs_fdo_instrument_main",
     "save_temps_werror_outputs",
-]
+] + (["windows_msvc_cs_fdo_optimize_main"] if bazel_features.cc.supports_starlarkified_toolchains else [])
+
+cs_fdo_optimize_cc_binary(
+    name = "windows_msvc_cs_fdo_optimize_main",
+    testonly = True,
+    srcs = ["profile_main.cc"] + _WINDOWS_MSVC_RAW_ASSEMBLY_SRCS,
+    copts = ["/WX"],
+    features = ["thin_lto"],
+    tags = ["manual"],
+    target_compatible_with = [
+        "@llvm//constraints/windows/abi:msvc",
+        "@platforms//os:windows",
+    ],
+)
 
 _WINDOWS_MSVC_MT_ARTIFACTS = [
     "windows_msvc_com_support_ansi_mt",
@@ -2252,6 +2290,7 @@ _WINDOWS_MSVC_MTD_ARTIFACTS = [
         data = [name],
         env = {
             "ARTIFACTS": "$(rlocationpaths :{})".format(name),
+            "EXPECT_CS_FDO_OPTIMIZE": "1" if bazel_features.cc.supports_starlarkified_toolchains else "0",
             "LLVM_AR": "$(rlocationpath @llvm//tools:llvm-ar)",
             "LLVM_NM": "$(rlocationpath @llvm//tools:llvm-nm)",
             "LLVM_READOBJ": "$(rlocationpath @llvm//tools:llvm-readobj)",
@@ -2273,12 +2312,54 @@ _WINDOWS_MSVC_MTD_ARTIFACTS = [
     for name, _, machine, stdlib in _WINDOWS_MSVC_ARTIFACT_CONFIGS
 ]
 
+windows_msvc_cs_fdo_optimize_test(
+    name = "windows_msvc_cs_fdo_optimize_test",
+    tags = [
+        "analysis",
+        "manual",
+    ],
+    target_compatible_with = [] if bazel_features.cc.supports_starlarkified_toolchains else ["@platforms//:incompatible"],
+    target_under_test = "fdo_optimize_probe",
+)
+
+windows_msvc_fdo_instrument_temporal_test(
+    name = "windows_msvc_fdo_instrument_temporal_test",
+    tags = [
+        "analysis",
+        "manual",
+    ],
+    target_under_test = "fdo_optimize_probe",
+)
+
+windows_msvc_fdo_instrument_frontend_test(
+    name = "windows_msvc_fdo_instrument_frontend_test",
+    tags = [
+        "analysis",
+        "manual",
+    ],
+    target_under_test = "fdo_optimize_probe",
+)
+
+windows_msvc_cs_fdo_instrument_test(
+    name = "windows_msvc_cs_fdo_instrument_test",
+    tags = [
+        "analysis",
+        "manual",
+    ],
+    target_under_test = "fdo_optimize_probe",
+)
+
 test_suite(
     name = "windows_msvc_artifacts_matrix",
     tags = ["manual"],
     tests = [
         name + "_test"
         for name, _, _, _ in _WINDOWS_MSVC_ARTIFACT_CONFIGS
+    ] + [
+        ":windows_msvc_cs_fdo_instrument_test",
+        ":windows_msvc_cs_fdo_optimize_test",
+        ":windows_msvc_fdo_instrument_frontend_test",
+        ":windows_msvc_fdo_instrument_temporal_test",
     ],
 )
 

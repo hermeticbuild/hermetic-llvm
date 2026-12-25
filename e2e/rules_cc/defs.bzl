@@ -290,10 +290,21 @@ fdo_instrument_cc_binary, _fdo_instrument_cc_binary_internal = with_cfg(cc_binar
 
 cs_fdo_instrument_cc_binary, _cs_fdo_instrument_cc_binary_internal = with_cfg(cc_binary).set(
     "cs_fdo_instrument",
-    ".",
+    "cs_fdo_profiles",
 ).set(
     "compilation_mode",
     "opt",
+).build()
+
+cs_fdo_optimize_cc_binary, _cs_fdo_optimize_cc_binary_internal = with_cfg(cc_binary).set(
+    "compilation_mode",
+    "opt",
+).set(
+    "fdo_profile",
+    Label("//:fdo_optimize_profile"),
+).set(
+    "cs_fdo_profile",
+    Label("//:cs_fdo_optimize_profile"),
 ).build()
 
 opt_binary, _opt_binary_internal = with_cfg(cc_binary).set(
