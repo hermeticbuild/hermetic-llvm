@@ -2,11 +2,13 @@
 
 load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
 load(":optimization.bzl", "FDO_MACRO_ATTRS", "declare_fdo_profile", "fdo_rule_attrs", "optimized_target", "profile_output_groups")
-load(":transitions.bzl", "prepare")
+load(":transitions.bzl", "prepare_library")
 
 visibility("//rules/experimental")
 
 def _fdo_shared_library_impl(ctx):
+    if ctx.var["COMPILATION_MODE"] != "opt":
+        fail("llvm_fdo_shared_library requires building its consumer with -c opt")
     target = optimized_target(ctx)
     return [
         target[DefaultInfo],
@@ -17,7 +19,7 @@ def _fdo_shared_library_impl(ctx):
 _fdo_shared_library = rule(
     implementation = _fdo_shared_library_impl,
     attrs = fdo_rule_attrs(providers = [CcSharedLibraryInfo]),
-    cfg = prepare,
+    cfg = prepare_library,
     provides = [CcSharedLibraryInfo],
 )
 
@@ -51,6 +53,9 @@ def _llvm_fdo_shared_library_impl(name, target, driver, workloads, profile, cont
 llvm_fdo_shared_library = macro(
     implementation = _llvm_fdo_shared_library_impl,
     doc = """Build an optimized variant of a shared library using LLVM profile data.
+
+Build the consuming program with -c opt so the library and its callers
+agree on the compilation mode.
 
 With workloads, Bazel instruments both target and its executable driver in
 opt mode, runs the driver once per workload, and rebuilds the library with

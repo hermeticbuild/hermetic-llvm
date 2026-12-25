@@ -169,6 +169,9 @@ The driver must list that library directly in `dynamic_deps`. The
 workloads run the driver, so choose inputs that exercise the library.
 
 An ordinary binary can put the optimized library in its `dynamic_deps`.
+Build that binary with `-c opt`. Mixing compilation modes can change
+header-defined layouts across the library boundary, for example when a
+field is conditional on `NDEBUG`.
 Do not nest this wrapper under `llvm_fdo_binary` to give the library a
 separate profile. The inner wrapper rejects the application's inherited
 FDO settings. Shared library training requires dynamic linking, which
