@@ -180,9 +180,21 @@ cc_feature_constraint(
     none_of = ["@rules_cc//cc/toolchains/args/thin_lto:feature"],
 )
 
-# CFI requires its own LTO link, including on tests.
+# CFI requires its own LTO link. The other sanitizers can run their
+# instrumentation twice under FatLTO (llvm/llvm-project#159629).
+selects.config_setting_group(
+    name = "_fat_lto_unsupported",
+    match_any = [
+        "//config:asan_enabled",
+        "//config:cfi_enabled",
+        "//config:dfsan_enabled",
+        "//config:msan_enabled",
+        "//config:tsan_enabled",
+    ],
+)
+
 _FAT_LTO_FLAGS = select({
-    "//config:cfi_enabled": [],
+    ":_fat_lto_unsupported": [],
     "//conditions:default": [
         "-flto=full",
         "-ffat-lto-objects",
@@ -205,11 +217,14 @@ cc_feature(
     feature_name = "fat_lto_objects",
 )
 
-# Only marked final links ask LLD to read .llvm.lto. Even a package-wide
-# opt-in leaves cc_test links on the native code in the same objects.
+# is_cc_test covers the executable. With dynamic_link_test_srcs, rules_cc
+# also links a nodeps shared library without that variable set to true.
 cc_args(
     name = "fat_lto_link_args",
-    actions = _FINAL_LINK_ACTIONS,
+    actions = [
+        "@rules_cc//cc/toolchains/actions:cpp_link_dynamic_library",
+        "@rules_cc//cc/toolchains/actions:cpp_link_executable",
+    ],
     args = _FAT_LTO_FLAGS,
     requires_any_of = [":without_thin_lto"],
     requires_false = "@rules_cc//cc/toolchains/variables:is_cc_test",

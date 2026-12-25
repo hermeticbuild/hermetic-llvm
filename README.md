@@ -80,7 +80,8 @@ cc_binary(
 ```
 
 Keep both builds in the same configuration so Bazel can reuse `:core`.
-The link feature alone has no effect without `fat_lto_objects`.
+The final target needs `fat_lto_objects` too, even if it has no sources.
+The command-line flag below enables it for both the libraries and the final target.
 
 ```sh
 bazel test -c opt --features=fat_lto_objects --build_tests_only //:unit

@@ -2,18 +2,19 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load(":lto.bzl", "raw_bitcode_features")
 
 def _internal_symbolizer_libcxx_transition_impl(settings, attr):
     # The symbolizer link uses --lto-emit-llvm to merge its inputs into one
     # module before compiling a native object. With ThinLTO inputs, LLD's
     # backend workers overwrite the same bitcode file, losing modules or
-    # corrupting the output. Disable the inherited feature so it cannot
-    # override the full-LTO -flto option in copts for these private runtimes.
-    features = [f for f in settings["//command_line_option:features"] if f not in ["thin_lto", "-thin_lto"]]
+    # corrupting the output. Fat objects would be read as native code.
+    # Clear these features when switching platforms, since the application
+    # platform can reapply its flags after the outer linkmode transition.
     return {
         "//command_line_option:copt": settings["//command_line_option:copt"] + attr.copts,
         "//command_line_option:cxxopt": settings["//command_line_option:cxxopt"] + attr.cxxopts,
-        "//command_line_option:features": features + ["-thin_lto"],
+        "//command_line_option:features": raw_bitcode_features(settings["//command_line_option:features"]),
         # copts make these LTO bitcode, which never produces a .dwo.
         "//command_line_option:fission": [],
         "//command_line_option:platforms": str(attr.platform),
@@ -49,22 +50,13 @@ _internal_symbolizer_libcxx_transition = transition(
 
 # The symbolizer builds the same under either runtime linkmode, so pin one value
 # and let the static and shared sanitizer runtimes share a single build of it.
-def _internal_symbolizer_linkmode_transition_impl(settings, _attr):
-    # The private --lto-emit-llvm link consumes raw bitcode from both the
-    # symbolizer and its C++ runtimes, even when the application uses FatLTO.
-    return {
-        "//runtimes:linkmode": "static",
-        "//command_line_option:features": [
-            f
-            for f in settings["//command_line_option:features"]
-            if f not in ["fat_lto_objects", "fat_lto_link"]
-        ],
-    }
+def _internal_symbolizer_linkmode_transition_impl(_settings, _attr):
+    return {"//runtimes:linkmode": "static"}
 
 _internal_symbolizer_linkmode_transition = transition(
     implementation = _internal_symbolizer_linkmode_transition_impl,
-    inputs = ["//command_line_option:features"],
-    outputs = ["//runtimes:linkmode", "//command_line_option:features"],
+    inputs = [],
+    outputs = ["//runtimes:linkmode"],
 )
 
 def _link_files(targets):

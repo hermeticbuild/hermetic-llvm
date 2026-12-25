@@ -1,13 +1,21 @@
 load("@llvm//:defs.bzl", "exec_test")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(":actions_test.bzl", "fat_lto_action_tests")
 
 package(features = [
     "-thin_lto",
     "fat_lto_objects",
 ])
+
+platform(
+    name = "linux_fat_lto",
+    flags = ["--features=fat_lto_objects"],
+    parents = ["@llvm//platforms:linux_x86_64_gnu.2.34"],
+)
 
 cc_library(
     name = "answer",
@@ -55,6 +63,40 @@ cc_test(
     linkstatic = True,
     deps = [":program"],
 )
+
+# Check both links of a dynamically linked test and a marked shared library.
+cc_test(
+    name = "dynamic_test",
+    size = "small",
+    srcs = [
+        "answer.c",
+        "main.cc",
+    ],
+    features = [
+        "dynamic_link_test_srcs",
+        "fat_lto_link",
+    ],
+    linkstatic = False,
+    tags = ["manual"],
+)
+
+cc_shared_library(
+    name = "shared_release",
+    features = ["fat_lto_link"],
+    tags = ["manual"],
+    deps = [":answer"],
+)
+
+cc_binary(
+    name = "sanitizer_probe",
+    testonly = True,
+    srcs = ["main.cc"],
+    features = ["fat_lto_link"],
+    tags = ["manual"],
+    deps = [":answer"],
+)
+
+fat_lto_action_tests()
 
 exec_test(
     sh_test,
