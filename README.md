@@ -53,6 +53,45 @@ This ecosystem simplifies the process by cross-compiling all target-specific com
 
 ## Advanced Usage
 
+### Native test links and release LTO on Linux
+
+Use `--features=fat_lto_objects` to compile C and C++ sources into ELF objects
+containing both machine code and LLVM bitcode. Mark each release executable
+or shared library with `features = ["fat_lto_link"]`. Only marked final links
+run full LTO in the bundled LLD. Unmarked tools and `cc_test` links use the
+native code, even if a test inherits the link feature.
+
+```starlark
+cc_library(name = "core", srcs = ["core.cc"])
+
+cc_test(
+    name = "unit",
+    srcs = ["unit.cc"],
+    linkstatic = True,
+    deps = [":core"],
+)
+
+cc_binary(
+    name = "app",
+    srcs = ["main.cc"],
+    features = ["fat_lto_link"],
+    deps = [":core"],
+)
+```
+
+Keep both builds in the same configuration so Bazel can reuse `:core`.
+The link feature alone has no effect without `fat_lto_objects`.
+
+```sh
+bazel test -c opt --features=fat_lto_objects --build_tests_only //:unit
+bazel build -c opt --features=fat_lto_objects //:app
+```
+
+Fat objects cost extra compile time and cache space. For test-only development
+you can omit the flag entirely. For mixed builds, see
+[FatLTO and optional mold test links](toolchain/README.md#fatlto-on-linux)
+and the [end-to-end test](e2e/rules_cc/fat_lto/BUILD.bazel).
+
 ### Profile-guided optimization
 
 Use representative workloads or existing profiles to optimize binaries and
