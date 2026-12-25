@@ -104,6 +104,7 @@ _LLVM_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:llvm-cov-multicall.patch",
     "//3rd_party/llvm-project/x.x/patches:thinlto-roundtrip-before-codegen.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
+    "//3rd_party/llvm-project/x.x/patches:llvm-split-stable.patch",
 ] + _DEFAULT_SOURCE_PATCHES
 
 _FLANG_RUNTIME_23_SOURCE_PATCH = "//3rd_party/llvm-project/23.x/patches:flang-runtime-build.patch"

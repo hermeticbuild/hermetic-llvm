@@ -1,0 +1,512 @@
+diff --git a/llvm/BUILD.bazel b/llvm/BUILD.bazel
+index d2e6ee50298314a68fee2e90ddd50536d760d90d..207c192f40d1f236f455979baf4debf3a98373e4 100644
+--- a/llvm/BUILD.bazel
++++ b/llvm/BUILD.bazel
+@@ -5701,6 +5701,27 @@ llvm_driver_cc_binary(
+     deps = [":llvm-link-lib"],
+ )
+ 
++cc_library(
++    name = "llvm-split-stable-lib",
++    srcs = ["tools/llvm-split-stable/llvm-split-stable.cpp"],
++    copts = llvm_copts,
++    deps = [
++        ":Analysis",
++        ":BitReader",
++        ":BitWriter",
++        ":Core",
++        ":IPO",
++        ":Support",
++        ":TransformUtils",
++    ],
++)
++
++llvm_driver_cc_binary(
++    name = "llvm-split-stable",
++    stamp = 0,
++    deps = [":llvm-split-stable-lib"],
++)
++
+ gentbl_cc_library(
+     name = "LipoOptsTableGen",
+     strip_include_prefix = "tools/llvm-lipo",
+diff --git a/llvm/driver.bzl b/llvm/driver.bzl
+index 1158366b6b58d5d72af7a3a8128c94c22ada0cac..2ca4e6004be3a79fbe6fc5857ec9292d66141507 100644
+--- a/llvm/driver.bzl
++++ b/llvm/driver.bzl
+@@ -38,6 +38,7 @@ _TOOLS = {
+     "llvm-readobj": "//llvm:llvm-readobj-lib",
+     "llvm-readtapi": "//llvm:llvm-readtapi-lib",
+     "llvm-size": "//llvm:llvm-size-lib",
++    "llvm-split-stable": "//llvm:llvm-split-stable-lib",
+     "llvm-symbolizer": "//llvm:llvm-symbolizer-lib",
+     "sancov": "//llvm:sancov-lib",
+ }
+diff --git a/llvm/tools/llvm-split-stable/llvm-split-stable.cpp b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..08dc5ab2a2cd0ebb6dd6e37862728ed00c8ecfb1
+--- /dev/null
++++ b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
+@@ -0,0 +1,462 @@
++//===- llvm-split-stable.cpp - Content-stable module splitter -------------===//
++//
++// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
++// See https://llvm.org/LICENSE.txt for license information.
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++//
++//===----------------------------------------------------------------------===//
++//
++// Splits an LLVM bitcode module into pieces by a hash of each global's name,
++// so a piece's content changes only when the globals in it change, whoever
++// produced the module. A global used only from one cluster follows it, so
++// callees the inliner would take whole (single-caller helpers, closures) stay
++// with their callers. Each piece gets its own ThinLTO summary.
++//
++// This lets distributed ThinLTO cache backend actions per piece: an edit
++// re-runs only the backends of the pieces it touched and of their importers.
++//
++// Writes <prefix><i>.bc for every piece that defines something; i is not
++// contiguous. With --pieces=0, re-emits the module unchanged (with this LLVM's
++// summary and module hash) to <prefix>0.bc.
++//
++//===----------------------------------------------------------------------===//
++
++#include <cstdlib>
++#include <memory>
++#include <set>
++#include <string>
++
++#include "llvm/ADT/DenseMap.h"
++#include "llvm/ADT/DenseSet.h"
++#include "llvm/ADT/SmallVector.h"
++#include "llvm/ADT/StringExtras.h"
++#include "llvm/Analysis/ModuleSummaryAnalysis.h"
++#include "llvm/Analysis/ProfileSummaryInfo.h"
++#include "llvm/Bitcode/BitcodeReader.h"
++#include "llvm/Bitcode/BitcodeWriter.h"
++#include "llvm/IR/Constants.h"
++#include "llvm/IR/DebugInfo.h"
++#include "llvm/IR/DebugInfoMetadata.h"
++#include "llvm/IR/GlobalValue.h"
++#include "llvm/IR/LLVMContext.h"
++#include "llvm/IR/Module.h"
++#include "llvm/IR/ModuleSummaryIndex.h"
++#include "llvm/IR/Verifier.h"
++#include "llvm/Support/Error.h"
++#include "llvm/Support/FileSystem.h"
++#include "llvm/Support/LLVMDriver.h"
++#include "llvm/Support/MemoryBuffer.h"
++#include "llvm/Support/Path.h"
++#include "llvm/Support/SHA256.h"
++#include "llvm/Support/raw_ostream.h"
++#include "llvm/Support/xxhash.h"
++#include "llvm/Transforms/IPO/ExtractGV.h"
++#include "llvm/Transforms/Utils/Cloning.h"
++#include "llvm/Transforms/Utils/ValueMapper.h"
++
++using namespace llvm;
++
++namespace {
++
++bool refersToUnnamedConstant(const Constant *C,
++                             const DenseSet<GlobalVariable *> &pending) {
++  SmallVector<const Constant *, 16> work{C};
++  DenseSet<const Constant *> seen;
++  while (!work.empty()) {
++    const Constant *c = work.pop_back_val();
++    if (!seen.insert(c).second)
++      continue;
++    if (auto *GV = dyn_cast<GlobalVariable>(c)) {
++      if (pending.contains(const_cast<GlobalVariable *>(GV)))
++        return true;
++      continue;
++    }
++    if (isa<GlobalValue>(c))
++      continue;
++    for (const Use &op : c->operands())
++      work.push_back(cast<Constant>(op.get()));
++  }
++  return false;
++}
++
++// Producers number anonymous constants in creation order (rustc's
++// anon.<hash>.<n>, clang's .str.<n>), so one new constant renames the rest.
++// Name them by content instead, merging identical ones.
++void nameConstantsByContent(Module &M) {
++  DenseSet<GlobalVariable *> pending;
++  for (auto &G : M.globals())
++    if (G.hasLocalLinkage() && G.isConstant() && G.hasInitializer() &&
++        G.hasGlobalUnnamedAddr() && !G.hasSection() && !G.hasComdat())
++      pending.insert(&G);
++  StringMap<GlobalVariable *> byName;
++  bool progress = true;
++  while (progress && !pending.empty()) {
++    progress = false;
++    SmallVector<GlobalVariable *, 64> ready;
++    for (auto *G : pending)
++      if (!refersToUnnamedConstant(G->getInitializer(), pending))
++        ready.push_back(G);
++    // Content names depend only on content, so the processing order doesn't
++    // matter except for which duplicate survives; sort for determinism.
++    std::string text;
++    SmallVector<std::pair<std::string, GlobalVariable *>, 64> named;
++    for (auto *G : ready) {
++      text.clear();
++      raw_string_ostream os(text);
++      G->getValueType()->print(os);
++      os << " align " << G->getAlign().valueOrOne().value() << " ";
++      G->getInitializer()->printAsOperand(os, false, &M);
++      G->getInitializer()->print(os);
++      SHA256 h;
++      h.update(text);
++      auto digest = h.final();
++      named.push_back(
++          {"anon.c." + toHex(ArrayRef<uint8_t>(digest.data(), 12), true), G});
++    }
++    llvm::sort(named, [](auto &a, auto &b) {
++      return a.first != b.first ? a.first < b.first
++                                : a.second->getName() < b.second->getName();
++    });
++    for (auto &[name, G] : named) {
++      pending.erase(G);
++      progress = true;
++      auto it = byName.find(name);
++      if (it != byName.end()) {
++        G->replaceAllUsesWith(it->second);
++        G->eraseFromParent();
++        continue;
++      }
++      // Duplicates get name.1, name.2, ... in the sorted order above.
++      G->setName(name);
++      byName[name] = G;
++    }
++  }
++}
++
++// Debug info records each source file's checksum, so an edit would change every
++// piece holding code from that file, even code that didn't change.
++void dropFileChecksums(Module &M) {
++  DebugInfoFinder finder;
++  finder.processModule(M);
++  SmallVector<const MDNode *, 256> work;
++  for (auto *N : finder.compile_units())
++    work.push_back(N);
++  for (auto *N : finder.subprograms())
++    work.push_back(N);
++  for (auto *N : finder.types())
++    work.push_back(N);
++  for (auto *N : finder.scopes())
++    work.push_back(N);
++  for (auto *N : finder.global_variables())
++    work.push_back(N);
++  DenseSet<const MDNode *> seen;
++  ValueToValueMapTy vm;
++  while (!work.empty()) {
++    const MDNode *N = work.pop_back_val();
++    if (!seen.insert(N).second)
++      continue;
++    if (auto *F = dyn_cast<DIFile>(N); F && F->getRawChecksum())
++      vm.MD()[F].reset(DIFile::get(M.getContext(), F->getRawFilename(),
++                                   F->getRawDirectory(), std::nullopt,
++                                   F->getRawSource()));
++    for (const MDOperand &op : N->operands())
++      if (auto *child = dyn_cast_or_null<MDNode>(op.get()))
++        work.push_back(child);
++  }
++  if (vm.MD().empty())
++    return;
++  ValueMapper mapper(vm, RF_ReuseAndMutateDistinctMDs | RF_IgnoreMissingLocals |
++                             RF_NullMapMissingGlobalValues);
++  auto remapAttachments = [&](GlobalObject &GO) {
++    SmallVector<std::pair<unsigned, MDNode *>, 4> mds;
++    GO.getAllMetadata(mds);
++    for (auto &[kind, md] : mds)
++      GO.setMetadata(kind, mapper.mapMDNode(*md));
++  };
++  for (auto &F : M) {
++    remapAttachments(F);
++    for (auto &BB : F)
++      for (auto &I : BB)
++        mapper.remapInstruction(I);
++  }
++  for (auto &G : M.globals())
++    remapAttachments(G);
++  for (auto &NMD : M.named_metadata())
++    for (unsigned i = 0; i < NMD.getNumOperands(); ++i)
++      NMD.setOperand(i, mapper.mapMDNode(*NMD.getOperand(i)));
++}
++
++// Pieces reference each other's globals, so locals become hidden globals. The
++// suffix keeps them distinct from same-named locals of other input modules.
++void externalize(Module &M, StringRef suffix) {
++  unsigned unnamed = 0;
++  auto fix = [&](GlobalValue &GV) {
++    if (GV.isDeclaration() || GV.getName().starts_with("llvm."))
++      return;
++    if (!GV.hasName())
++      GV.setName("__split_stable_unnamed." + Twine(unnamed++) + "." + suffix);
++    if (GV.hasLocalLinkage()) {
++      GV.setName(GV.getName() + "." + suffix);
++      GV.setLinkage(GlobalValue::ExternalLinkage);
++      GV.setVisibility(GlobalValue::HiddenVisibility);
++    }
++  };
++  for (auto &F : M)
++    fix(F);
++  for (auto &G : M.globals())
++    fix(G);
++  for (auto &A : M.aliases())
++    fix(A);
++  for (auto &I : M.ifuncs())
++    fix(I);
++}
++
++// CloneModule keeps a declaration of every global; drop the unused ones so a
++// piece doesn't change when unrelated globals are added elsewhere.
++bool hasDefinitions(Module &M) {
++  bool changed = true;
++  while (changed) {
++    changed = false;
++    SmallVector<GlobalValue *, 64> dead;
++    for (auto &F : M)
++      if (F.isDeclaration() && F.use_empty() && !F.isIntrinsic())
++        dead.push_back(&F);
++    for (auto &G : M.globals())
++      if (G.isDeclaration() && G.use_empty())
++        dead.push_back(&G);
++    for (auto *GV : dead) {
++      GV->eraseFromParent();
++      changed = true;
++    }
++  }
++  for (auto &F : M)
++    if (!F.isDeclaration())
++      return true;
++  for (auto &G : M.globals())
++    if (!G.isDeclaration() && !G.getName().starts_with("llvm."))
++      return true;
++  return !M.alias_empty() || !M.ifunc_empty();
++}
++
++// The global whose name places GV: itself, or the root shared by everything
++// that uses it. Ties break to GV itself, so an unrelated edit can't move it.
++const GlobalValue *
++placementRoot(const GlobalValue *GV,
++              DenseMap<const GlobalValue *, const GlobalValue *> &roots) {
++  if (auto it = roots.find(GV); it != roots.end())
++    return it->second;
++  roots[GV] = GV; // Cycles resolve to their entry point.
++  if (auto *GA = dyn_cast<GlobalAlias>(GV)) {
++    if (auto *base =
++            dyn_cast<GlobalValue>(GA->getAliasee()->stripPointerCasts()))
++      return roots[GV] = placementRoot(base, roots);
++    return GV;
++  }
++  if (auto *GO = dyn_cast<GlobalObject>(GV);
++      !GO || GO->hasComdat() || GV->isDeclaration())
++    return GV;
++  const GlobalValue *common = nullptr;
++  SmallVector<const User *, 16> work(GV->users());
++  DenseSet<const User *> seen;
++  while (!work.empty()) {
++    const User *U = work.pop_back_val();
++    if (!seen.insert(U).second)
++      continue;
++    const GlobalValue *user = nullptr;
++    if (auto *I = dyn_cast<Instruction>(U))
++      user = I->getFunction();
++    else if (auto *G = dyn_cast<GlobalValue>(U))
++      user = G;
++    else if (isa<ConstantExpr>(U) || isa<ConstantAggregate>(U)) {
++      work.append(U->user_begin(), U->user_end());
++      continue;
++    } else
++      return GV;
++    if (user == GV)
++      continue;
++    // Named metadata, llvm.used and the like.
++    if (user->getName().starts_with("llvm."))
++      return GV;
++    const GlobalValue *root = placementRoot(user, roots);
++    if (root == GV || (common && root != common))
++      return GV;
++    common = root;
++  }
++  return roots[GV] = common ? common : GV;
++}
++
++// Tiny functions (allocator shims, accessors, thunks) are what other modules
++// import most, and an importer's backend reruns whenever the piece it imports
++// from changes. Keep them in their own pieces, away from the larger functions
++// that edits usually touch.
++constexpr unsigned kTinyInstructions = 8;
++
++// Jump consistent hash (Lamping & Veach): when the piece count changes with
++// the module's size, only ~1/n of the globals move, instead of nearly all.
++unsigned bucket(uint64_t key, unsigned n) {
++  int64_t b = -1, j = 0;
++  while (j < n) {
++    b = j;
++    key = key * 2862933555777941757ULL + 1;
++    j = int64_t((b + 1) * (double(1LL << 31) / double((key >> 33) + 1)));
++  }
++  return unsigned(b);
++}
++
++unsigned pieceOf(const GlobalValue *GV, unsigned pieces, unsigned tinyPieces,
++                 DenseMap<const GlobalValue *, const GlobalValue *> &roots) {
++  const GlobalValue *root = placementRoot(GV, roots);
++  if (auto *GO = dyn_cast<GlobalObject>(root); GO && GO->hasComdat())
++    return bucket(xxh3_64bits("comdat:" + GO->getComdat()->getName().str()),
++                  pieces);
++  if (auto *F = dyn_cast<Function>(root);
++      tinyPieces && F && !F->isDeclaration() &&
++      F->getInstructionCount() <= kTinyInstructions)
++    return pieces + bucket(xxh3_64bits(root->getName()), tinyPieces);
++  return bucket(xxh3_64bits(root->getName()), pieces);
++}
++
++} // namespace
++
++static void usage(StringRef Tool) {
++  errs() << "usage: " << Tool
++         << " [options] <input.bc>\n"
++            "  -o <prefix>            write pieces to <prefix><i>.bc "
++            "(required)\n"
++            "  --pieces=<n>           pieces for ordinary globals (default 16; "
++            "0 re-emits the module)\n"
++            "  --tiny-pieces=<n>      extra pieces for functions of at most "
++         << kTinyInstructions
++         << " instructions (default 64; 0 disables)\n"
++            "  --local-suffix=<s>     appended to externalized local names; "
++            "must be unique per input module (required with --pieces > 0)\n"
++            "  --shard=<i>/<n>        write only pieces with index % n == i\n";
++}
++
++static bool parseUnsigned(StringRef Tool, StringRef Flag, StringRef Value,
++                          unsigned &Out) {
++  if (!Value.getAsInteger(10, Out))
++    return true;
++  errs() << Tool << ": invalid value for " << Flag << ": '" << Value << "'\n";
++  return false;
++}
++
++int llvm_split_stable_main(int argc, char **argv, const llvm::ToolContext &) {
++  StringRef Tool = sys::path::filename(argv[0]);
++  unsigned pieces = 16, tinyPieces = 64;
++  // Several processes can split one module, each writing every shards-th piece.
++  unsigned shard = 0, shards = 1;
++  std::string suffix, prefix, input;
++  for (int i = 1; i < argc; ++i) {
++    StringRef arg = argv[i];
++    if (arg == "-h" || arg == "--help") {
++      usage(Tool);
++      return 0;
++    }
++    if (arg == "-o" && i + 1 < argc) {
++      prefix = argv[++i];
++    } else if (arg.consume_front("--pieces=")) {
++      if (!parseUnsigned(Tool, "--pieces", arg, pieces))
++        return 2;
++    } else if (arg.consume_front("--tiny-pieces=")) {
++      if (!parseUnsigned(Tool, "--tiny-pieces", arg, tinyPieces))
++        return 2;
++    } else if (arg.consume_front("--local-suffix=")) {
++      suffix = arg.str();
++    } else if (arg.consume_front("--shard=")) {
++      auto [a, b] = arg.split('/');
++      if (!parseUnsigned(Tool, "--shard", a, shard) ||
++          !parseUnsigned(Tool, "--shard", b, shards) || shards == 0 ||
++          shard >= shards)
++        return 2;
++    } else if (arg.starts_with("-") && arg != "-") {
++      errs() << Tool << ": unknown argument '" << arg << "'\n";
++      usage(Tool);
++      return 2;
++    } else if (input.empty()) {
++      input = arg.str();
++    } else {
++      errs() << Tool << ": more than one input\n";
++      return 2;
++    }
++  }
++  if (input.empty() || prefix.empty() || (pieces && suffix.empty())) {
++    usage(Tool);
++    return 2;
++  }
++
++  LLVMContext ctx;
++  auto buf = MemoryBuffer::getFileOrSTDIN(input);
++  if (!buf) {
++    errs() << input << ": " << buf.getError().message() << "\n";
++    return 1;
++  }
++  auto mod = parseBitcodeFile(**buf, ctx);
++  if (!mod) {
++    errs() << input << ": " << toString(mod.takeError()) << "\n";
++    return 1;
++  }
++  Module &M = **mod;
++  if (pieces == 0) {
++    // Linkers rebuild the symbol table of bitcode from another LLVM version by
++    // parsing the whole module, so re-emit it with this one.
++    ProfileSummaryInfo psi(M);
++    ModuleSummaryIndex summary = buildModuleSummaryIndex(M, nullptr, &psi);
++    std::error_code ec;
++    raw_fd_ostream out(prefix + "0.bc", ec, sys::fs::OF_None);
++    if (ec) {
++      errs() << ec.message() << "\n";
++      return 1;
++    }
++    // The module hash names promoted locals (.llvm.<hash>); without it they
++    // clash.
++    WriteBitcodeToFile(M, out, false, &summary, /*GenerateHash=*/true);
++    return 0;
++  }
++  dropFileChecksums(M);
++  nameConstantsByContent(M);
++  externalize(M, suffix);
++  // GUIDs are pinned to a global's original name; recompute them from the new
++  // names, which are the stable ones.
++  for (auto &GV : M.global_values())
++    if (auto *GO = dyn_cast<GlobalObject>(&GV);
++        GO && GO->hasMetadata(LLVMContext::MD_unique_id))
++      GV.reassignGUID();
++  DenseMap<const GlobalValue *, const GlobalValue *> roots;
++  DenseMap<const GlobalValue *, unsigned> piece;
++  std::set<unsigned> used;
++  for (auto &GV : M.global_values()) {
++    piece[&GV] = pieceOf(&GV, pieces, tinyPieces, roots);
++    if (!GV.isDeclaration())
++      used.insert(piece[&GV]);
++  }
++  int status = 0;
++  // Each clone walks the whole module, so skip pieces with no definitions.
++  for (unsigned i : used) {
++    if (i % shards != shard)
++      continue;
++    ValueToValueMapTy vmap;
++    std::unique_ptr<Module> part = CloneModule(
++        M, vmap, [&](const GlobalValue *GV) { return piece.lookup(GV) == i; });
++    if (!hasDefinitions(*part))
++      continue;
++    std::string name = prefix + std::to_string(i) + ".bc";
++    part->setModuleIdentifier(sys::path::filename(name));
++    if (verifyModule(*part, &errs())) {
++      errs() << "piece " << i << " is invalid\n";
++      status = 1;
++      continue;
++    }
++    ProfileSummaryInfo psi(*part);
++    ModuleSummaryIndex summary = buildModuleSummaryIndex(*part, nullptr, &psi);
++    std::error_code ec;
++    raw_fd_ostream out(name, ec, sys::fs::OF_None);
++    if (ec) {
++      errs() << ec.message() << "\n";
++      status = 1;
++      continue;
++    }
++    WriteBitcodeToFile(*part, out, false, &summary, /*GenerateHash=*/true);
++  }
++  return status;
++}
