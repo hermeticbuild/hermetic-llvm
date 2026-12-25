@@ -1,5 +1,5 @@
 load("@bazel_features//:features.bzl", "bazel_features")
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+load("//:http_bsdtar_archive.bzl", "http_bsdtar_archive")
 
 def _kernel_headers_trampoline_repository_impl(repository_ctx):
     repository_ctx.template("BUILD.bazel", repository_ctx.attr._build_file)
@@ -108,11 +108,15 @@ def _kernel_headers_impl(module_ctx):
             if kernel_arch not in _SUPPORTED_ARCHS:
                 continue
             repo = "linux_kernel_headers_%s.%s" % (kernel_arch, version)
-            http_archive(
+            http_bsdtar_archive(
                 name = repo,
                 url = index_entry.get("url"),
                 sha256 = index_entry.get("sha256"),
                 strip_prefix = kernel_arch,
+                # Some releases include both AppleDouble entries and macOS
+                # extended attributes on the headers themselves.
+                excludes = ["._*", "**/._*"],
+                bsdtar_extra_args = ["--no-xattrs"],
                 build_file = ":kernel-headers.BUILD.bazel",
             )
 

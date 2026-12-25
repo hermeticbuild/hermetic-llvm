@@ -10,10 +10,8 @@ bzl_library(
     srcs = ["kernel_headers.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        "//:http_bsdtar_archive",
         "@bazel_features//:features",
-        "@bazel_tools//tools/build_defs/repo:cache.bzl",
-        "@bazel_tools//tools/build_defs/repo:http.bzl",
-        "@bazel_tools//tools/build_defs/repo:utils.bzl",
     ],
 )
 
