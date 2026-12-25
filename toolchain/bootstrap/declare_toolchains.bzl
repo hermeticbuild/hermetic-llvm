@@ -124,7 +124,8 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
     )
 
     MSVC_CONSTRUCTION_TOOLS = {
-        "@rules_cc//cc/toolchains/actions:assemble": prefix + "/msvc-assembler",
+        # The MASM dispatcher is itself built with this construction toolchain.
+        "@rules_cc//cc/toolchains/actions:assemble": prefix + "/clang-cl",
         "@rules_cc//cc/toolchains/actions:c_compile": prefix + "/clang-cl",
         "@rules_cc//cc/toolchains/actions:cpp_compile": prefix + "/clang-cl",
         "@rules_cc//cc/toolchains/actions:linkstamp_compile": prefix + "/clang-cl",
@@ -144,6 +145,7 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
     }
 
     MSVC_COMPLETE_TOOLS = MSVC_CONSTRUCTION_TOOLS | {
+        "@rules_cc//cc/toolchains/actions:assemble": prefix + "/msvc-assembler",
         "@rules_cc//cc/toolchains/actions:generate_def_file": prefix + "/def-file-generator",
     } | _validate_static_library_tool(prefix)
 
