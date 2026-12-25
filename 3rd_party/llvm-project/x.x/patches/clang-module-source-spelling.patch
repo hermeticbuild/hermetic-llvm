@@ -6,6 +6,8 @@ input IDs so the first include does not supply the name for later ones.
 Save each file's default spelling before the importer's VFS can redirect
 it. System-header pragmas and number-only #line directives inherit that
 name unless an explicit logical filename is in effect.
+Keep embedded sources separate by module input, even when the importer's
+VFS maps multiple inputs to the same physical file.
 
 diff --git a/clang/include/clang/Basic/SourceManagerInternals.h b/clang/include/clang/Basic/SourceManagerInternals.h
 --- a/clang/include/clang/Basic/SourceManagerInternals.h
@@ -48,30 +50,55 @@ diff --git a/clang/lib/Basic/SourceManager.cpp b/clang/lib/Basic/SourceManager.c
 +
    // If we have #line directives in this file, update and overwrite the physical
    // location info if appropriate.
+diff --git a/clang/include/clang/Serialization/ModuleFile.h b/clang/include/clang/Serialization/ModuleFile.h
+--- a/clang/include/clang/Serialization/ModuleFile.h
++++ b/clang/include/clang/Serialization/ModuleFile.h
+@@ -39,5 +39,9 @@
+ namespace clang {
+
++namespace SrcMgr {
++class ContentCache;
++} // namespace SrcMgr
++
+ namespace serialization {
+
+ /// Specifies the kind of module that has been loaded.
+@@ -74,5 +78,8 @@ struct InputFileInfo {
+   bool TopLevel;
+   bool ModuleMap;
+
++  /// Owned by the SourceManager and shared by all FileIDs for this input.
++  SrcMgr::ContentCache *EmbeddedCache = nullptr;
++
+   bool isValid() const {
+     return !UnresolvedImportedFilenameAsRequested.empty();
 diff --git a/clang/lib/Serialization/ASTReader.cpp b/clang/lib/Serialization/ASTReader.cpp
 --- a/clang/lib/Serialization/ASTReader.cpp
 +++ b/clang/lib/Serialization/ASTReader.cpp
-@@ -2025,5 +2025,22 @@
+@@ -2025,5 +2025,25 @@
            FileDeclsInfo(F, llvm::ArrayRef(FirstDecl, NumFileDecls));
      }
 
-+    if (!Blob.empty() && Blob != File->getName()) {
++    if (!Blob.empty() && Blob != File->getName())
 +      SourceMgr.getLineTable().setImportedFilename(FID, Blob);
-+      // The importer may already have read different contents at the
-+      // requested path. Keep the producer's embedded bytes and checksums
-+      // local to this FileID instead of overriding the importer's cache.
-+      if (OverriddenBuffer) {
++
++    // Even a matching name can resolve to a different file on import.
++    // Keep the producer's bytes and line offsets local to this module input.
++    if (!Blob.empty() && OverriddenBuffer) {
++      auto *&Cache = F->InputFileInfosLoaded[InputID - 1].EmbeddedCache;
++      if (!Cache) {
 +        auto Buffer = ReadBuffer(SLocEntryCursor, Blob);
 +        if (!Buffer)
 +          return true;
-+        auto &Cache = SourceMgr.createMemBufferContentCache(std::move(Buffer));
-+        Cache.OrigEntry = Cache.ContentsEntry = File;
-+        Cache.Filename = File->getName();
-+        Cache.BufferOverridden = true;
-+        FileInfo.ContentAndKind.setPointer(&Cache);
-+        break;
++        Cache = &SourceMgr.createMemBufferContentCache(std::move(Buffer));
++        Cache->OrigEntry = Cache->ContentsEntry = File;
++        Cache->Filename = File->getName();
++        Cache->BufferOverridden = true;
 +      }
++      FileInfo.ContentAndKind.setPointer(Cache);
++      break;
 +    }
++
      const SrcMgr::ContentCache &ContentCache =
          SourceMgr.getOrCreateContentCache(*File, isSystem(FileCharacter));
 diff --git a/clang/include/clang/Serialization/ASTWriter.h b/clang/include/clang/Serialization/ASTWriter.h

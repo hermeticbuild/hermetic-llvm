@@ -24,7 +24,11 @@ cc_library(
 
 cc_library(
     name = "geometry",
-    srcs = ["system_header.h"],
+    srcs = [
+        "line_a.h",
+        "line_b.h",
+        "system_header.h",
+    ],
     copts = _COPTS,
     module_interfaces = ["geometry.cppm"],
     tags = ["manual"],
@@ -45,8 +49,9 @@ cc_library(
     name = "source_spelling_test",
     testonly = True,
     srcs = ["source_spelling_test.cc"],
-    # The self-overlay can make Clang reopen the header by absolute path at import.
+    # Only the importer sees the self-overlay and the shared line-number stub.
     additional_compiler_inputs = [
+        "line_stub.h",
         "system_header.h",
         "system_header.yaml",
     ],

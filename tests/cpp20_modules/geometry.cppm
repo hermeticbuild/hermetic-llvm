@@ -2,12 +2,16 @@ module;
 
 #include <array>
 
+#include "line_a.h"
+#include "line_b.h"
 #include "system_header.h"
 
 export module geometry;
 
 import math;
 
+export using ::line_a;
+export using ::line_b;
 export using ::system_header_file;
 export using ::header_initial_file;
 export using ::header_line_file;
