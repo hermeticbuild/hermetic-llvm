@@ -14,7 +14,9 @@ FDO_OPTIONS = [
     "xbinary_fdo",
 ]
 
-FDO_RESETS = {"//command_line_option:" + option: None for option in FDO_OPTIONS}
+FDO_RESETS = {"//command_line_option:" + option: None for option in FDO_OPTIONS} | {
+    "//config:fdo_instrumentation": "ir",
+}
 
 reset_fdo = transition(
     implementation = lambda settings, attr: FDO_RESETS,

@@ -1,0 +1,42 @@
+load("@llvm//rules/experimental:llvm_fdo_binary.bzl", "llvm_fdo_binary")
+load("@llvm//rules/experimental:llvm_workload.bzl", "llvm_workload")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+cc_library(
+    name = "lib",
+    srcs = ["value.cc"],
+    hdrs = ["value.h"],
+    features = [
+        "header_modules",
+        "use_header_modules",
+    ],
+)
+
+cc_binary(
+    name = "app",
+    srcs = ["main.cc"],
+    deps = [":lib"],
+)
+
+llvm_workload(name = "run")
+
+llvm_fdo_binary(
+    name = "release",
+    tags = ["manual"],
+    target = ":app",
+    workloads = [":run"],
+)
+
+sh_test(
+    name = "module_test",
+    size = "small",
+    srcs = ["module_test.sh"],
+    args = ["$(rootpath :release)"],
+    data = [":release"],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
