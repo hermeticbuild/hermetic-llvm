@@ -113,8 +113,10 @@ def _kernel_headers_impl(module_ctx):
                 url = index_entry.get("url"),
                 sha256 = index_entry.get("sha256"),
                 strip_prefix = kernel_arch,
-                # Older releases packaged AppleDouble metadata beside the headers.
+                # Some releases include both AppleDouble entries and macOS
+                # extended attributes on the headers themselves.
                 excludes = ["._*", "**/._*"],
+                bsdtar_extra_args = ["--no-xattrs"],
                 build_file = ":kernel-headers.BUILD.bazel",
             )
 
