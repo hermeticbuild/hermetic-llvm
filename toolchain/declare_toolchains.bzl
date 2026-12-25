@@ -1,7 +1,7 @@
 load("@bazel_features//:features.bzl", "bazel_features")
 load("//platforms:common.bzl", "MSVC_TARGET_STAGE0_SUPPORTED_EXECS", "SUPPORTED_EXECS", "SUPPORTED_TARGETS")
 load("//toolchain:merged_resource_directory.bzl", "merged_resource_directory")
-load("//toolchain:selects.bzl", "platform_cc_tool_map", "platform_module_map", "platform_resource_dir", "platform_resource_include_dir")
+load("//toolchain:selects.bzl", "platform_cc_tool_map", "platform_lto_backend_compiler", "platform_module_map", "platform_resource_dir", "platform_resource_include_dir")
 load("//toolchain/args:resource_directory_args.bzl", "resource_directory_args")
 load(":cc_toolchain.bzl", "cc_toolchain")
 
@@ -32,6 +32,13 @@ def declare_cc_toolchains(*, execs = SUPPORTED_EXECS):
             link_directory = cc_toolchain_name + "_resource_directory",
         )
 
+        # ThinLTO backends compile bitcode, so they need neither the resource
+        # nor the sysroot headers that the compiler files carry.
+        native.filegroup(
+            name = cc_toolchain_name + "_lto_backend_files",
+            srcs = platform_lto_backend_compiler(exec_os, exec_cpu) + ["@llvm//toolchain/args:lto_backend_data"],
+        )
+
         # Even though `tool_map` has an exec transition, Bazel doesn't properly handle
         # binding a single `cc_toolchain` to multiple toolchains with different `exec_compatible_with`.
         # See https://github.com/bazelbuild/rules_cc/issues/299#issuecomment-2660340534
@@ -39,6 +46,9 @@ def declare_cc_toolchains(*, execs = SUPPORTED_EXECS):
             name = cc_toolchain_name,
             tool_map = platform_cc_tool_map(exec_os, exec_cpu),
             module_map = platform_module_map(exec_os, exec_cpu),
+            # Bazel 8's cc_toolchain macro also passes this to rules that
+            # reject the attribute.
+            compiler_files_without_includes = cc_toolchain_name + "_lto_backend_files" if bazel_features.cc.supports_starlarkified_toolchains else None,
             # llvm-ar's default response-file parser follows the execution OS.
             supports_gnu_param_file_quoting = exec_os in ["linux", "macos"],
             # Windows process creation limits command lines to 32,767

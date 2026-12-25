@@ -12,4 +12,7 @@ files_directory(
     visibility = ["//visibility:public"],
 )
 
+# Clang reads the SDK version from here, also in ThinLTO backends.
+exports_files(["SDKSettings.json"])
+
 macos_sdk_libcxx_headers()

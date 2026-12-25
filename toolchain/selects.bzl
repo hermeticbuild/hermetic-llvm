@@ -72,6 +72,17 @@ def platform_extra_binary(binary):
         "@llvm//platforms/config:windows_x86_64": Label("@toolchain-extra-prebuilts-windows-amd64//:%s" % binary),
     })
 
+def platform_lto_backend_compiler(exec_os, exec_cpu):
+    # Must match the lto_backend tool of platform_cc_tool_map.
+    tool_repo = _tool_repo(exec_os, exec_cpu)
+    suffix = ".exe" if exec_os == "windows" else ""
+    clang_cl = [Label(tool_repo + ":bin/clang-cl" + suffix)]
+    return select({
+        "@llvm//platforms/config:windows_x86_64_msvc": clang_cl,
+        "@llvm//platforms/config:windows_aarch64_msvc": clang_cl,
+        "//conditions:default": [Label(tool_repo + ":bin/clang++" + suffix)],
+    })
+
 def platform_module_map(exec_os, exec_cpu):
     return Label(_tool_repo(exec_os, exec_cpu) + ":module_map")
 

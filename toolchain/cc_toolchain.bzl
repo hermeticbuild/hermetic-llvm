@@ -7,6 +7,7 @@ def cc_toolchain(
         name,
         tool_map,
         module_map = None,
+        compiler_files_without_includes = None,
         extra_args = None,
         supports_gnu_param_file_quoting = False,
         requires_compiler_param_files = False):
@@ -312,6 +313,11 @@ def cc_toolchain(
         }),
     )
 
+    # rules_cc uses these files only for ThinLTO backends.
+    lto_backend_attrs = {
+        "compiler_files_without_includes": compiler_files_without_includes,
+    } if compiler_files_without_includes else {}
+
     _cc_toolchain(
         name = name,
         args = select({
@@ -379,4 +385,5 @@ def cc_toolchain(
             "@platforms//os:none": "none",
             "@platforms//os:wasi": "wasi",
         }, no_match_error = "Unsupported target libc"),
+        **lto_backend_attrs
     )
