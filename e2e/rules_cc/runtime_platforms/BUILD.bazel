@@ -1,0 +1,45 @@
+load(":sharing_test.bzl", "consumer", "sharing_test")
+
+_COLORS = [
+    "blue",
+    "green",
+    "red",
+]
+
+constraint_setting(name = "color")
+
+[
+    constraint_value(
+        name = "is_" + color,
+        constraint_setting = ":color",
+    )
+    for color in _COLORS
+]
+
+[
+    platform(
+        name = color,
+        constraint_values = [":is_" + color],
+        parents = ["@llvm//platforms:linux_x86_64"],
+    )
+    for color in _COLORS
+]
+
+consumer(
+    name = "consumer",
+    testonly = True,
+    color = select({
+        ":is_red": "red",
+        ":is_blue": "blue",
+        ":is_green": "green",
+        "//conditions:default": "",
+    }),
+    runtime = "@llvm//runtimes/compiler-rt:clang_rt.builtins.static",
+    tags = ["manual"],
+)
+
+sharing_test(
+    name = "sharing_test",
+    size = "small",
+    consumer = ":consumer",
+)

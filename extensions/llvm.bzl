@@ -243,7 +243,17 @@ bzl_library(
     srcs = ["version.bzl"],
     visibility = ["//visibility:public"],
 )
+
+bzl_library(
+    name = "runtime_platforms",
+    srcs = ["runtime_platforms.bzl"],
+    visibility = ["//visibility:public"],
+)
 """)
+    rctx.file(
+        "runtime_platforms.bzl",
+        "RUNTIME_PLATFORM_LABELS = {}\n".format(repr(rctx.attr.runtime_platforms)),
+    )
     rctx.file(
         "version.bzl",
         "LLVM_VERSION = {}\nLLVM_VERSION_MAJOR = {}\n".format(
@@ -257,6 +267,7 @@ _llvm_version_repository = repository_rule(
     implementation = _llvm_version_repository_impl,
     attrs = {
         "llvm_version": attr.string(mandatory = True),
+        "runtime_platforms": attr.string_dict(),
     },
 )
 
@@ -301,6 +312,26 @@ def _get_llvm_targets(mctx):
                 targets[target] = None
     return targets.keys()
 
+def _get_runtime_platforms(mctx):
+    platforms = {}
+    for module in mctx.modules:
+        if not module.is_root:
+            continue
+        for tag in module.tags.runtime_platform:
+            for target in tag.targets:
+                if target in platforms:
+                    fail("Multiple runtime platforms declared for {}".format(target))
+                platforms[target] = tag.runtime
+
+    # Nested runtime dependencies must stay on the first selected platform.
+    for target, runtime in platforms.items():
+        if runtime in platforms:
+            fail("Runtime platform {} for {} is itself mapped".format(runtime, target))
+
+    # str(Label) preserves the root module's repository mapping when the
+    # generated .bzl file is loaded from a different repository.
+    return {str(target): str(runtime) for target, runtime in platforms.items()}
+
 def _llvm_impl(mctx):
     llvm_version = _get_llvm_version(mctx)
     llvm_version_index = _get_llvm_version_index(mctx)
@@ -308,6 +339,7 @@ def _llvm_impl(mctx):
     _llvm_version_repository(
         name = "llvm_version",
         llvm_version = llvm_version,
+        runtime_platforms = _get_runtime_platforms(mctx),
     )
     _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, _get_llvm_targets(mctx))
 
@@ -327,6 +359,14 @@ _version_tag = tag_class(
 _configure_tag = tag_class(
     attrs = {
         "targets": attr.string_list(mandatory = True),
+    },
+)
+
+_runtime_platform_tag = tag_class(
+    doc = "The root module may share LLVM runtimes between platforms with identical runtime requirements.",
+    attrs = {
+        "runtime": attr.label(mandatory = True, doc = "Platform to use for building the runtimes."),
+        "targets": attr.label_list(mandatory = True, allow_empty = False, doc = "Target platforms whose runtimes can use that platform."),
     },
 )
 
@@ -398,6 +438,7 @@ llvm = module_extension(
         "configure": _configure_tag,
         "version": _version_tag,
         "from_path": _from_path_tag,
+        "runtime_platform": _runtime_platform_tag,
         "from_git": _from_git_tag,
         "from_archive": _from_archive_tag,
     },
