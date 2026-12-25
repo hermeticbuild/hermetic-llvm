@@ -1,4 +1,3 @@
-load("@bazel_lib//lib:repo_utils.bzl", "repo_utils")
 load(
     "@bazel_tools//tools/build_defs/repo:cache.bzl",
     "DEFAULT_CANONICAL_ID_ENV",
@@ -11,6 +10,7 @@ load(
     "update_attrs",
     "workspace_and_buildfile",
 )
+load(":extract_without_symlinks.bzl", "extract_without_symlinks", "host_bsdtar")
 
 def _get_source_urls(rctx):
     if not rctx.attr.url and not rctx.attr.urls:
@@ -56,11 +56,6 @@ def _ensure_placeholder_dirs(rctx, add_prefix):
         keep_file = directory + "/.http_bsdtar_archive.keep"
         rctx.file(keep_file, "")
         rctx.delete(keep_file)
-
-def _host_bsdtar_label(rctx):
-    platform = repo_utils.platform(rctx)
-    binary = "tar.exe" if platform.startswith("windows_") else "tar"
-    return Label("@bsd_tar_toolchains_{}//:{}".format(platform, binary))
 
 def _update_integrity_attrs(rctx, attrs, archive_info, remote_files_info, remote_patches_info):
     integrity_override = {}
@@ -144,6 +139,26 @@ def download_remote_files(ctx, auth = None):
     # Wait until the requests are done
     return {path: token.wait() for path, token in pending.items()}
 
+def _extract(rctx, archive, args, add_prefix):
+    keep_file = None
+    if add_prefix:
+        keep_file = add_prefix + "/.http_bsdtar_archive.keep"
+        rctx.file(keep_file, "")
+        args.extend(["-C", add_prefix])
+
+    # bsdtar restores each entry's recorded owner when run as root, which
+    # fails in sandboxes without CAP_CHOWN. Extract as the running user.
+    args.append("--no-same-owner")
+    args.extend(["-xf", archive])
+
+    res = rctx.execute([host_bsdtar(rctx)] + args)
+    if res.return_code != 0:
+        fail("Failed to extract archive: {}\n{}".format(res.stderr, res.stdout))
+
+    if keep_file:
+        rctx.delete(keep_file)
+    rctx.delete(archive)
+
 def _http_bsdtar_archive_impl(rctx):
     source_urls = _get_source_urls(rctx)
 
@@ -177,26 +192,11 @@ def _http_bsdtar_archive_impl(rctx):
     args.extend(rctx.attr.bsdtar_extra_args)
 
     add_prefix = rctx.attr.add_prefix.strip("/")
-    keep_file = None
-    if add_prefix:
-        keep_file = add_prefix + "/.http_bsdtar_archive.keep"
-        rctx.file(keep_file, "")
-        args.extend(["-C", add_prefix])
-
-    # bsdtar restores each entry's recorded owner when run as root, which
-    # fails in sandboxes without CAP_CHOWN. Extract as the running user.
-    args.append("--no-same-owner")
-    args.extend(["-xf", archive])
-
-    host_bsdtar = _host_bsdtar_label(rctx)
-    res = rctx.execute([rctx.path(host_bsdtar)] + args)
-    if res.return_code != 0:
-        fail("Failed to extract archive: {}\n{}".format(res.stderr, res.stdout))
-
-    if keep_file:
-        rctx.delete(keep_file)
+    if rctx.attr.replace_symlinks:
+        extract_without_symlinks(rctx, archive, args, add_prefix or ".")
+    else:
+        _extract(rctx, archive, args, add_prefix)
     _ensure_placeholder_dirs(rctx, add_prefix)
-    rctx.delete(archive)
 
     workspace_and_buildfile(rctx)
     remote_files_info = download_remote_files(rctx)
@@ -239,6 +239,7 @@ _http_bsdtar_archive_attrs = {
     "includes": attr.string_list(default = []),
     "excludes": attr.string_list(default = []),
     "bsdtar_extra_args": attr.string_list(default = []),
+    "replace_symlinks": attr.bool(doc = "Extracts hard links to the files behind symlinks instead of the symlinks."),
 }
 
 http_bsdtar_archive = repository_rule(
