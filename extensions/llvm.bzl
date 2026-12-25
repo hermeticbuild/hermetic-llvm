@@ -74,6 +74,8 @@ _LLVM_22_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/22.x/patches:llvm-bazel-blake3-windows-gnu.patch",
     "//3rd_party/llvm-project/22.x/patches:llvm-bazel-windows-arm64-config.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
+    # Pending upstream as llvm/llvm-project#255701.
+    "//3rd_party/llvm-project/x.x/patches:llvm-zstd-flag-scope.patch",
 ] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
 
 _LLVM_23_SOURCE_PATCHES = [
@@ -102,6 +104,8 @@ _LLVM_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:llvm-cov-multicall.patch",
     "//3rd_party/llvm-project/x.x/patches:thinlto-roundtrip-before-codegen.patch",
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
+    # Pending upstream as llvm/llvm-project#255701.
+    "//3rd_party/llvm-project/x.x/patches:llvm-zstd-flag-scope.patch",
 ] + _DEFAULT_SOURCE_PATCHES
 
 _FLANG_RUNTIME_23_SOURCE_PATCH = "//3rd_party/llvm-project/23.x/patches:flang-runtime-build.patch"
