@@ -2,7 +2,7 @@ load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
-load(":instrumentation.bzl", "INSTRUMENTATION_ARGS_BY_SETTING")
+load(":instrumentation.bzl", "instrumentation_flag_groups")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -470,14 +470,7 @@ cc_args_list(
     }),
 )
 
-# Individual flag groups for callers that compose their own toolchain arguments.
-[
-    cc_args_list(
-        name = setting + "_flags",
-        args = args,
-    )
-    for setting, args in INSTRUMENTATION_ARGS_BY_SETTING.items()
-]
+instrumentation_flag_groups(for_runtime = False)
 
 #######
 

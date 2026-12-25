@@ -1,7 +1,10 @@
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
+load("//toolchain/args:instrumentation.bzl", "instrumentation_flag_groups")
 
 package(default_visibility = ["//toolchain/runtimes:__subpackages__"])
+
+instrumentation_flag_groups(for_runtime = True)
 
 # Runtime optimization/debug policy applies to the same logical source actions
 # for every compiler driver dialect. Raw assemble actions stay excluded because
