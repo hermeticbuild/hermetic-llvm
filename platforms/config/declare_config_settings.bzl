@@ -77,8 +77,34 @@ def declare_config_settings_libc_aware():
             visibility = ["//visibility:public"],
         )
 
-    # A platform can match only one value of the libc constraint.
+    _declare_gnu()
+
+    native.config_setting(
+        name = "musl",
+        constraint_values = [
+            "//constraints/libc:musl",
+        ],
+        visibility = ["//visibility:public"],
+    )
+
+def _declare_gnu():
     glibcs = ["//constraints/libc:{}".format(libc) for libc in GLIBCS]
+    unconstrained = [
+        ":{}_{}_unconstrained".format(target_os, target_cpu)
+        for (target_os, target_cpu) in LIBC_SUPPORTED_TARGETS
+    ]
+
+    # External callers can alias more than one version to the same libc.
+    # Preserve the first match for these caller-owned constraints.
+    if native.package_relative_label(glibcs[0]) != Label(glibcs[0]):
+        selects.config_setting_group(
+            name = "gnu",
+            match_any = glibcs + unconstrained,
+            visibility = ["//visibility:public"],
+        )
+        return
+
+    # LLVM defines a distinct constraint value for each version.
     native.alias(
         name = "gnu",
         actual = select({libc: libc for libc in glibcs} | {
@@ -89,24 +115,12 @@ def declare_config_settings_libc_aware():
 
     # Each condition requires a different CPU. Using the last as the default
     # preserves the resolved label even when none of the conditions match.
-    unconstrained = [
-        ":{}_{}_unconstrained".format(target_os, target_cpu)
-        for (target_os, target_cpu) in LIBC_SUPPORTED_TARGETS
-    ]
     native.alias(
         name = "_gnu_unconstrained",
         actual = select({condition: condition for condition in unconstrained[:-1]} | {
             "//conditions:default": unconstrained[-1],
         }),
         visibility = ["//visibility:private"],
-    )
-
-    native.config_setting(
-        name = "musl",
-        constraint_values = [
-            "//constraints/libc:musl",
-        ],
-        visibility = ["//visibility:public"],
     )
 
 def declare_config_settings_windows_abi_aware():
