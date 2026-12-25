@@ -3,6 +3,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "string_flag", "string_setting"
 load("@rules_cc//cc/toolchains:actions.bzl", "cc_action_type_set")
 load("@rules_cc//cc/toolchains:artifacts.bzl", "cc_artifact_name_pattern")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
+load("//toolchain/args:instrumentation.bzl", "INSTRUMENTATION_ARGS")
 load(":bootstrap_stages.bzl", "BOOTSTRAP_STAGES")
 load(":declare_toolchains.bzl", "declare_cc_toolchains", "declare_toolchains")
 
@@ -413,22 +414,7 @@ cc_args_list(
 
         # TODO(cerisier): Explode this into specific args instead
         ":platform_specific_args",
-
-        # Optional sanitizers
-        "//toolchain/args:ubsan_flags",
-        "//toolchain/args:cfi_flags",
-        "//toolchain/args:msan_flags",
-        "//toolchain/args:dfsan_flags",
-        "//toolchain/args:nsan_flags",
-        "//toolchain/args:safestack_flags",
-        "//toolchain/args:rtsan_flags",
-        "//toolchain/args:tysan_flags",
-        "//toolchain/args:tsan_flags",
-        "//toolchain/args:asan_flags",
-        "//toolchain/args:lsan_flags",
-        "//toolchain/args:xray_flags",
-        "//toolchain/args:fuzzer_flags",
-
+    ] + INSTRUMENTATION_ARGS + [
         # Common default link flags.
         ":deterministic_link_flags",
         ":linker",
@@ -472,22 +458,7 @@ cc_args_list(
         "//toolchain/args/windows:crt_compile_defines",
         ":cxxstdlib_headers_include_search_paths",
         "//toolchain/args/windows:headers_before_compiler_resource",
-
-        # Optional sanitizers
-        "//toolchain/args:ubsan_flags",
-        "//toolchain/args:cfi_flags",
-        "//toolchain/args:msan_flags",
-        "//toolchain/args:dfsan_flags",
-        "//toolchain/args:nsan_flags",
-        "//toolchain/args:safestack_flags",
-        "//toolchain/args:rtsan_flags",
-        "//toolchain/args:tysan_flags",
-        "//toolchain/args:tsan_flags",
-        "//toolchain/args:asan_flags",
-        "//toolchain/args:lsan_flags",
-        "//toolchain/args:xray_flags",
-        "//toolchain/args:fuzzer_flags",
-
+    ] + INSTRUMENTATION_ARGS + [
         # Common default link flags.
         ":deterministic_link_flags",
         ":linker",

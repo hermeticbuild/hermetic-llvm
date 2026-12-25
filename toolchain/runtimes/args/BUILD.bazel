@@ -1,7 +1,10 @@
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
+load("//toolchain/args:instrumentation.bzl", "instrumentation_flag_groups")
 
 package(default_visibility = ["//toolchain/runtimes:__subpackages__"])
+
+instrumentation_flag_groups(for_runtime = True)
 
 # Runtime optimization/debug policy applies to the same logical source actions
 # for every compiler driver dialect. Raw assemble actions stay excluded because
@@ -95,149 +98,6 @@ cc_args_list(
             ":opt_optimization_level",
             ":opt_function_and_data_sections",
         ],
-    }),
-)
-
-cc_args_list(
-    name = "ubsan_flags",
-    args = select({
-        # We just need to recompile with sanitizer flags, don't need linker flags.
-        # And in fact linker flags will cause a cycle. If we ever need a sanitizer
-        # for compilation, we would need an extra bootstrap stage.
-        "//config:ubsan_enabled": [
-            "//toolchain/args:ubsan_compiler_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
-cc_args_list(
-    name = "cfi_flags",
-    args = select({
-        # We just need to recompile with sanitizer flags, don't need linker flags.
-        # And in fact linker flags will cause a cycle. If we ever need a sanitizer
-        # for compilation, we would need an extra bootstrap stage.
-        "//config:cfi_enabled": [
-            "//toolchain/args:cfi_compiler_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
-cc_args_list(
-    name = "msan_flags",
-    args = select({
-        # We just need to recompile with sanitizer flags, don't need linker flags.
-        # And in fact linker flags will cause a cycle. If we ever need a sanitizer
-        # for compilation, we would need an extra bootstrap stage.
-        "//config:msan_enabled": [
-            "//toolchain/args:msan_compiler_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
-cc_args_list(
-    name = "dfsan_flags",
-    args = select({
-        # We just need to recompile with sanitizer flags, don't need linker flags.
-        # And in fact linker flags will cause a cycle. If we ever need a sanitizer
-        # for compilation, we would need an extra bootstrap stage.
-        "//config:dfsan_enabled": [
-            "//toolchain/args:dfsan_compiler_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
-cc_args_list(
-    name = "nsan_flags",
-    args = select({
-        # We just need to recompile with sanitizer flags, don't need linker flags.
-        # And in fact linker flags will cause a cycle. If we ever need a sanitizer
-        # for compilation, we would need an extra bootstrap stage.
-        "//config:nsan_enabled": [
-            "//toolchain/args:nsan_compiler_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
-cc_args_list(
-    name = "safestack_flags",
-    args = select({
-        # We just need to recompile with sanitizer flags, don't need linker flags.
-        # And in fact linker flags will cause a cycle. If we ever need a sanitizer
-        # for compilation, we would need an extra bootstrap stage.
-        "//config:safestack_enabled": [
-            "//toolchain/args:safestack_compiler_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
-cc_args_list(
-    name = "rtsan_flags",
-    args = select({
-        # We just need to recompile with sanitizer flags, don't need linker flags.
-        # And in fact linker flags will cause a cycle. If we ever need a sanitizer
-        # for compilation, we would need an extra bootstrap stage.
-        "//config:rtsan_enabled": [
-            "//toolchain/args:rtsan_compiler_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
-cc_args_list(
-    name = "tysan_flags",
-    args = select({
-        # We just need to recompile with sanitizer flags, don't need linker flags.
-        # And in fact linker flags will cause a cycle. If we ever need a sanitizer
-        # for compilation, we would need an extra bootstrap stage.
-        "//config:tysan_enabled": [
-            "//toolchain/args:tysan_compiler_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
-cc_args_list(
-    name = "tsan_flags",
-    args = select({
-        # We just need to recompile with sanitizer flags, don't need linker flags.
-        # And in fact linker flags will cause a cycle. If we ever need a sanitizer
-        # for compilation, we would need an extra bootstrap stage.
-        "//config:tsan_enabled": [
-            "//toolchain/args:tsan_compiler_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
-cc_args_list(
-    name = "asan_flags",
-    args = select({
-        # We just need to recompile with sanitizer flags, don't need linker flags.
-        # And in fact linker flags will cause a cycle. If we ever need a sanitizer
-        # for compilation, we would need an extra bootstrap stage.
-        "//config:asan_enabled": [
-            "//toolchain/args:asan_compiler_flags",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
-cc_args_list(
-    name = "lsan_flags",
-    args = select({
-        # We just need to recompile with sanitizer flags, don't need linker flags.
-        # And in fact linker flags will cause a cycle. If we ever need a sanitizer
-        # for compilation, we would need an extra bootstrap stage.
-        "//config:lsan_enabled": [
-            "//toolchain/args:lsan_compiler_flags",
-        ],
-        "//conditions:default": [],
     }),
 )
 
