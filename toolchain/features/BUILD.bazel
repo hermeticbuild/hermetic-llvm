@@ -3,7 +3,9 @@ load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_constraint.bzl", "cc_feature_constraint")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
+load("@rules_cc//cc/toolchains:mutually_exclusive_category.bzl", "cc_mutually_exclusive_category")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
+load("//toolchain/args/windows/msvc:codeview.bzl", "MSVC_DEBUG_INFO")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -414,7 +416,7 @@ cc_args(
     name = "dbg_debug_info",
     actions = _CONFIGURATION_COMPILE_ACTIONS,
     args = select({
-        "//constraints/windows/abi:msvc": ["/Z7"],
+        "//constraints/windows/abi:msvc": MSVC_DEBUG_INFO,
         "//conditions:default": [
             # Debug symbols.
             "-g",
@@ -584,7 +586,7 @@ cc_args(
     name = "generate_pdb_file_compile_args",
     actions = _DEBUG_INFO_COMPILE_ACTIONS,
     args = select({
-        "//constraints/windows/abi:msvc": ["/Z7"],
+        "//constraints/windows/abi:msvc": MSVC_DEBUG_INFO,
         "//conditions:default": ["-gcodeview"],
     }),
 )
@@ -678,9 +680,25 @@ cc_args(
     args = ["--coverage"],
 )
 
+# A target can request fully_static_link even with musl_linkage=dynamic.
+# Detect this when rules_cc configures the target's features.
+cc_mutually_exclusive_category(name = "musl_executable_linkage")
+
+cc_feature(
+    name = "msan_requires_dynamic_musl",
+    feature_name = "msan_requires_dynamic_musl",
+    mutually_exclusive = [":musl_executable_linkage"],
+)
+
 cc_feature(
     name = "fully_static_link",
-    args = [":fully_static_link_args"],
+    args = select({
+        # Static musl already selects the correct CRT and link mode globally.
+        "//config:musl_static_linkage": [],
+        "//config:musl_dynamic_linkage": ["//toolchain/args:static_link_executable"],
+        "//conditions:default": [":fully_static_link_args"],
+    }),
+    mutually_exclusive = [":musl_executable_linkage"],
     overrides = "@rules_cc//cc/toolchains/features/legacy:fully_static_link",
 )
 

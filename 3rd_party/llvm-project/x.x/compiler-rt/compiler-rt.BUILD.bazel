@@ -19,8 +19,8 @@ load("@llvm//constraints/libc:libc_versions.bzl", "LIBCS", "glibc_supported")
 load("@llvm//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS")
 load("@llvm//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
 load("@llvm//toolchain/runtimes:cc_internal_symbolizer_object.bzl", "cc_internal_symbolizer_object")
-load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage0_shared_library")
-load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_static_library")
+load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_sanitizer_shared_library")
+load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_msvc_static_library", "cc_runtime_stage0_static_library")
 load("@llvm//toolchain/runtimes:cc_stage0_object.bzl", "cc_stage0_object")
 load("@llvm//toolchain/runtimes:cc_unsanitized_library.bzl", "cc_unsanitized_library")
 load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
@@ -713,6 +713,9 @@ cc_library(
     includes = ["lib/builtins"],
     linkstatic = True,
     local_defines = selects.with_or({
+        # Preprocessed assembly uses assembly.h's visibility macro. The C
+        # -fvisibility flag and archive exclusions do not cover loose objects.
+        "@platforms//cpu:armv7": ["VISIBILITY_HIDDEN"],
         (
             # The following additional architectures support float16:
             # - aarch64_be
@@ -782,6 +785,7 @@ cc_library(
         ],
         "//conditions:default": [],
     }),
+    visibility = ["@llvm//runtimes/musl:__pkg__"],
     deps = select({
         # Clang only defaults to outline atomics on Linux-like targets, so
         # nothing calls the __aarch64_* helpers on macOS or Windows.
@@ -795,11 +799,30 @@ cc_library(
 )
 
 cc_runtime_stage0_static_library(
-    name = "clang_rt.builtins.static",
-    visibility = ["//visibility:public"],
-    deps = [
-        ":builtins",
+    name = "default/clang_rt.builtins.static",
+    target_compatible_with = select({
+        ":windows_msvc": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = [":builtins"],
+)
+
+cc_runtime_stage0_msvc_static_library(
+    name = "msvc/clang_rt.builtins.static",
+    target_compatible_with = [
+        "@llvm//constraints/windows/abi:msvc",
+        "@platforms//os:windows",
     ],
+    deps = [":builtins"],
+)
+
+alias(
+    name = "clang_rt.builtins.static",
+    actual = select({
+        ":windows_msvc": ":msvc/clang_rt.builtins.static",
+        "//conditions:default": ":default/clang_rt.builtins.static",
+    }),
+    visibility = ["//visibility:public"],
 )
 
 CRT_CFLAGS = [
@@ -1539,6 +1562,15 @@ cc_library(
     alwayslink = True,
 )
 
+# Let external e2e workspaces compile the wrappers without exposing the private
+# implementation as a link dependency or requiring an unsupported sanitizer.
+filegroup(
+    name = "sanitizer_common_symbolizer_compile_test_inputs",
+    testonly = True,
+    srcs = [":sanitizer_common_symbolizer_internal_impl"],
+    visibility = ["//visibility:public"],
+)
+
 cc_unsanitized_library(
     name = "sanitizer_common_symbolizer_internal_unsanitized",
     copts = _INTERNAL_SYMBOLIZER_COPTS,
@@ -1837,7 +1869,7 @@ cc_runtime_stage0_static_library(
 # with no static standalone runtime; the C++ABI parts (ubsan_cxx) are folded into
 # the dylib.
 # See https://github.com/llvm/llvm-project/blob/main/compiler-rt/lib/ubsan/CMakeLists.txt (APPLE branch).
-cc_runtime_stage0_shared_library(
+cc_runtime_sanitizer_shared_library(
     name = "ubsan_standalone.shared",
     additional_linker_inputs = select({
         "@llvm//platforms/config:gnu": [
@@ -2666,7 +2698,7 @@ cc_runtime_stage0_static_library(
 # sanitizer_common stack, RTUbsan and interception, links the SDK libc++ and
 # libobjc, and uses ubsan+sanitizer_common weak symbols. See lib/tsan/rtl/
 # CMakeLists.txt (APPLE branch).
-cc_runtime_stage0_shared_library(
+cc_runtime_sanitizer_shared_library(
     name = "tsan.shared",
     additional_linker_inputs = select({
         "@llvm//platforms/config:gnu": [
@@ -2839,7 +2871,7 @@ cc_runtime_stage0_static_library(
 
 # On Darwin, LSan ships as a dylib (libclang_rt.lsan_osx_dynamic.dylib); there is
 # no static standalone runtime. See lib/lsan/CMakeLists.txt (APPLE branch).
-cc_runtime_stage0_shared_library(
+cc_runtime_sanitizer_shared_library(
     name = "lsan.shared",
     additional_linker_inputs = select({
         "@llvm//platforms/config:gnu": [
@@ -3569,7 +3601,7 @@ cc_runtime_stage0_static_library(
     ],
 )
 
-cc_runtime_stage0_shared_library(
+cc_runtime_sanitizer_shared_library(
     name = "asan.shared",
     additional_linker_inputs = select({
         "@llvm//platforms/config:gnu": [

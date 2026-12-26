@@ -2,6 +2,7 @@ quote-search
 workspace-root
 generated-bin
 angle-search
+sanitizer-guard
 user-system
 builtin
 macos-libc

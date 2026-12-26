@@ -8,8 +8,10 @@ def cc_toolchain(
         tool_map,
         module_map = None,
         extra_args = None,
+        legacy_tools = [],
         supports_gnu_param_file_quoting = False,
-        requires_compiler_param_files = False):
+        requires_compiler_param_files = False,
+        visibility = None):
     extra_args = extra_args or []
 
     # Link and archive response files share a quoting feature. Enable the GNU
@@ -114,7 +116,10 @@ def cc_toolchain(
 
     cc_feature_set(
         name = name + "_generic_known_features",
-        all_of = [
+        all_of = select({
+            "@llvm//config:musl_msan_enabled": ["@llvm//toolchain/features:msan_requires_dynamic_musl"],
+            "//conditions:default": [],
+        }) + [
             # TODO: Use rules_cc's layering_check once our minimum version includes https://github.com/bazelbuild/rules_cc/pull/976.
             "@llvm//toolchain/features:layering_check",
             "@rules_cc//cc/toolchains/args/layering_check:use_module_maps",
@@ -163,6 +168,9 @@ def cc_toolchain(
     cc_feature_set(
         name = name + "_generic_enabled_features",
         all_of = select({
+            "@llvm//config:musl_msan_enabled": ["@llvm//toolchain/features:msan_requires_dynamic_musl"],
+            "//conditions:default": [],
+        }) + select({
             "@platforms//os:linux": [
                 "@llvm//toolchain/features/interface_libraries:feature",
                 "@llvm//toolchain/features:static_link_cpp_runtimes",
@@ -362,6 +370,8 @@ def cc_toolchain(
         known_features = [name + "_selected_known_features"],
         enabled_features = [name + "_selected_enabled_features"],
         tool_map = tool_map,
+        legacy_tools = legacy_tools,
+        visibility = visibility,
         module_map = module_map,
         static_runtime_lib = name + "_static_runtime_lib",
         dynamic_runtime_lib = name + "_dynamic_runtime_lib",

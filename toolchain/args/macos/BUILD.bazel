@@ -1,11 +1,97 @@
+load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/args:sysroot.bzl", "cc_sysroot")
+load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
+load("//:directory.bzl", "files_directory")
 load(
     ":macos_minimum_os_flag.bzl",
     "macos_minimum_os_flag",
 )
 
 package(default_visibility = ["//visibility:public"])
+
+exports_files(["lld_sanitizer_exception_guard.h"])
+
+copy_file(
+    name = "_lld_sanitizer_exception_guard_file",
+    src = "lld_sanitizer_exception_guard.h",
+    out = "sanitizer_guard/hermetic_llvm/lld_sanitizer_exception_guard.h",
+)
+
+files_directory(
+    name = "_lld_sanitizer_exception_guard_header",
+    srcs = [":_lld_sanitizer_exception_guard_file"],
+    path = "sanitizer_guard",
+)
+
+cc_args(
+    name = "lld_linker",
+    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    args = ["-fuse-ld=lld"],
+)
+
+cc_args(
+    name = "lld_index",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:lto_index_for_executable",
+        "@rules_cc//cc/toolchains/actions:lto_index_for_dynamic_library",
+        "@rules_cc//cc/toolchains/actions:lto_index_for_nodeps_dynamic_library",
+    ],
+    args = ["-fuse-ld=lld"],
+)
+
+cc_args(
+    name = "apple_linker",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:cpp_link_executable",
+        "@rules_cc//cc/toolchains/actions:cpp_link_dynamic_library",
+        "@rules_cc//cc/toolchains/actions:cpp_link_nodeps_dynamic_library",
+        "@rules_cc//cc/toolchains/actions:objc_executable",
+    ],
+    # Invoke the exact linker whose digest is in the action inputs.
+    args = ["-fuse-ld={ld}"],
+    data = ["@apple_linker//:identity"],
+    format = {"ld": "@apple_linker//:identity"},
+)
+
+cc_args_list(
+    name = "linker",
+    args = select({
+        "//config:darwin_apple_linker": [
+            ":apple_linker",
+            ":lld_index",
+        ],
+        "//conditions:default": [":lld_linker"],
+    }),
+)
+
+cc_args(
+    name = "_lld_sanitizer_exception_guard",
+    actions = ["@rules_cc//cc/toolchains/actions:source_compile_actions"],
+    allowlist_include_directories = [":_lld_sanitizer_exception_guard_header"],
+    # Inspect effective compiler features, including target-local no_exceptions
+    # and the final -fno-sanitize options. Build-setting-only analysis cannot
+    # see these and would incorrectly reject supported configurations.
+    # Cargo build scripts change directory and absolutize -isystem paths, not
+    # arbitrary -include filenames. Resolve the namespaced header through its
+    # declared directory instead of an execroot-relative forced-include path.
+    args = [
+        "-isystem",
+        "{guard_headers}",
+        "-include",
+        "hermetic_llvm/lld_sanitizer_exception_guard.h",
+    ],
+    data = [":_lld_sanitizer_exception_guard_header"],
+    format = {"guard_headers": ":_lld_sanitizer_exception_guard_header"},
+)
+
+cc_args_list(
+    name = "lld_sanitizer_exception_guard",
+    args = select({
+        "//config:darwin_apple_linker": [],
+        "//conditions:default": [":_lld_sanitizer_exception_guard"],
+    }),
+)
 
 cc_sysroot(
     name = "macos_sdk_sysroot",
@@ -101,10 +187,12 @@ cc_args(
     actions = [
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
-    args = [
-        # Strip the execution root from N_OSO debug-map paths.
-        "-Wl,-oso_prefix,.",
-    ],
+    args = select({
+        # The runtime wrapper strips the entire bin directory instead.
+        "//toolchain:macos_shared_runtime": [],
+        "//toolchain:macos_shared_runtime_with_libtool": [],
+        "//conditions:default": ["-Wl,-oso_prefix,."],
+    }),
     env = {
         # Zero N_OSO debug-map modification timestamps.
         "ZERO_AR_DATE": "1",

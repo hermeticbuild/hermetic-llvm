@@ -331,6 +331,12 @@ jobs:
 
       - *buildbuddy
 
+      - name: Test Darwin sanitizer and exception configurations
+        if: matrix.os == 'macos-26'
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
+        run: bazel test --config=cc --extra_toolchains=//toolchain:all //tests/darwin_sanitizers/...
+
       - name: bazel test native macOS headers
         id: bazel_test
         env:
@@ -532,10 +538,13 @@ jobs:
             --output=package \
             'deps(set(@kernel_headers//:3.6_kernel_headers @kernel_headers//:3.6_kernel_headers_directory @kernel_headers//:4.14_kernel_headers @kernel_headers//:4.14_kernel_headers_directory))'
 
+          # Query traverses both Darwin linker branches even on Linux.
+          bazel query 'deps(//toolchain:linker)' --output=package
+
           # Header modules require the Starlark implementation of the C++
           # rules (Bazel 9+).
           excluded_tests=()
-          test_flags=()
+          test_flags=(--@rules_python//python/config_settings:bootstrap_impl=script)
           if [[ "${{ matrix.bazel_version }}" == "8.x" ]]; then
             excluded_tests+=(-//tests/header_modules/...)
             # The target-scoped C++ stdlib settings are supported on Bazel 9+ only.

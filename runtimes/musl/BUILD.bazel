@@ -1,6 +1,8 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@llvm//toolchain/runtimes:cc_runtime_library.bzl", "cc_runtime_stage0_library")
 load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage0_shared_library")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_static_library")
 load("@llvm//toolchain/runtimes:cc_stage0_object.bzl", "cc_stage0_object")
@@ -8,6 +10,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//runtimes:defs.bzl", "stub_library")
 load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
 load(":libc_musl_srcs_filegroup.bzl", "libc_musl_srcs_filegroup")
+load(":shared_link_test.bzl", "shared_link_policy_test")
 
 libc_musl_srcs_filegroup(
     name = "musl_arch_compile_srcs",
@@ -61,7 +64,9 @@ CFLAGS_NOSSP = [
     "-fno-stack-protector",
 ]
 
-cc_library(
+# Compile one set of PIC objects for the archive and the loader. Only the
+# final link and the loader-specific sources need the dynamic configuration.
+cc_runtime_stage0_library(
     name = "musl_libc",
     srcs = [
         ":musl_arch_compile_srcs",
@@ -95,6 +100,7 @@ cc_library(
         "-fPIC",
     ],
     implementation_deps = [
+        "@llvm-project//compiler-rt:builtins",
         "@musl_libc//:musl_internal_headers",
         "@musl_libc//:musl_libc_headers_for_musl",
     ],
@@ -105,17 +111,33 @@ cc_library(
 
 cc_runtime_stage0_shared_library(
     name = "musl_libc.shared",
+    additional_linker_inputs = ["@musl_libc//:dynamic.list"],
     user_link_flags = [
         "-Wl,-e,_dlstart",
         # should it be "now"?
         "-Wl,-z,now",
         "-Wl,-soname,libc.so",
+        "-Wl,--dynamic-list=$(location @musl_libc//:dynamic.list)",
+        # With --nostart_end_lib musl itself arrives as archives too.
+        "-Wl,--exclude-libs=libbuiltins.a",
+        "-Wl,--no-undefined",
     ],
     visibility = ["//visibility:public"],
     deps = [
         ":musl_ldso",
         ":musl_libc",
     ],
+)
+
+shared_link_policy_test(
+    name = "shared_link_policy_test",
+    tags = ["analysis"],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    target_under_test = ":musl_libc.shared",
+    visibility = ["//visibility:public"],
 )
 
 cc_library(
@@ -228,11 +250,23 @@ MUSL_LIBS = [
     for lib in MUSL_LIBS
 ]
 
+# Shared runtimes must resolve libc dynamically even for a static consumer.
+# Do this at the link boundary, independently of the execution tool's loader.
+selects.config_setting_group(
+    name = "stage1_shared",
+    match_all = [
+        "//toolchain:runtimes_stage1",
+        "//runtimes:linkmode_dynamic",
+    ],
+)
+
 copy_to_directory(
     name = "musl_library_search_directory",
-    srcs = [
-        ":musl_libc.a",
-    ] + [
+    srcs = [":musl_libc.a"] + select({
+        ":stage1_shared": [":musl_libc.so"],
+        "//config:musl_dynamic_linkage": [":musl_libc.so"],
+        "//conditions:default": [],
+    }) + [
         ":musl_lib{}_stub".format(lib)
         for lib in MUSL_LIBS
     ],

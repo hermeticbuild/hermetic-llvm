@@ -692,6 +692,8 @@ def declare_cc_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
                     "@llvm//toolchain:linux_complete": ":%s/tools_with_interface_libraries" % tool_prefix,
                     "@llvm//toolchain:macos_complete_with_libtool": ":%s/tools_with_dsym_and_libtool" % tool_prefix,
                     "@llvm//toolchain:macos_complete": ":%s/tools_with_dsym" % tool_prefix,
+                    "@llvm//toolchain:macos_shared_runtime_with_libtool": ":%s/tools_with_dsym_and_libtool" % tool_prefix,
+                    "@llvm//toolchain:macos_shared_runtime": ":%s/tools_with_dsym" % tool_prefix,
                     "@rules_cc//cc/toolchains/args/archiver_flags:use_libtool_on_apple_setting": ":%s/tools_with_libtool_for_runtime" % tool_prefix,
                     "//conditions:default": ":%s/default_tools_for_runtime" % tool_prefix,
                 }),
@@ -711,6 +713,8 @@ def declare_toolchains(*, execs = None, targets = SUPPORTED_TARGETS):
         for stage_name, target_setting in _STAGE_SETTINGS:
             for (target_os, target_cpu) in targets:
                 target_settings = [target_setting]
+                if target_os == "macos" and exec_os != "macos":
+                    target_settings.append("@llvm//config:darwin_lld_linker")
                 if target_os == "windows":
                     target_settings.append("@llvm//platforms/config:windows_{}_mingw_compatible".format(target_cpu))
 

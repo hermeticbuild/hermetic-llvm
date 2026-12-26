@@ -17,6 +17,9 @@ An unknown directory, missing search block, or changed role order fails the
 test. Bazel 8 omits a generated LLVM root present with Bazel 9 and later in
 several configurations. Those configurations use separate full-list goldens
 selected using `bazel_features.cc.supports_starlarkified_toolchains`.
+Darwin lists also contain `sanitizer-guard`: a dedicated generated directory
+containing only the namespaced forced-include safety header. It must not expose
+the LLVM repository's source root or change the other roots' relative order.
 The captured stderr and preprocessed source are available through the
 `search_debug` output group. This is a replay of the native action's logical
 arguments; Bazel may execute the original action through a parameter file or

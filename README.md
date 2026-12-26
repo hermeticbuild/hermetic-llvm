@@ -242,6 +242,48 @@ If you wish to setup things manually, you will likely require a few flags:
 prebuilt; clang-cl still emits the MSVC target ABI. Source-built bootstrap
 stages also support native Windows execution. See "Windows" section.
 
+### macOS sanitizers and C++ exceptions
+
+On macOS arm64, LLD (`ld64.lld`) can emit incorrect unwind information for
+UBSan's `function` check. A C++ exception can then skip its catch handler and
+abort the process ([LLVM #224309](https://github.com/llvm/llvm-project/issues/224309)).
+This can happen with UBSan alone, including at `-O0 -fomit-frame-pointer`,
+and with ASan and UBSan together.
+
+The default LLD toolchain rejects this combination during compilation with
+`UNSUPPORTED DARWIN SANITIZER CONFIGURATION`. The guard checks effective
+compiler flags, including target-local settings. An exception can cross a
+sanitized C bridge compiled with `-fexceptions` on its way to an unsanitized
+C++ catch handler. Objective-C exceptions also enable unwinding. To disable
+both forms in Objective-C, use `-fno-exceptions -fno-objc-exceptions`.
+
+Choose one of these explicit configurations:
+
+| Configuration | Exceptions | Sanitizer coverage |
+| --- | --- | --- |
+| `--@llvm//config:darwin_linker=apple` | Enabled | Full ASan + UBSan |
+| `--features=no_exceptions` (or `-fno-exceptions` on the affected sources) | Disabled | Full ASan + UBSan |
+| `--cxxopt=-fno-sanitize=function` (use `--copt` for C) | Enabled | ASan + UBSan except the function-type check |
+
+For example, to retain exceptions and all sanitizer checks:
+
+```sh
+bazel test --@llvm//config:asan=true --@llvm//config:ubsan=true \
+  --@llvm//config:darwin_linker=apple //...
+```
+
+`darwin_linker` defaults to `lld`. The `apple` setting requires macOS execution
+and uses the absolute linker path returned by `xcrun --find ld` for the final
+link. ThinLTO indexing and runtime builds continue to use LLD. Bazel tracks
+the selected developer directory and linker digest. The Bazel host and
+execution workers need matching Xcode installations at the same path and
+a linker compatible with the configured SDK.
+
+Use the setting to keep the compiler guard and final link in agreement.
+Overriding `-fuse-ld` in `linkopts` alone leaves the guard unchanged.
+ASan alone, code compiled without exception support and non-arm64 targets
+are unaffected.
+
 ### WASI
 
 Wasm32 C programs are supported with statically linked wasi-libc.
@@ -258,12 +300,39 @@ On WASI, `--@llvm//config:ubsan=True` traps on undefined behavior without a diag
 
 ### musl
 
-Only static linking against the latest version of musl is supported for now.
+musl 1.2.6 supports static libc (the default) and explicit dynamic libc linkage.
 
 To target musl:
 `--platforms @llvm//platforms:linux_aarch64_musl`
 
 > By default, binaries are fully statically linked (no dynamic linker at all).
+
+Shared C++ libraries and MSan require dynamic libc. Select it independently of
+the target's C++ `linkstatic` attribute:
+
+```sh
+bazel build --platforms=@llvm//platforms:linux_aarch64_musl \
+  --@llvm//config:musl_linkage=dynamic \
+  --@llvm//config:musl_dynamic_linker=/opt/myapp/lib/ld-musl-aarch64.so.1 \
+  //:app
+```
+
+The interpreter is an absolute **target deployment path**, not a build-cache
+path. Deploy the matching `@llvm//runtimes/musl:musl_libc.so` there before running
+the program. If unset, the path is `/lib/ld-musl-<architecture>.so.1`. The kernel
+does not expand `$ORIGIN` in an ELF interpreter path. The toolchain never
+installs files into the host's `/lib`. Shared C++ dependencies also need their
+normal Bazel runfiles or an equivalent deployment layout.
+
+Add `--@llvm//config:msan=true` for MSan, with either libc++ or libstdc++ and
+static or shared C++ linkage. MSan requires dynamic libc. For individual
+fully static executables without MSan, set `features = ["fully_static_link"]`
+so Bazel can omit a custom interpreter and validate the link mode. Raw
+`-static` link options are invisible to feature selection.
+
+Execution tools have independent
+`host_musl_linkage` and `host_musl_dynamic_linker` settings and use their own
+execution platform's libc.
 
 ### GNU C Library (glibc) versions
 
@@ -282,7 +351,7 @@ This ensures your program runs on systems with that glibc version or newer witho
 
 Both libc++ and libstdc++ are supported. libc++ is selected by default.
 
-To select libstdc++ for a Linux glibc target, add a
+To select libstdc++ for a Linux glibc or musl target, add a
 `@llvm//constraints/cxxstdlib:libstdcxx.<version>` constraint to the target
 platform. Supported versions are the entries declared by
 `GCC_VERSIONS` in `@llvm//3rd_party/gcc:version.bzl`; the default selected
@@ -324,9 +393,10 @@ linkage. The static archive includes the C++ ABI support from libsupc++ and uses
 rules_cc's PIC configuration. The default toolchain configuration produces
 position-independent code suitable for shared libraries.
 
-At the moment, libstdc++ support is limited to Linux glibc targets. Additional
-targets can be added based on demand; musl + libstdc++ is feasible too, even if
-it is an uncommon configuration.
+libstdc++ is available for Linux glibc and musl targets. With musl, shared C++
+libraries or MSan require the explicit [dynamic-libc configuration](#musl).
+Sanitizer support still depends on the selected compiler, libc and architecture;
+selecting a C++ library does not enable unsupported sanitizer combinations.
 
 ### ARM (armv7)
 

@@ -1,15 +1,16 @@
 load("//config:defs.bzl", "INSTRUMENTATION_SETTINGS")
+load(":configuration.bzl", "RUNTIME_COMPILATION_MODE")
 load(":fdo.bzl", "FDO_OPTIONS")
 
 # Inherit only the sanitizer settings supported by the C++ standard library
 # runtimes. The caller still decides whether to enable any of them.
 CXX_STDLIB_INHERITED_SANITIZERS = ["asan", "msan"]
 
-def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", inherit_sanitizers = []):
+def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", inherit_sanitizers = [], executable = False, msvc = False):
     # The problem is that compiler-rt and start libs can only be compiled with
     # a specific set of flags and compilation mode. It is not safe to let the user
     # interfere with them using default command line flags.
-    # TODO: Expose a build setting to extend those flags.
+    # Runtime optimization is controlled by runtimes_optimization_mode instead.
     builder.set("copt", [])
     builder.set("cxxopt", [])
     builder.set("conlyopt", [])
@@ -18,6 +19,19 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
     builder.set("host_cxxopt", [])
     builder.set("host_conlyopt", [])
     builder.set("host_linkopt", [])
+
+    # MSVC's compilation mode selects the CRT ABI (/MDd and /MTd in dbg).
+    # Its runtime archives must match the application even when the separate
+    # runtimes_optimization_mode selects different optimization flags.
+    if not msvc:
+        builder.set("compilation_mode", RUNTIME_COMPILATION_MODE)
+
+    # Runtime libraries have no deployment interpreter. Keep host settings
+    # intact for tools built in exec configurations below this transition.
+    if not executable:
+        builder.set("strip", "never")
+        builder.set(Label("//config:musl_linkage"), "static")
+        builder.set(Label("//config:musl_dynamic_linker"), "")
 
     for option in FDO_OPTIONS:
         builder.set(option, None)

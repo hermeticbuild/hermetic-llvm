@@ -1,0 +1,3 @@
+load(":policy_test.bzl", "runtime_policy_tests")
+
+runtime_policy_tests(name = "tests")

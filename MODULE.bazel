@@ -184,7 +184,7 @@ osx.from_archive(
         "https://web.archive.org/web/20260902184416id_/https://swcdn.apple.com/content/downloads/33/19/140-17812-A_21ZLMMLY4E/zu3xwktttpoe71qiawhzgzvqss6rovawsa/CLTools_macOSNMOS_SDK.pkg",
     ],
 )
-use_repo(osx, "macos_sdk")
+use_repo(osx, "apple_linker", "macos_sdk")
 
 glibc = use_extension("//runtimes/glibc/extension:glibc.bzl", "glibc")
 

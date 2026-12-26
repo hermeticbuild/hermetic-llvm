@@ -1,5 +1,8 @@
+load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
+load("//toolchain/args/windows/msvc:codeview.bzl", "MSVC_DEBUG_INFO")
+load(":debug_paths.bzl", "runtime_bin_directory")
 
 package(default_visibility = ["//toolchain/runtimes:__subpackages__"])
 
@@ -29,6 +32,15 @@ cc_args(
     args = select({
         "//constraints/windows/abi:msvc": ["/O2"],
         "//conditions:default": ["-O2"],
+    }),
+)
+
+cc_args(
+    name = "opt_debug_info",
+    actions = RUNTIME_SOURCE_COMPILE_ACTIONS,
+    args = select({
+        "//constraints/windows/abi:msvc": MSVC_DEBUG_INFO,
+        "//conditions:default": ["-gline-tables-only"],
     }),
 )
 
@@ -77,9 +89,27 @@ cc_args(
     name = "dbg_debug_info",
     actions = RUNTIME_SOURCE_COMPILE_ACTIONS,
     args = select({
-        "//constraints/windows/abi:msvc": ["/Z7"],
+        "//constraints/windows/abi:msvc": MSVC_DEBUG_INFO,
         "//conditions:default": ["-g"],
     }),
+)
+
+runtime_bin_directory(name = "runtime_bin_directory")
+
+# Generated sources/headers otherwise embed bazel-out/<configuration>/bin in
+# DWARF, __FILE__, and anonymous-type __PRETTY_FUNCTION__ diagnostics. Equivalent
+# runtime builds can have different configuration IDs. Normalize both debug and
+# macro paths; debug-only mapping leaves diagnostic strings non-reproducible.
+cc_args(
+    name = "generated_source_paths",
+    actions = RUNTIME_SOURCE_COMPILE_ACTIONS,
+    args = select({
+        "//constraints/windows/abi:msvc": [],
+        "//conditions:default": [
+            "-ffile-prefix-map={bin_dir}=generated",
+        ],
+    }),
+    format = {"bin_dir": ":runtime_bin_directory"},
 )
 
 cc_args_list(
@@ -93,9 +123,10 @@ cc_args_list(
         "//conditions:default": [
             ":opt_disable_assertions",
             ":opt_optimization_level",
+            ":opt_debug_info",
             ":opt_function_and_data_sections",
         ],
-    }),
+    }) + [":generated_source_paths"],
 )
 
 cc_args_list(
@@ -259,4 +290,10 @@ cc_args(
             "-nostdlib",
         ],
     }),
+)
+
+bzl_library(
+    name = "debug_paths",
+    srcs = ["debug_paths.bzl"],
+    deps = ["@bazel_skylib//rules/directory:providers"],
 )
