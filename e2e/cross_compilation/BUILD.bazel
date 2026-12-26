@@ -304,3 +304,29 @@ QEMU_MUSL_PLATFORMS = {
     )
     for platform, cfg in QEMU_MUSL_PLATFORMS.items()
 ]
+
+# llvm-dwp must write a package in the byte order of its input. The tools run on
+# the execution platform, so test them in a build action.
+genrule(
+    name = "dwp_byte_order_verify",
+    srcs = ["dwp_unit.s"],
+    outs = ["dwp_byte_order_verify.txt"],
+    cmd = "$(execpath :verify_dwp_byte_order.sh) $(execpath @llvm-project//llvm:llvm-mc) $(execpath @llvm-project//llvm:llvm-dwp) $(execpath @llvm-project//llvm:llvm-dwarfdump) $(execpath :dwp_unit.s) $@",
+    target_compatible_with = [
+        "@platforms//os:linux",
+    ],
+    tools = [
+        ":verify_dwp_byte_order.sh",
+        "@llvm-project//llvm:llvm-dwarfdump",
+        "@llvm-project//llvm:llvm-dwp",
+        "@llvm-project//llvm:llvm-mc",
+    ],
+)
+
+build_test(
+    name = "dwp_byte_order_test",
+    target_compatible_with = [
+        "@platforms//os:linux",
+    ],
+    targets = [":dwp_byte_order_verify"],
+)
