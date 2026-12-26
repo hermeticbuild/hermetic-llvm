@@ -25,7 +25,7 @@ _SUPPORTED_ARCHS = [
     # "m68k",
     # "mips",
     # "openrisc",
-    # "powerpc",
+    "powerpc",
     "riscv",
     "s390",
     # "sh",

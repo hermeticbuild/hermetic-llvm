@@ -10,6 +10,7 @@ MUSL_SUPPORTED_ARCHS = [
     "riscv64",
     "s390x",
     "arm",
+    "powerpc64",
 ]
 
 # Exposed for e2e tests that compare Starlark header generation against musl's sed scripts.
@@ -106,6 +107,8 @@ alias(
         "@platforms//cpu:riscv64": ":musl_internal_headers_riscv64",
         "@platforms//cpu:s390x": ":musl_internal_headers_s390x",
         "@platforms//cpu:armv7": ":musl_internal_headers_arm",
+        "@platforms//cpu:ppc": ":musl_internal_headers_powerpc64",
+        "@platforms//cpu:ppc64le": ":musl_internal_headers_powerpc64",
     }),
     visibility = ["//visibility:public"],
 )
@@ -253,6 +256,8 @@ alias(
         "@platforms//cpu:riscv64": ":musl_libc_headers_riscv64",
         "@platforms//cpu:s390x": ":musl_libc_headers_s390x",
         "@platforms//cpu:armv7": ":musl_libc_headers_arm",
+        "@platforms//cpu:ppc": ":musl_libc_headers_powerpc64",
+        "@platforms//cpu:ppc64le": ":musl_libc_headers_powerpc64",
     }),
     visibility = ["//visibility:public"],
 )
@@ -265,6 +270,8 @@ alias(
         "@platforms//cpu:riscv64": ":musl_libc_headers_riscv64_for_musl",
         "@platforms//cpu:s390x": ":musl_libc_headers_s390x_for_musl",
         "@platforms//cpu:armv7": ":musl_libc_headers_arm_for_musl",
+        "@platforms//cpu:ppc": ":musl_libc_headers_powerpc64_for_musl",
+        "@platforms//cpu:ppc64le": ":musl_libc_headers_powerpc64_for_musl",
     }),
     visibility = ["//visibility:public"],
 )
@@ -277,6 +284,8 @@ alias(
         "@platforms//cpu:riscv64": ":headers_riscv64_include_directory",
         "@platforms//cpu:s390x": ":headers_s390x_include_directory",
         "@platforms//cpu:armv7": ":headers_arm_include_directory",
+        "@platforms//cpu:ppc": ":headers_powerpc64_include_directory",
+        "@platforms//cpu:ppc64le": ":headers_powerpc64_include_directory",
     }),
     visibility = ["//visibility:public"],
 )

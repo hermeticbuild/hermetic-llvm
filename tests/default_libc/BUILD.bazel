@@ -1,0 +1,5 @@
+load(":default_libc_test.bzl", "default_libc_test")
+
+default_libc_test(
+    name = "default_libc_test",
+)

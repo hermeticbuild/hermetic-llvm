@@ -20,4 +20,5 @@ bzl_library(
     name = "common",
     srcs = ["common.bzl"],
     visibility = ["//visibility:public"],
+    deps = ["//constraints/libc:libc_versions"],
 )
