@@ -107,6 +107,33 @@ index 8e70902c4dac269af9e2d8fe3c8b7f3fb1770a94..259186f6c81ae4d047504644a4c21c01
  
    // Assigned all GVs to merged clusters while balancing number of objects in
    // each.
+diff --git a/llvm/test/tools/llvm-split-stable/asm-srcloc.ll b/llvm/test/tools/llvm-split-stable/asm-srcloc.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..c69bb511c32f199739aa369ebb33312099842097
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/asm-srcloc.ll
+@@ -0,0 +1,21 @@
++; RUN: opt -module-summary %s -o %t.bc
++; RUN: sed 's/i64 1234/i64 5678/' %s | opt -module-summary -o %t.shift.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u --drop-asm-srcloc %t.bc -o %t.drop
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u --drop-asm-srcloc %t.shift.bc -o %t.shift
++; RUN: diff %t.drop0.bc %t.shift0.bc
++; RUN: llvm-dis %t.drop0.bc -o - | FileCheck %s --implicit-check-not='!srcloc'
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t.bc -o %t.keep
++; RUN: llvm-dis %t.keep0.bc -o - | FileCheck %s --check-prefix=KEEP
++; RUN: llvm-split-stable --pieces=0 --drop-asm-srcloc %t.bc -o %t.copy
++; RUN: llvm-dis %t.copy0.bc -o - | FileCheck %s --check-prefix=KEEP
++
++; Moving the barrier in the source changes only its diagnostic offset.
++; CHECK: call void asm sideeffect "", "~{memory}"(){{$}}
++; KEEP: call void asm sideeffect "", "~{memory}"(), !srcloc
++
++source_filename = "unit.rs"
++define void @barrier() {
++  call void asm sideeffect "", "~{memory}"(), !srcloc !0
++  ret void
++}
++!0 = !{i64 1234}
 diff --git a/llvm/test/tools/llvm-split-stable/assembly.ll b/llvm/test/tools/llvm-split-stable/assembly.ll
 new file mode 100644
 index 0000000000000000000000000000000000000000..4b72b023c38c3ce7bba11cd81867bf1e268015fd
@@ -210,6 +237,56 @@ index 0000000000000000000000000000000000000000..1035c5bef71e01ec499bc9149b3b5735
 +@a1 = private unnamed_addr constant i32 1
 +@b1 = private unnamed_addr constant i32 2
 +@refs = global [4 x ptr] [ptr @a0, ptr @b0, ptr @a1, ptr @b1]
+diff --git a/llvm/test/tools/llvm-split-stable/file-checksums.ll b/llvm/test/tools/llvm-split-stable/file-checksums.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..f983db841ee4db57f632ad15ebad9d9f3653aeea
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/file-checksums.ll
+@@ -0,0 +1,44 @@
++; REQUIRES: x86-registered-target
++; RUN: rm -rf %t.dir && mkdir -p %t.dir/a %t.dir/b
++; RUN: opt -module-summary %s -o %t.dir/a.bc
++; RUN: sed 's/0123456789abcdef/fedcba9876543210/' %s | opt -module-summary -o %t.dir/b.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u --drop-file-checksums %t.dir/a.bc -o %t.dir/a/part
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u --drop-file-checksums %t.dir/b.bc -o %t.dir/b/part
++; RUN: diff %t.dir/a/part0.bc %t.dir/b/part0.bc
++; RUN: llvm-dis %t.dir/a/part0.bc -o - | FileCheck %s --implicit-check-not='checksum:' --implicit-check-not='= !DIFile(' --implicit-check-not='= !DILocalVariable(' --implicit-check-not='= distinct !DISubprogram('
++; RUN: llc -filetype=obj %t.dir/a/part0.bc -o %t.dir/a/part0.o
++; RUN: llvm-dwarfdump --verify %t.dir/a/part0.o
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t.dir/a.bc -o %t.dir/keep
++; RUN: llvm-dis %t.dir/keep0.bc -o - | FileCheck %s --check-prefix=KEEP
++; RUN: llvm-split-stable --pieces=0 --drop-file-checksums %t.dir/a.bc -o %t.dir/copy
++; RUN: llvm-dis %t.dir/copy0.bc -o - | FileCheck %s --check-prefix=KEEP
++
++; A checksum-only edit must not change the normalized piece. The debug record
++; and retained nodes must still refer to one variable in one subprogram.
++; CHECK-DAG: = distinct !DISubprogram(name: "get"
++; CHECK-DAG: = !DILocalVariable(name: "x"
++; CHECK-DAG: = !DIFile(filename: "unit.c", directory: "/src"){{$}}
++; KEEP: checksumkind: CSK_MD5, checksum: "0123456789abcdef0123456789abcdef"
++
++source_filename = "unit.c"
++target triple = "x86_64-unknown-linux-gnu"
++
++define i32 @get(i32 %x) !dbg !4 {
++    #dbg_value(i32 %x, !7, !DIExpression(), !8)
++  %r = add i32 %x, 1, !dbg !8
++  ret i32 %r, !dbg !8
++}
++
++!llvm.dbg.cu = !{!0}
++!llvm.module.flags = !{!2, !3}
++!0 = distinct !DICompileUnit(language: DW_LANG_C11, file: !1, producer: "test", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug)
++!1 = !DIFile(filename: "unit.c", directory: "/src", checksumkind: CSK_MD5, checksum: "0123456789abcdef0123456789abcdef")
++!2 = !{i32 7, !"Dwarf Version", i32 5}
++!3 = !{i32 2, !"Debug Info Version", i32 3}
++!4 = distinct !DISubprogram(name: "get", scope: !1, file: !1, line: 1, type: !5, scopeLine: 1, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0, retainedNodes: !9)
++!5 = !DISubroutineType(types: !6)
++!6 = !{null}
++!7 = !DILocalVariable(name: "x", arg: 1, scope: !4, file: !1, line: 1, type: !10)
++!8 = !DILocation(line: 1, column: 1, scope: !4)
++!9 = !{!7}
++!10 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
 diff --git a/llvm/test/tools/llvm-split-stable/groups.ll b/llvm/test/tools/llvm-split-stable/groups.ll
 new file mode 100644
 index 0000000000000000000000000000000000000000..6d288d5364fd87f5ee498877b40d82436810ebf5
@@ -574,10 +651,10 @@ index 0000000000000000000000000000000000000000..89b7e3437f8d50db85883b8dbf5c78da
 +define ptr @get() { ret ptr @.str.1 }
 diff --git a/llvm/tools/llvm-split-stable/llvm-split-stable.cpp b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..ba31996fac42c5480a38ecba449304a64536ff6c
+index 0000000000000000000000000000000000000000..88d047f88c94e93c0633ad092e94ce840c9ee3ff
 --- /dev/null
 +++ b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
-@@ -0,0 +1,444 @@
+@@ -0,0 +1,528 @@
 +//===- llvm-split-stable.cpp - Content-stable module splitter -------------===//
 +//
 +// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
@@ -613,6 +690,8 @@ index 0000000000000000000000000000000000000000..ba31996fac42c5480a38ecba449304a6
 +#include "llvm/Bitcode/BitcodeReader.h"
 +#include "llvm/Bitcode/BitcodeWriter.h"
 +#include "llvm/IR/Constants.h"
++#include "llvm/IR/DebugInfoMetadata.h"
++#include "llvm/IR/DebugProgramInstruction.h"
 +#include "llvm/IR/GlobalValue.h"
 +#include "llvm/IR/InlineAsm.h"
 +#include "llvm/IR/LLVMContext.h"
@@ -730,6 +809,76 @@ index 0000000000000000000000000000000000000000..ba31996fac42c5480a38ecba449304a6
 +          return true;
 +      }
 +  return false;
++}
++
++// Source edits can shift these diagnostic offsets even for unchanged code.
++void dropAsmSrcLocs(Module &M) {
++  unsigned SrcLoc = M.getContext().getMDKindID("srcloc");
++  for (Function &F : M)
++    for (BasicBlock &BB : F)
++      for (Instruction &I : BB)
++        if (auto *Call = dyn_cast<CallBase>(&I); Call && Call->isInlineAsm())
++          I.setMetadata(SrcLoc, nullptr);
++}
++
++// Replace file operands in place so debug records and retained variables
++// continue to share the same distinct subprogram and compile unit.
++void dropFileChecksums(Module &M) {
++  SmallVector<MDNode *, 256> Nodes;
++  DenseSet<MDNode *> Seen;
++  auto Add = [&](Metadata *MD) {
++    if (auto *N = dyn_cast_or_null<MDNode>(MD); N && Seen.insert(N).second)
++      Nodes.push_back(N);
++  };
++  SmallVector<std::pair<unsigned, MDNode *>, 4> MDs;
++  for (NamedMDNode &NMD : M.named_metadata())
++    for (MDNode *N : NMD.operands())
++      Add(N);
++  for (GlobalObject &GO : M.global_objects()) {
++    MDs.clear();
++    GO.getAllMetadata(MDs);
++    for (auto &KV : MDs)
++      Add(KV.second);
++  }
++  for (Function &F : M)
++    for (BasicBlock &BB : F)
++      for (Instruction &I : BB) {
++        MDs.clear();
++        I.getAllMetadata(MDs);
++        for (auto &KV : MDs)
++          Add(KV.second);
++        for (const Use &Op : I.operands())
++          if (auto *MV = dyn_cast<MetadataAsValue>(Op.get()))
++            Add(MV->getMetadata());
++        for (DbgRecord &DR : I.getDbgRecordRange()) {
++          Add(DR.getDebugLoc().getAsMDNode());
++          if (auto *DVR = dyn_cast<DbgVariableRecord>(&DR)) {
++            Add(DVR->getRawVariable());
++            Add(DVR->getRawExpression());
++          } else if (auto *DLR = dyn_cast<DbgLabelRecord>(&DR)) {
++            Add(DLR->getLabel());
++          }
++        }
++      }
++
++  // Finish the walk before modifying any operands. Add may grow Nodes.
++  DenseMap<DIFile *, DIFile *> Twins;
++  for (size_t I = 0; I < Nodes.size(); ++I) {
++    MDNode *N = Nodes[I];
++    if (auto *File = dyn_cast<DIFile>(N); File && File->getRawChecksum())
++      Twins[File] = DIFile::get(M.getContext(), File->getRawFilename(),
++                                File->getRawDirectory(), std::nullopt,
++                                File->getRawSource());
++    for (const MDOperand &Op : N->operands())
++      Add(Op.get());
++  }
++  if (Twins.empty())
++    return;
++  for (MDNode *N : Nodes)
++    for (unsigned I = 0, E = N->getNumOperands(); I != E; ++I)
++      if (auto *File = dyn_cast_or_null<DIFile>(N->getOperand(I).get()))
++        if (DIFile *Twin = Twins.lookup(File))
++          N->replaceOperandWith(I, Twin);
 +}
 +
 +bool isRegistration(const GlobalValue &GV) {
@@ -868,18 +1017,21 @@ index 0000000000000000000000000000000000000000..ba31996fac42c5480a38ecba449304a6
 +} // namespace
 +
 +static void usage(StringRef Tool) {
-+  errs() << "usage: " << Tool
-+         << " [options] <input.bc>\n"
-+            "  -o <prefix>            write pieces to <prefix><i>.bc "
-+            "(required)\n"
-+            "  --pieces=<n>           pieces for ordinary globals (default 16; "
-+            "0 re-emits the module)\n"
-+            "  --tiny-pieces=<n>      extra pieces for functions of at most "
-+         << kTinyInstructions
-+         << " instructions (default 64; 0 disables)\n"
-+            "  --local-suffix=<s>     placement key for local groups; "
-+            "must be unique per input module (required with --pieces > 0)\n"
-+            "  --shard=<i>/<n>        write only pieces with index % n == i\n";
++  errs()
++      << "usage: " << Tool
++      << " [options] <input.bc>\n"
++         "  -o <prefix>            write pieces to <prefix><i>.bc "
++         "(required)\n"
++         "  --pieces=<n>           pieces for ordinary globals (default 16; "
++         "0 re-emits the module)\n"
++         "  --tiny-pieces=<n>      extra pieces for functions of at most "
++      << kTinyInstructions
++      << " instructions (default 64; 0 disables)\n"
++         "  --local-suffix=<s>     placement key for local groups; "
++         "must be unique per input module (required with --pieces > 0)\n"
++         "  --shard=<i>/<n>        write only pieces with index % n == i\n"
++         "  --drop-file-checksums  omit source checksums from split pieces\n"
++         "  --drop-asm-srcloc      omit inline asm !srcloc from split pieces\n";
 +}
 +
 +static bool parseUnsigned(StringRef Tool, StringRef Flag, StringRef Value,
@@ -896,6 +1048,7 @@ index 0000000000000000000000000000000000000000..ba31996fac42c5480a38ecba449304a6
 +  // Several processes can split one module, each writing every shards-th piece.
 +  unsigned shard = 0, shards = 1;
 +  std::string suffix, prefix, input;
++  bool dropChecksums = false, dropSrcLoc = false;
 +  for (int i = 1; i < argc; ++i) {
 +    StringRef arg = argv[i];
 +    if (arg == "-h" || arg == "--help") {
@@ -912,6 +1065,10 @@ index 0000000000000000000000000000000000000000..ba31996fac42c5480a38ecba449304a6
 +        return 2;
 +    } else if (arg.consume_front("--local-suffix=")) {
 +      suffix = arg.str();
++    } else if (arg == "--drop-file-checksums") {
++      dropChecksums = true;
++    } else if (arg == "--drop-asm-srcloc") {
++      dropSrcLoc = true;
 +    } else if (arg.consume_front("--shard=")) {
 +      auto [a, b] = arg.split('/');
 +      if (!parseUnsigned(Tool, "--shard", a, shard) ||
@@ -964,6 +1121,10 @@ index 0000000000000000000000000000000000000000..ba31996fac42c5480a38ecba449304a6
 +  // serializes every kind in the context, so a data-only piece would otherwise
 +  // depend on whether this shard already processed a function.
 +  ctx.getMDKindID("reqd_work_group_size");
++  if (dropSrcLoc)
++    dropAsmSrcLocs(M);
++  if (dropChecksums)
++    dropFileChecksums(M);
 +  nameConstantsByContent(M);
 +
 +  EquivalenceClasses<const GlobalValue *> Groups;
