@@ -256,6 +256,14 @@ implemented in hermetic-llvm.
 
 On WASI, `--@llvm//config:ubsan=True` traps on undefined behavior without a diagnostic runtime.
 
+### Linux libc directories
+
+Toolchains that need the target platform's libc headers and libraries can use
+`@llvm//runtimes/libc:headers_include_search_directory` and
+`@llvm//runtimes/libc:library_search_directory`. Both follow the platform's
+musl or glibc selection, including the glibc version. Startup objects are
+available separately through `@llvm//runtimes:crt_objects_directory`.
+
 ### musl
 
 Only static linking against the latest version of musl is supported for now.

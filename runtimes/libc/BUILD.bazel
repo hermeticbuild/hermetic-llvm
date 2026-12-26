@@ -1,0 +1,19 @@
+alias(
+    name = "headers_include_search_directory",
+    actual = select({
+        "//platforms/config:gnu": "//runtimes/glibc:glibc_headers_include_search_directory",
+        "//platforms/config:musl": "//runtimes/musl:musl_headers_include_search_directory",
+    }),
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "library_search_directory",
+    actual = select({
+        "//platforms/config:gnu": "//runtimes/glibc:glibc_library_search_directory",
+        "//platforms/config:musl": "//runtimes/musl:musl_library_search_directory",
+    }),
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//visibility:public"],
+)
