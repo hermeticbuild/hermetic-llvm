@@ -245,6 +245,61 @@ index 0000000000000000000000000000000000000000..6d288d5364fd87f5ee498877b40d8243
 +dest:
 +  ret void
 +}
+diff --git a/llvm/test/tools/llvm-split-stable/importer-stability.ll b/llvm/test/tools/llvm-split-stable/importer-stability.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..81dce17fcce730b742154a3660c9048096680e2a
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/importer-stability.ll
+@@ -0,0 +1,49 @@
++; REQUIRES: x86-registered-target
++; RUN: split-file %s %t
++; RUN: cd %t
++; RUN: opt -module-summary -module-hash client.ll -o client.bc
++; RUN: opt -module-summary input.ll -o input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u input.bc -o p
++; RUN: llvm-lto2 run -thinlto-distributed-indexes -thinlto-emit-imports -o out client.bc p0.bc p1.bc \
++; RUN:   -r=client.bc,client,plx -r=client.bc,get, -r=p0.bc,get,pl -r=p1.bc,edited,plx
++; RUN: FileCheck %s --check-prefix=IMPORT --implicit-check-not=p1.bc < client.bc.imports
++; RUN: llvm-dis p1.bc -o - | FileCheck %s --check-prefix=BEFORE
++; RUN: mv p0.bc original.bc
++; RUN: mv client.bc.imports original.imports
++; RUN: mv client.bc.thinlto.bc original.thinlto.bc
++; RUN: sed 's/i32 11/i32 12/' input.ll | opt -module-summary -o input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u input.bc -o p
++; RUN: llvm-dis p1.bc -o - | FileCheck %s --check-prefix=AFTER
++; RUN: llvm-lto2 run -thinlto-distributed-indexes -thinlto-emit-imports -o out client.bc p0.bc p1.bc \
++; RUN:   -r=client.bc,client,plx -r=client.bc,get, -r=p0.bc,get,pl -r=p1.bc,edited,plx
++; RUN: diff original.imports client.bc.imports
++; RUN: diff original.bc p0.bc
++; RUN: diff original.thinlto.bc client.bc.thinlto.bc
++
++; The client imports a tiny getter that references a local. Changing data
++; outside that group should preserve all three backend inputs. Keep paths
++; identical across links because the distributed index records them.
++; IMPORT: {{^p0\.bc$}}
++; BEFORE: @edited = global i32 11
++; AFTER: @edited = global i32 12
++
++;--- input.ll
++source_filename = "input.c"
++target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
++target triple = "x86_64-unknown-linux-gnu"
++@state = internal global i32 7
++@edited = global i32 11
++
++define i32 @get() {
++  %x = load volatile i32, ptr @state
++  ret i32 %x
++}
++
++;--- client.ll
++target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
++target triple = "x86_64-unknown-linux-gnu"
++declare i32 @get()
++define i32 @client() {
++  %x = call i32 @get()
++  ret i32 %x
++}
 diff --git a/llvm/test/tools/llvm-split-stable/inline-asm.ll b/llvm/test/tools/llvm-split-stable/inline-asm.ll
 new file mode 100644
 index 0000000000000000000000000000000000000000..f00ede8236c09f05acab967a1036202709fc946d
@@ -485,6 +540,38 @@ index 0000000000000000000000000000000000000000..ddb68b7aab9478214e444033bbdf714a
 +  %r = call i32 @llvm.bswap.i32(i32 %g)
 +  ret i32 %r
 +}
+diff --git a/llvm/test/tools/llvm-split-stable/string-insertion.ll b/llvm/test/tools/llvm-split-stable/string-insertion.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..89b7e3437f8d50db85883b8dbf5c78da0a1f03bf
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/string-insertion.ll
+@@ -0,0 +1,26 @@
++; RUN: split-file %s %t
++; RUN: opt -module-summary %t/before.ll -o %t/before.bc
++; RUN: opt -module-summary %t/after.ll -o %t/after.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/before.bc -o %t/before
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/after.bc -o %t/after
++; RUN: llvm-dis %t/after1.bc -o - | FileCheck %s --check-prefix=NEW
++; RUN: llvm-dis %t/after0.bc -o - | FileCheck %s --check-prefix=KEEP
++; RUN: diff %t/before0.bc %t/after0.bc
++
++; Prepending a literal renumbers the original string. With separate placement
++; roots the accessor and its original string should stay byte-identical.
++; NEW: c"new"
++; KEEP: c"old"
++; KEEP: define ptr @get()
++
++;--- before.ll
++source_filename = "unit.c"
++@.str = private unnamed_addr constant [3 x i8] c"old"
++define ptr @get() { ret ptr @.str }
++
++;--- after.ll
++source_filename = "unit.c"
++@.str = private unnamed_addr constant [3 x i8] c"new"
++@.str.1 = private unnamed_addr constant [3 x i8] c"old"
++@extra = global ptr @.str
++define ptr @get() { ret ptr @.str.1 }
 diff --git a/llvm/tools/llvm-split-stable/llvm-split-stable.cpp b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..ba31996fac42c5480a38ecba449304a64536ff6c
