@@ -2323,6 +2323,17 @@ exec_test(
     deps = ["@bazel_tools//tools/bash/runfiles"],
 )
 
+# Requesting a PDB must be a no-op on non-COFF targets, as with rules_cc.
+cc_test(
+    name = "generate_pdb_file_non_windows_test",
+    srcs = ["main.cc"],
+    features = ["generate_pdb_file"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 [
     platform_transition_filegroup(
         name = "glibc_2_39_" + lib + "_compat_stubs",
