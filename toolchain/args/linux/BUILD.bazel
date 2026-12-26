@@ -145,23 +145,13 @@ cc_args(
     },
 )
 
-alias(
-    name = "libc_library_search_directory",
-    actual = select({
-        "//platforms/config:gnu": "//runtimes/glibc:glibc_library_search_directory",
-        "//platforms/config:musl": "//runtimes/musl:musl_library_search_directory",
-    }),
-    target_compatible_with = ["@platforms//os:linux"],
-    visibility = ["//visibility:private"],
-)
-
 # Clang selects libc. LLD resolves dependency requests from extracted
 # runtime objects in the same directory as explicit -l options.
 cc_args(
     name = "default_libs",
     actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
     args = ["-L{libc_library_search_path}"],
-    data = [":libc_library_search_directory"],
-    format = {"libc_library_search_path": ":libc_library_search_directory"},
+    data = ["//runtimes/libc:library_search_directory"],
+    format = {"libc_library_search_path": "//runtimes/libc:library_search_directory"},
     target_compatible_with = ["@platforms//os:linux"],
 )
