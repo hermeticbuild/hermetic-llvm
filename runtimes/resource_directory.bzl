@@ -22,6 +22,8 @@ TRIPLE_SELECT_DICT = {
     "@llvm//platforms/config:linux_riscv64_musl": "riscv64-unknown-linux-musl",
     "@llvm//platforms/config:linux_s390x_musl": "s390x-unknown-linux-musl",
     "@llvm//platforms/config:linux_armv7_musl": "armv7-unknown-linux-musleabihf",
+    "@llvm//platforms/config:linux_ppc_musl": "powerpc64-unknown-linux-musl",
+    "@llvm//platforms/config:linux_ppc64le_musl": "powerpc64le-unknown-linux-musl",
     "@llvm//platforms/config:macos_x86_64": "darwin",
     "@llvm//platforms/config:macos_aarch64": "darwin",
     "@llvm//platforms/config:uefi_x86_64": "x86_64-unknown-windows",

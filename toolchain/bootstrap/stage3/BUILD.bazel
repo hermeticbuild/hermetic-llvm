@@ -13,6 +13,14 @@ _LLVM_FDO_EXECUTORS = {
     },
 }
 
+# Training needs a registered toolchain for each of these targets. Leave out
+# PowerPC, so that modules that register only the other targets still work.
+_FDO_TRAINING_TARGETS = [
+    (target_os, target_cpu)
+    for target_os, target_cpu in SUPPORTED_TARGETS
+    if target_cpu not in ("ppc", "ppc64le")
+]
+
 bootstrap_binaries(
     fdo_profile = select({
         "//platforms/config:windows_aarch64_msvc": None,
@@ -37,7 +45,7 @@ bootstrap_binaries(
         workload_kind = "freestanding" if target_os in ("none", "uefi") else "hosted",
     )
     for executor, executor_config in _LLVM_FDO_EXECUTORS.items()
-    for target_os, target_cpu in SUPPORTED_TARGETS
+    for target_os, target_cpu in _FDO_TRAINING_TARGETS
 ]
 
 [
@@ -45,7 +53,7 @@ bootstrap_binaries(
         name = "llvm_fdo_profdata_linux_" + executor_cpu,
         profiles = [
             "llvm_fdo_profile_workload_linux_%s_to_%s_%s" % (executor_cpu, target_os, target_cpu)
-            for target_os, target_cpu in SUPPORTED_TARGETS
+            for target_os, target_cpu in _FDO_TRAINING_TARGETS
         ],
         visibility = ["//visibility:public"],
     )

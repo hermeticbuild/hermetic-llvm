@@ -274,6 +274,12 @@ QEMU_MUSL_PLATFORMS = {
         "target_platform": ":linux_armv7_musl_vfpv4_d16",
         "qemu_cpu": "cortex-a7,neon=off,vfp-d32=off",
     },
+    "linux_ppc_musl": {
+        "target_platform": "@llvm//platforms:linux_ppc_musl",
+    },
+    "linux_ppc64le_musl": {
+        "target_platform": "@llvm//platforms:linux_ppc64le_musl",
+    },
 }
 
 [

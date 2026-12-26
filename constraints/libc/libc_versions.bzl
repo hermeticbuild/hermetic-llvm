@@ -35,11 +35,17 @@ LIBCS = ["musl"] + GLIBCS
 
 DEFAULT_LIBC = "gnu.2.28"
 
+# Targets that support musl but not glibc.
+MUSL_ONLY_TARGETS = [
+    ("linux", "ppc"),
+    ("linux", "ppc64le"),
+]
+
 # compile-rt from LLVM requires kernel headers >= 5.10 for RISC-V.
 # Keep RISC-V on a libc whose default linux UAPI headers satisfy that.
 DEFAULT_LIBCS = {
     ("linux", "riscv64"): "gnu.2.33",
-}
+} | {target: "musl" for target in MUSL_ONLY_TARGETS}
 
 def default_libc(target_os, target_cpu):
     return DEFAULT_LIBCS.get((target_os, target_cpu), DEFAULT_LIBC)
