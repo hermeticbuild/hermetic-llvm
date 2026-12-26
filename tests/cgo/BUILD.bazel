@@ -75,6 +75,50 @@ build_test(
     targets = [":hello_cgo_windows_x86_64"],
 )
 
+# A platform that declares //constraints/pie:on links PIE executables, so Go
+# must generate position-independent code too. With Go's default linkmode the
+# link fails, on musl as on glibc.
+go_binary(
+    name = "hello_cgo_pie",
+    srcs = ["hello.go"],
+    cgo = True,
+    linkmode = "pie",
+)
+
+platform(
+    name = "linux_x86_64_gnu_pie_on",
+    constraint_values = ["@llvm//constraints/pie:on"],
+    parents = ["@llvm//platforms:linux_x86_64"],
+)
+
+platform(
+    name = "linux_x86_64_musl_pie_on",
+    constraint_values = ["@llvm//constraints/pie:on"],
+    parents = ["@llvm//platforms:linux_x86_64_musl"],
+)
+
+platform_transition_binary(
+    name = "hello_cgo_pie_x86_64_gnu_pie_on",
+    binary = ":hello_cgo_pie",
+    target_platform = ":linux_x86_64_gnu_pie_on",
+)
+
+build_test(
+    name = "hello_cgo_pie_x86_64_gnu_pie_on_test",
+    targets = [":hello_cgo_pie_x86_64_gnu_pie_on"],
+)
+
+platform_transition_binary(
+    name = "hello_cgo_pie_x86_64_musl_pie_on",
+    binary = ":hello_cgo_pie",
+    target_platform = ":linux_x86_64_musl_pie_on",
+)
+
+build_test(
+    name = "hello_cgo_pie_x86_64_musl_pie_on_test",
+    targets = [":hello_cgo_pie_x86_64_musl_pie_on"],
+)
+
 # Build the cgo binary in the exec configuration
 genrule(
     name = "hello_cgo_exec_run",
