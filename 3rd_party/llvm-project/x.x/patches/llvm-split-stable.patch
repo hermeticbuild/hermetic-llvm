@@ -161,6 +161,58 @@ index 0000000000000000000000000000000000000000..4b72b023c38c3ce7bba11cd81867bf1e
 +target triple = "x86_64-unknown-linux-gnu"
 +module asm ".globl entry"
 +module asm "entry: ret"
+diff --git a/llvm/test/tools/llvm-split-stable/atom-renumbering.ll b/llvm/test/tools/llvm-split-stable/atom-renumbering.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..bfb6a2cd0c7068fc9ddc6b16f3fded80c8cc39f2
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/atom-renumbering.ll
+@@ -0,0 +1,46 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/a.bc
++; RUN: sed 's/atomGroup: 20/atomGroup: 24/g' %s | opt -module-summary -o %t/b.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t/a.bc -o %t/a
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t/b.bc -o %t/b
++; RUN: diff %t/a0.bc %t/b0.bc
++; RUN: llvm-dis %t/a0.bc -o - | FileCheck %s
++
++; Unrolling another function can change the second group's input ID.
++; Each function starts at one. Preserve repeated groups and atom ranks.
++; CHECK: !DILocation(line: 1, {{.*}}atomGroup: 1, atomRank: 1)
++; CHECK: !DILocation(line: 2, {{.*}}atomGroup: 1, atomRank: 1)
++; CHECK: !DILocation(line: 3, {{.*}}atomGroup: 2, atomRank: 2)
++; CHECK: !DILocation(line: 3, {{.*}}atomGroup: 2, atomRank: 1)
++
++; The same input ID at another inline site denotes a different group.
++; CHECK: !DILocation(line: 4, {{.*}}inlinedAt: {{.*}}atomGroup: 3, atomRank: 1)
++
++source_filename = "unit.c"
++define void @first() !dbg !4 {
++  ret void, !dbg !6
++}
++define void @keep(ptr %p) !dbg !5 {
++  store volatile i32 0, ptr %p, !dbg !7
++  %next = getelementptr i32, ptr %p, i64 1, !dbg !8
++  store volatile i32 0, ptr %next, !dbg !9
++  store volatile i32 1, ptr %p, !dbg !11
++  ret void
++}
++
++!llvm.dbg.cu = !{!0}
++!llvm.module.flags = !{!2}
++!0 = distinct !DICompileUnit(language: DW_LANG_C, file: !1, producer: "test", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug)
++!1 = !DIFile(filename: "unit.c", directory: "/")
++!2 = !{i32 2, !"Debug Info Version", i32 3}
++!3 = !DISubroutineType(types: !10)
++!4 = distinct !DISubprogram(name: "first", scope: !1, file: !1, line: 1, type: !3, spFlags: DISPFlagDefinition, unit: !0, keyInstructions: true)
++!5 = distinct !DISubprogram(name: "keep", scope: !1, file: !1, line: 2, type: !3, spFlags: DISPFlagDefinition, unit: !0, keyInstructions: true)
++!6 = !DILocation(line: 1, scope: !4, atomGroup: 7, atomRank: 1)
++!7 = !DILocation(line: 2, scope: !5, atomGroup: 4, atomRank: 1)
++!8 = !DILocation(line: 3, scope: !5, atomGroup: 20, atomRank: 2)
++!9 = !DILocation(line: 3, scope: !5, atomGroup: 20, atomRank: 1)
++!10 = !{null}
++!11 = !DILocation(line: 4, scope: !12, inlinedAt: !13, atomGroup: 20, atomRank: 1)
++!12 = distinct !DISubprogram(name: "helper", scope: !1, file: !1, line: 4, type: !3, spFlags: DISPFlagDefinition, unit: !0, keyInstructions: true)
++!13 = !DILocation(line: 5, scope: !5)
 diff --git a/llvm/test/tools/llvm-split-stable/callback.ll b/llvm/test/tools/llvm-split-stable/callback.ll
 new file mode 100644
 index 0000000000000000000000000000000000000000..9e8bf1dffc26ea555365c158b80f9e00f6630b29
@@ -751,10 +803,10 @@ index 0000000000000000000000000000000000000000..2faa2f296a0ece41a8d7809b7b38b55f
 +define ptr @get() { ret ptr @.str.1 }
 diff --git a/llvm/tools/llvm-split-stable/llvm-split-stable.cpp b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..c0915bb2c8c03f6007b43474943025baf0ad5483
+index 0000000000000000000000000000000000000000..ddf1d3f7e06caeb32bb83631a7acc793a39df313
 --- /dev/null
 +++ b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
-@@ -0,0 +1,541 @@
+@@ -0,0 +1,547 @@
 +//===- llvm-split-stable.cpp - Content-stable module splitter -------------===//
 +//
 +// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
@@ -815,6 +867,7 @@ index 0000000000000000000000000000000000000000..c0915bb2c8c03f6007b43474943025ba
 +#include "llvm/Transforms/Utils/Cloning.h"
 +#include "llvm/Transforms/Utils/ModuleUtils.h"
 +#include "llvm/Transforms/Utils/SplitModule.h"
++#include "llvm/Transforms/Utils/ValueMapper.h"
 +
 +using namespace llvm;
 +
@@ -976,15 +1029,20 @@ index 0000000000000000000000000000000000000000..c0915bb2c8c03f6007b43474943025ba
 +  return Twins;
 +}
 +
-+// Each definition is cloned whole and only once. Keep atom IDs scoped to
-+// their original inline site instead of consuming the context-wide counter
-+// in an order that depends on which pieces this shard has already cloned.
-+void preserveAtoms(const Function &F, ValueToValueMapTy &VMap) {
-+  for (const BasicBlock &BB : F)
-+    for (const Instruction &I : BB)
-+      if (const DebugLoc &DL = I.getDebugLoc())
-+        if (uint64_t Group = DL->getAtomGroup())
-+          VMap.AtomMap.try_emplace({DL.getInlinedAt(), Group}, Group);
++// Both pre-link unrolling and cloning can allocate atom IDs across functions.
++// Number each (inline site, group) by first use within the cloned function
++// so unrelated edits and shard scheduling cannot shift its IDs.
++void normalizeAtoms(Function &F) {
++  ValueToValueMapTy Map;
++  for (BasicBlock &BB : F)
++    for (Instruction &I : BB) {
++      const DebugLoc &DL = I.getDebugLoc();
++      if (!DL || !DL->getAtomGroup())
++        continue;
++      Map.AtomMap.try_emplace({DL.getInlinedAt(), DL->getAtomGroup()},
++                              Map.AtomMap.size() + 1);
++      RemapSourceAtom(&I, Map);
++    }
 +}
 +
 +bool isRegistration(const GlobalValue &GV) {
@@ -1279,9 +1337,6 @@ index 0000000000000000000000000000000000000000..c0915bb2c8c03f6007b43474943025ba
 +    ValueToValueMapTy vmap;
 +    for (auto [File, Replacement] : Files)
 +      vmap.MD()[File].reset(Replacement);
-+    for (const Function &F : M)
-+      if (!F.isDeclaration() && piece.lookup(&F) == i)
-+        preserveAtoms(F, vmap);
 +    std::unique_ptr<Module> part =
 +        CloneModule(M, vmap, [&](const GlobalValue *GV) {
 +          return isRegistration(*GV) || piece.lookup(GV) == i;
@@ -1289,6 +1344,9 @@ index 0000000000000000000000000000000000000000..c0915bb2c8c03f6007b43474943025ba
 +    filterRegistrations(*part, M, i);
 +    if (!hasDefinitions(*part))
 +      continue;
++    for (Function &F : *part)
++      if (!F.isDeclaration())
++        normalizeAtoms(F);
 +    std::string name = prefix + std::to_string(i) + ".bc";
 +    part->setModuleIdentifier(sys::path::filename(name));
 +    if (!writePiece(*part, name))
