@@ -108,6 +108,213 @@ index 8e70902c4dac269af9e2d8fe3c8b7f3fb1770a94..259186f6c81ae4d047504644a4c21c01
  
    // Assigned all GVs to merged clusters while balancing number of objects in
    // each.
+diff --git a/llvm/test/tools/llvm-split-stable/assembly.ll b/llvm/test/tools/llvm-split-stable/assembly.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b72b023c38c3ce7bba11cd81867bf1e268015fd
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/assembly.ll
+@@ -0,0 +1,20 @@
++; REQUIRES: x86-registered-target
++; RUN: opt -module-summary %s -o %t.bc
++; RUN: rm -rf %t.dir && mkdir %t.dir
++; RUN: echo untouched > %t.dir/part0.bc
++; RUN: echo untouched > %t.dir/copy0.bc
++; RUN: llvm-split-stable --local-suffix=u --shard=1/2 %t.bc -o %t.dir/part
++; RUN: FileCheck %s --check-prefix=EMPTY < %t.dir/part0.bc
++; RUN: llvm-split-stable --local-suffix=u --shard=0/2 %t.bc -o %t.dir/part
++; RUN: llvm-dis %t.dir/part0.bc -o - | FileCheck %s
++; RUN: llvm-split-stable --pieces=0 --shard=1/2 %t.bc -o %t.dir/copy
++; RUN: FileCheck %s --check-prefix=EMPTY < %t.dir/copy0.bc
++; RUN: llvm-split-stable --pieces=0 --shard=0/2 %t.bc -o %t.dir/copy
++; RUN: diff %t.dir/part0.bc %t.dir/copy0.bc
++
++; EMPTY: untouched
++; CHECK: ".globl entry"
++; CHECK: "entry: ret"
++target triple = "x86_64-unknown-linux-gnu"
++module asm ".globl entry"
++module asm "entry: ret"
+diff --git a/llvm/test/tools/llvm-split-stable/constants.ll b/llvm/test/tools/llvm-split-stable/constants.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..da0b5f5995db54fa2b51888e292c41dbefdca76c
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/constants.ll
+@@ -0,0 +1,25 @@
++; RUN: opt -module-summary %s -o %t.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t.bc -o %t.part
++; RUN: llvm-dis %t.part0.bc -o - | FileCheck %s
++
++; Equal initializers do not make TLS or type metadata interchangeable.
++; CHECK-DAG: @anon.c.{{[0-9a-f]+}} = internal unnamed_addr constant i32 42
++; CHECK-DAG: @tls = internal thread_local unnamed_addr constant i32 42
++; CHECK-DAG: @a = internal unnamed_addr constant i32 42, !type !{{[0-9]+}}, !type !{{[0-9]+}}
++; CHECK-DAG: @b = internal unnamed_addr constant i32 42, !type
++; CHECK: call ptr @llvm.threadlocal.address.p0(ptr @tls)
++
++@normal = internal unnamed_addr constant i32 42
++@tls = internal thread_local unnamed_addr constant i32 42
++@a = internal unnamed_addr constant i32 42, !type !0, !type !1
++@b = internal unnamed_addr constant i32 42, !type !1
++@refs = global [3 x ptr] [ptr @normal, ptr @a, ptr @b]
++
++declare ptr @llvm.threadlocal.address.p0(ptr)
++define ptr @get() {
++  %p = call ptr @llvm.threadlocal.address.p0(ptr @tls)
++  ret ptr %p
++}
++
++!0 = !{i64 0, !"A"}
++!1 = !{i64 0, !"B"}
+diff --git a/llvm/test/tools/llvm-split-stable/groups.ll b/llvm/test/tools/llvm-split-stable/groups.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..f26d59589bbbb56125eab87a6a2d24596837cd3e
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/groups.ll
+@@ -0,0 +1,29 @@
++; RUN: opt -module-summary %s -o %t.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.bc -o %t.part
++; RUN: llvm-dis %t.part0.bc -o - | FileCheck %s --check-prefix=DATA
++; RUN: llvm-dis %t.part1.bc -o - | FileCheck %s --check-prefix=CODE
++
++; The offset alias and both ifuncs have non-function names as group
++; representatives. Their definitions must stay together in the data bucket.
++; DATA-DAG: @data = global [2 x i32]
++; DATA-DAG: @offset = alias i32, getelementptr
++; DATA-DAG: @a = ifunc i32 (), ptr @resolve
++; DATA-DAG: @b = ifunc i32 (), ptr @resolve
++; DATA-DAG: define internal ptr @resolve()
++; CODE-DAG: @table = internal constant [1 x ptr] [ptr blockaddress(@dispatch, %dest)]
++; CODE-DAG: define void @dispatch()
++
++@data = global [2 x i32] [i32 1, i32 2]
++@offset = alias i32, getelementptr ([2 x i32], ptr @data, i32 0, i32 1)
++@a = ifunc i32 (), ptr @resolve
++@b = ifunc i32 (), ptr @resolve
++define internal ptr @resolve() { ret ptr @impl }
++define i32 @impl() { ret i32 42 }
++
++@table = internal constant [1 x ptr] [ptr blockaddress(@dispatch, %dest)]
++define void @dispatch() {
++  %p = load ptr, ptr @table
++  indirectbr ptr %p, [label %dest]
++dest:
++  ret void
++}
+diff --git a/llvm/test/tools/llvm-split-stable/metadata.ll b/llvm/test/tools/llvm-split-stable/metadata.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef9cb963665eba7abfae2efe51d9be1b057a6e1f
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/metadata.ll
+@@ -0,0 +1,33 @@
++; RUN: opt -module-summary %s -o %t.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.bc -o %t.part
++; RUN: llvm-dis %t.part1.bc -o - | FileCheck %s
++
++; The callee lives in the ordinary bucket. Its declaration in the tiny
++; bucket is only referenced from metadata and must survive pruning.
++; CHECK: call void %p(), !callees ![[LIST:[0-9]+]]
++; CHECK: declare {{.*}}void @callee()
++; CHECK-DAG: ![[LIST]] = !{ptr @callee}
++; CHECK-DAG: !DIFile(filename: "unit.c", directory: "/", checksumkind: CSK_MD5, checksum: "0123456789abcdef0123456789abcdef")
++
++define void @caller(ptr %p) {
++  call void %p(), !callees !0
++  ret void
++}
++define void @callee() {
++  call void @step()
++  call void @step()
++  call void @step()
++  call void @step()
++  call void @step()
++  call void @step()
++  call void @step()
++  call void @step()
++  ret void
++}
++declare void @step()
++!0 = !{ptr @callee}
++!llvm.dbg.cu = !{!1}
++!llvm.module.flags = !{!3}
++!1 = distinct !DICompileUnit(language: DW_LANG_C, file: !2, producer: "test", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)
++!2 = !DIFile(filename: "unit.c", directory: "/", checksumkind: CSK_MD5, checksum: "0123456789abcdef0123456789abcdef")
++!3 = !{i32 2, !"Debug Info Version", i32 3}
+diff --git a/llvm/test/tools/llvm-split-stable/registrations.ll b/llvm/test/tools/llvm-split-stable/registrations.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..a83d6e401d328cd7c40fe8ba1609ddc87b32853b
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/registrations.ll
+@@ -0,0 +1,31 @@
++; RUN: opt -module-summary %s -o %t.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.bc -o %t.part
++; RUN: llvm-dis %t.part0.bc -o - | FileCheck %s --check-prefix=DATA
++; RUN: llvm-dis %t.part1.bc -o - | FileCheck %s --check-prefix=CODE
++
++; A ctor entry with associated data belongs to the data's object even
++; when the ctor function lives elsewhere. An unassociated entry follows
++; the function. Used lists must follow definitions, not declarations.
++; DATA-DAG: @state = global i32 0
++; DATA-DAG: @llvm.global_ctors = appending global [1 x {{.*}}ptr @init, ptr @state
++; DATA-DAG: @llvm.used = appending global [1 x ptr] [ptr @state]
++; DATA-DAG: @llvm.compiler.used = appending global [1 x ptr] [ptr @state]
++; CODE-DAG: @llvm.global_ctors = appending global [1 x {{.*}}ptr @other, ptr null
++; CODE-DAG: @llvm.global_dtors = appending global [1 x {{.*}}ptr @fini, ptr null
++; CODE-DAG: @llvm.used = appending global [1 x ptr] [ptr @init]
++; CODE-DAG: @llvm.compiler.used = appending global [1 x ptr] [ptr @init]
++; CODE-DAG: define void @init()
++; CODE-DAG: define internal void @other()
++
++@state = global i32 0
++@llvm.global_ctors = appending global [2 x {i32, ptr, ptr}] [
++  {i32, ptr, ptr} {i32 100, ptr @init, ptr @state},
++  {i32, ptr, ptr} {i32 200, ptr @other, ptr null}]
++@llvm.global_dtors = appending global [1 x {i32, ptr, ptr}] [
++  {i32, ptr, ptr} {i32 100, ptr @fini, ptr null}]
++@llvm.used = appending global [2 x ptr] [ptr @state, ptr @init], section "llvm.metadata"
++@llvm.compiler.used = appending global [2 x ptr] [ptr @state, ptr @init], section "llvm.metadata"
++
++define void @init() { store i32 42, ptr @state ret void }
++define internal void @other() { ret void }
++define void @fini() { ret void }
+diff --git a/llvm/test/tools/llvm-split-stable/stability.ll b/llvm/test/tools/llvm-split-stable/stability.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8c8a764c21510ff08c7a54ed2b855fdbf806224
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/stability.ll
+@@ -0,0 +1,33 @@
++; RUN: split-file %s %t
++; RUN: opt -module-summary %t/before.ll -o %t/before.bc
++; RUN: opt -module-summary %t/after.ll -o %t/after.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/before.bc -o %t/before
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/after.bc -o %t/after
++; RUN: diff %t/before1.bc %t/after1.bc
++; RUN: llvm-dis %t/after1.bc -o - | FileCheck %s --implicit-check-not=llvm.bswap
++; RUN: llvm-dis %t/after0.bc -o - | FileCheck %s --check-prefix=EDIT
++
++; Introducing the first intrinsic call in an ordinary piece must not
++; add an unused declaration to the tiny piece.
++; CHECK: define i32 @keep()
++; EDIT: call i32 @llvm.bswap.i32
++
++;--- before.ll
++source_filename = "unit"
++define i32 @keep() { ret i32 42 }
++
++;--- after.ll
++source_filename = "unit"
++define i32 @keep() { ret i32 42 }
++declare i32 @llvm.bswap.i32(i32)
++define i32 @swap(i32 %x) {
++  %a = add i32 %x, 1
++  %b = add i32 %a, 2
++  %c = add i32 %b, 3
++  %d = add i32 %c, 4
++  %e = add i32 %d, 5
++  %f = add i32 %e, 6
++  %g = add i32 %f, 7
++  %r = call i32 @llvm.bswap.i32(i32 %g)
++  ret i32 %r
++}
 diff --git a/llvm/tools/llvm-split-stable/llvm-split-stable.cpp b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..e3f911cd80d524919a1da5bb9852df72f31c55bc
