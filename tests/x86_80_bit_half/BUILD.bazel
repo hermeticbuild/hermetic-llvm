@@ -1,0 +1,55 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# compiler-rt's x86 80-bit builtins include the long double <-> _Float16
+# conversions (__extendhfxf2, __truncxfhf2), and __truncxfhf2 must round once.
+# They are built for the x86_64 targets whose long double is the x87 format:
+# Linux, macOS and MinGW, but not MSVC or UEFI.
+cc_test(
+    name = "x86_80_bit_half_test",
+    size = "small",
+    srcs = ["main.c"],
+    target_compatible_with = select({
+        "//platforms/config:linux_x86_64": [],
+        "//platforms/config:macos_x86_64": [],
+        "//platforms/config:windows_x86_64_mingw_compatible": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+# Check that the conversions link for macOS and MinGW from any host. CI runs
+# x86_80_bit_half_test itself on Linux and Intel macOS.
+CROSS_LINK_PLATFORMS = [
+    "macos_x86_64",
+    "windows_x86_64",
+]
+
+cc_binary(
+    name = "x86_80_bit_half",
+    srcs = ["main.c"],
+    target_compatible_with = select({
+        "//platforms/config:linux_x86_64": [],
+        "//platforms/config:macos_x86_64": [],
+        "//platforms/config:windows_x86_64_mingw_compatible": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+[
+    platform_transition_binary(
+        name = "x86_80_bit_half_" + platform,
+        binary = ":x86_80_bit_half",
+        target_platform = "@llvm//platforms:" + platform,
+    )
+    for platform in CROSS_LINK_PLATFORMS
+]
+
+[
+    build_test(
+        name = "x86_80_bit_half_{}_test".format(platform),
+        targets = [":x86_80_bit_half_" + platform],
+    )
+    for platform in CROSS_LINK_PLATFORMS
+]

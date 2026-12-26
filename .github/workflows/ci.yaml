@@ -364,6 +364,20 @@ jobs:
             @llvm//tests/cxxstdlib_settings:libraries_only \
             @llvm//tests/cxxstdlib_settings:both
 
+      # The x87 long double <-> _Float16 builtins only exist on x86_64, and
+      # macOS builds them differently from Linux, so run the test natively.
+      - name: bazel test x86 80-bit <-> half conversions
+        if: matrix.os == 'macos-26-intel'
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
+        working-directory: ${{ matrix.folder }}
+        shell: bash
+        run: |
+          bazel \
+            --bazelrc=.bazelrc \
+            test \
+            @llvm//tests/x86_80_bit_half:x86_80_bit_half_test
+
       # ASan, UBSan and libFuzzer are fully supported on macOS: run their e2e
       # tests (they execute locally — no remote executor is configured for
       # macOS).
