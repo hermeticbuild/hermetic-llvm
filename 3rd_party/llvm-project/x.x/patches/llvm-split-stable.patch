@@ -1,0 +1,1768 @@
+diff --git a/lld/test/ELF/llvm-split-stable-gc.ll b/lld/test/ELF/llvm-split-stable-gc.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..55d907569fbb24d31237e5b64704ce7d41f40af5
+--- /dev/null
++++ b/lld/test/ELF/llvm-split-stable-gc.ll
+@@ -0,0 +1,24 @@
++; REQUIRES: x86
++; RUN: llvm-as %s -o %t.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.bc -o %t.p
++; RUN: llc -filetype=obj %t.p0.bc -o %t.code.o
++; RUN: llc -filetype=obj %t.p1.bc -o %t.data.o
++; RUN: llvm-nm -j %t.code.o %t.data.o | FileCheck %s --check-prefix=INPUT
++; RUN: ld.lld --gc-sections %t.code.o %t.data.o -o %t.exe
++; RUN: llvm-nm -j %t.exe | FileCheck %s --implicit-check-not=discard
++
++; Both pieces contain unreferenced sections. Only llvm.used should
++; protect a definition from linker GC. llvm.compiler.used alone cannot.
++; INPUT-DAG: discard_code
++; INPUT-DAG: discard_data
++; CHECK: _start
++; CHECK: keep_code
++; CHECK: keep_data
++target triple = "x86_64-unknown-linux-gnu"
++define void @_start() { ret void }
++define void @keep_code() section ".text.keep" { ret void }
++define void @discard_code() section ".text.discard" { ret void }
++@keep_data = global i32 1, section ".data.keep"
++@discard_data = global i32 2, section ".data.discard"
++@llvm.used = appending global [2 x ptr] [ptr @keep_code, ptr @keep_data], section "llvm.metadata"
++@llvm.compiler.used = appending global [2 x ptr] [ptr @discard_code, ptr @discard_data], section "llvm.metadata"
+diff --git a/llvm/BUILD.bazel b/llvm/BUILD.bazel
+index c693169d5b35c7fd6e81f9d46cadd8167ebab86b..c9f5ee864319a4a936e4b1e7c199d4950abf87ab 100644
+--- a/llvm/BUILD.bazel
++++ b/llvm/BUILD.bazel
+@@ -6338,6 +6338,28 @@ llvm_driver_cc_binary(
+     deps = [":llvm-size-lib"],
+ )
+ 
++cc_library(
++    name = "llvm-split-stable-lib",
++    srcs = ["tools/llvm-split-stable/llvm-split-stable.cpp"],
++    copts = llvm_copts,
++    deps = [
++        ":AllTargetsAsmParsers",
++        ":AllTargetsCodeGens",
++        ":Analysis",
++        ":BitReader",
++        ":BitWriter",
++        ":Core",
++        ":Support",
++        ":TransformUtils",
++    ],
++)
++
++llvm_driver_cc_binary(
++    name = "llvm-split-stable",
++    stamp = 0,
++    deps = [":llvm-split-stable-lib"],
++)
++
+ cc_binary(
+     name = "llvm-split",
+     srcs = glob([
+diff --git a/llvm/driver.bzl b/llvm/driver.bzl
+index 3cbff1b1de5cf076b8babdb2e76ed9e0217a8e19..9c4a22700b98b948238bcd401d06106038c340ea 100644
+--- a/llvm/driver.bzl
++++ b/llvm/driver.bzl
+@@ -32,6 +32,7 @@ _TOOLS = {
+     "llvm-readobj": "//llvm:llvm-readobj-lib",
+     "llvm-readtapi": "//llvm:llvm-readtapi-lib",
+     "llvm-size": "//llvm:llvm-size-lib",
++    "llvm-split-stable": "//llvm:llvm-split-stable-lib",
+     "llvm-symbolizer": "//llvm:llvm-symbolizer-lib",
+     "sancov": "//llvm:sancov-lib",
+ }
+diff --git a/llvm/include/llvm/Transforms/Utils/SplitModule.h b/llvm/include/llvm/Transforms/Utils/SplitModule.h
+index 74e8bf21294ae7f81eb9b5743d313ef2bc15064a..0d21f1fcc3c3a83964f500c2f37ca1f2c392de7c 100644
+--- a/llvm/include/llvm/Transforms/Utils/SplitModule.h
++++ b/llvm/include/llvm/Transforms/Utils/SplitModule.h
+@@ -22,6 +22,13 @@
+ namespace llvm {
+ 
+ class Module;
++class GlobalValue;
++template <class T> class EquivalenceClasses;
++
++/// Collect definitions that must stay together when preserving local linkage.
++/// Unconstrained definitions need not appear in Groups.
++LLVM_ABI void collectSplitModuleGroups(
++    Module &M, EquivalenceClasses<const GlobalValue *> &Groups);
+ 
+ /// Splits the module M into N linkable partitions. The function ModuleCallback
+ /// is called N times passing each individual partition as the MPart argument.
+diff --git a/llvm/lib/Transforms/Utils/SplitModule.cpp b/llvm/lib/Transforms/Utils/SplitModule.cpp
+index 8e70902c4dac269af9e2d8fe3c8b7f3fb1770a94..259186f6c81ae4d047504644a4c21c01c85046ab 100644
+--- a/llvm/lib/Transforms/Utils/SplitModule.cpp
++++ b/llvm/lib/Transforms/Utils/SplitModule.cpp
+@@ -107,18 +107,7 @@ static const GlobalObject *getGVPartitioningRoot(const GlobalValue *GV) {
+   return GO;
+ }
+ 
+-// Find partitions for module in the way that no locals need to be
+-// globalized.
+-// Try to balance pack those partitions into N files since this roughly equals
+-// thread balancing for the backend codegen step.
+-static void findPartitions(Module &M, ClusterIDMapType &ClusterIDMap,
+-                           unsigned N) {
+-  // At this point module should have the proper mix of globals and locals.
+-  // As we attempt to partition this module, we must not change any
+-  // locals to globals.
+-  LLVM_DEBUG(dbgs() << "Partition module with (" << M.size()
+-                    << ") functions\n");
+-  ClusterMapType GVtoClusterMap;
++void llvm::collectSplitModuleGroups(Module &M, ClusterMapType &GVtoClusterMap) {
+   ComdatMembersType ComdatMembers;
+ 
+   auto recordGVSet = [&GVtoClusterMap, &ComdatMembers](GlobalValue &GV) {
+@@ -163,6 +152,21 @@ static void findPartitions(Module &M, ClusterIDMapType &ClusterIDMap,
+   llvm::for_each(M.globals(), recordGVSet);
+   llvm::for_each(M.aliases(), recordGVSet);
+   llvm::for_each(M.ifuncs(), recordGVSet);
++}
++
++// Find partitions for module in the way that no locals need to be
++// globalized.
++// Try to balance pack those partitions into N files since this roughly equals
++// thread balancing for the backend codegen step.
++static void findPartitions(Module &M, ClusterIDMapType &ClusterIDMap,
++                           unsigned N) {
++  // At this point module should have the proper mix of globals and locals.
++  // As we attempt to partition this module, we must not change any
++  // locals to globals.
++  LLVM_DEBUG(dbgs() << "Partition module with (" << M.size()
++                    << ") functions\n");
++  ClusterMapType GVtoClusterMap;
++  collectSplitModuleGroups(M, GVtoClusterMap);
+ 
+   // Assigned all GVs to merged clusters while balancing number of objects in
+   // each.
+diff --git a/llvm/test/tools/llvm-split-stable/asm-srcloc.ll b/llvm/test/tools/llvm-split-stable/asm-srcloc.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..81602cf472784ea69626ba828417aae8f8cec250
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/asm-srcloc.ll
+@@ -0,0 +1,22 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: sed 's/i64 1234/i64 5678/' %s | opt -module-summary -o %t/shift.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u --drop-asm-srcloc %t/input.bc -o %t/drop
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u --drop-asm-srcloc %t/shift.bc -o %t/shift
++; RUN: diff %t/drop0.bc %t/shift0.bc
++; RUN: llvm-dis %t/drop0.bc -o - | FileCheck %s --implicit-check-not='!srcloc'
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t/input.bc -o %t/keep
++; RUN: llvm-dis %t/keep0.bc -o - | FileCheck %s --check-prefix=KEEP
++; RUN: llvm-split-stable --pieces=0 --drop-asm-srcloc %t/input.bc -o %t/copy
++; RUN: llvm-dis %t/copy0.bc -o - | FileCheck %s --check-prefix=KEEP
++
++; Moving the barrier in the source changes only its diagnostic offset.
++; CHECK: call void asm sideeffect "", "~{memory}"(){{$}}
++; KEEP: call void asm sideeffect "", "~{memory}"(), !srcloc
++
++source_filename = "unit.rs"
++define void @barrier() {
++  call void asm sideeffect "", "~{memory}"(), !srcloc !0
++  ret void
++}
++!0 = !{i64 1234}
+diff --git a/llvm/test/tools/llvm-split-stable/assembly.ll b/llvm/test/tools/llvm-split-stable/assembly.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b72b023c38c3ce7bba11cd81867bf1e268015fd
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/assembly.ll
+@@ -0,0 +1,20 @@
++; REQUIRES: x86-registered-target
++; RUN: opt -module-summary %s -o %t.bc
++; RUN: rm -rf %t.dir && mkdir %t.dir
++; RUN: echo untouched > %t.dir/part0.bc
++; RUN: echo untouched > %t.dir/copy0.bc
++; RUN: llvm-split-stable --local-suffix=u --shard=1/2 %t.bc -o %t.dir/part
++; RUN: FileCheck %s --check-prefix=EMPTY < %t.dir/part0.bc
++; RUN: llvm-split-stable --local-suffix=u --shard=0/2 %t.bc -o %t.dir/part
++; RUN: llvm-dis %t.dir/part0.bc -o - | FileCheck %s
++; RUN: llvm-split-stable --pieces=0 --shard=1/2 %t.bc -o %t.dir/copy
++; RUN: FileCheck %s --check-prefix=EMPTY < %t.dir/copy0.bc
++; RUN: llvm-split-stable --pieces=0 --shard=0/2 %t.bc -o %t.dir/copy
++; RUN: diff %t.dir/part0.bc %t.dir/copy0.bc
++
++; EMPTY: untouched
++; CHECK: ".globl entry"
++; CHECK: "entry: ret"
++target triple = "x86_64-unknown-linux-gnu"
++module asm ".globl entry"
++module asm "entry: ret"
+diff --git a/llvm/test/tools/llvm-split-stable/atom-renumbering.ll b/llvm/test/tools/llvm-split-stable/atom-renumbering.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..bfb6a2cd0c7068fc9ddc6b16f3fded80c8cc39f2
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/atom-renumbering.ll
+@@ -0,0 +1,46 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/a.bc
++; RUN: sed 's/atomGroup: 20/atomGroup: 24/g' %s | opt -module-summary -o %t/b.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t/a.bc -o %t/a
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t/b.bc -o %t/b
++; RUN: diff %t/a0.bc %t/b0.bc
++; RUN: llvm-dis %t/a0.bc -o - | FileCheck %s
++
++; Unrolling another function can change the second group's input ID.
++; Each function starts at one. Preserve repeated groups and atom ranks.
++; CHECK: !DILocation(line: 1, {{.*}}atomGroup: 1, atomRank: 1)
++; CHECK: !DILocation(line: 2, {{.*}}atomGroup: 1, atomRank: 1)
++; CHECK: !DILocation(line: 3, {{.*}}atomGroup: 2, atomRank: 2)
++; CHECK: !DILocation(line: 3, {{.*}}atomGroup: 2, atomRank: 1)
++
++; The same input ID at another inline site denotes a different group.
++; CHECK: !DILocation(line: 4, {{.*}}inlinedAt: {{.*}}atomGroup: 3, atomRank: 1)
++
++source_filename = "unit.c"
++define void @first() !dbg !4 {
++  ret void, !dbg !6
++}
++define void @keep(ptr %p) !dbg !5 {
++  store volatile i32 0, ptr %p, !dbg !7
++  %next = getelementptr i32, ptr %p, i64 1, !dbg !8
++  store volatile i32 0, ptr %next, !dbg !9
++  store volatile i32 1, ptr %p, !dbg !11
++  ret void
++}
++
++!llvm.dbg.cu = !{!0}
++!llvm.module.flags = !{!2}
++!0 = distinct !DICompileUnit(language: DW_LANG_C, file: !1, producer: "test", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug)
++!1 = !DIFile(filename: "unit.c", directory: "/")
++!2 = !{i32 2, !"Debug Info Version", i32 3}
++!3 = !DISubroutineType(types: !10)
++!4 = distinct !DISubprogram(name: "first", scope: !1, file: !1, line: 1, type: !3, spFlags: DISPFlagDefinition, unit: !0, keyInstructions: true)
++!5 = distinct !DISubprogram(name: "keep", scope: !1, file: !1, line: 2, type: !3, spFlags: DISPFlagDefinition, unit: !0, keyInstructions: true)
++!6 = !DILocation(line: 1, scope: !4, atomGroup: 7, atomRank: 1)
++!7 = !DILocation(line: 2, scope: !5, atomGroup: 4, atomRank: 1)
++!8 = !DILocation(line: 3, scope: !5, atomGroup: 20, atomRank: 2)
++!9 = !DILocation(line: 3, scope: !5, atomGroup: 20, atomRank: 1)
++!10 = !{null}
++!11 = !DILocation(line: 4, scope: !12, inlinedAt: !13, atomGroup: 20, atomRank: 1)
++!12 = distinct !DISubprogram(name: "helper", scope: !1, file: !1, line: 4, type: !3, spFlags: DISPFlagDefinition, unit: !0, keyInstructions: true)
++!13 = !DILocation(line: 5, scope: !5)
+diff --git a/llvm/test/tools/llvm-split-stable/callback.ll b/llvm/test/tools/llvm-split-stable/callback.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..9e8bf1dffc26ea555365c158b80f9e00f6630b29
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/callback.ll
+@@ -0,0 +1,15 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/before.bc
++; RUN: sed 's/ret i32 11/ret i32 12/' %s | opt -module-summary -o %t/after.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/before.bc -o %t/before
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/after.bc -o %t/after
++; RUN: llvm-dis %t/after0.bc -o - | FileCheck %s --check-prefix=BODY
++; RUN: llvm-dis %t/before1.bc -o - | FileCheck %s --check-prefix=REF
++; RUN: diff %t/before1.bc %t/after1.bc
++
++; BODY: ret i32 12
++; REF: @anon.c.{{[0-9a-f]+}} = internal unnamed_addr constant ptr @callback
++source_filename = "callback.c"
++@fp = internal unnamed_addr constant ptr @callback
++@getter = global ptr @fp
++define i32 @callback() { ret i32 11 }
+diff --git a/llvm/test/tools/llvm-split-stable/checksum-declarations.ll b/llvm/test/tools/llvm-split-stable/checksum-declarations.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..85f86af0480819ae5d019b7d69547943249cc1ae
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/checksum-declarations.ll
+@@ -0,0 +1,29 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: llvm-split-stable --drop-file-checksums --local-suffix=u --pieces=1 --tiny-pieces=0 %t/input.bc -o %t/p
++; RUN: llvm-dis %t/p0.bc -o - | FileCheck %s --implicit-check-not=checksum:
++
++; A #line directive can give two declarations the same file and line,
++; with a checksum only on the real file. After dropping the checksum,
++; both declarations must reference the same uniqued subprogram.
++; CHECK: declare !dbg ![[SP:[0-9]+]] {{.*}}@a()
++; CHECK: declare !dbg ![[SP]] {{.*}}@b()
++; CHECK: ![[SP]] = !DISubprogram(name: "get"
++
++define i32 @sum() {
++  %x = call i32 @a()
++  %y = call i32 @b()
++  %s = add i32 %x, %y
++  ret i32 %s
++}
++declare !dbg !4 i32 @a()
++declare !dbg !5 i32 @b()
++
++!llvm.module.flags = !{!0}
++!0 = !{i32 2, !"Debug Info Version", i32 3}
++!1 = !DIFile(filename: "t.cc", directory: "/", checksumkind: CSK_MD5, checksum: "0123456789abcdef0123456789abcdef")
++!2 = !DIFile(filename: "t.cc", directory: "/")
++!3 = !DISubroutineType(types: !6)
++!4 = !DISubprogram(name: "get", scope: !1, file: !1, line: 1, type: !3, spFlags: 0)
++!5 = !DISubprogram(name: "get", scope: !2, file: !2, line: 1, type: !3, spFlags: 0)
++!6 = !{null}
+diff --git a/llvm/test/tools/llvm-split-stable/constants.ll b/llvm/test/tools/llvm-split-stable/constants.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..e49facbafebd056ab7bfbded496c024da1173d16
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/constants.ll
+@@ -0,0 +1,30 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t/input.bc -o %t/part
++; RUN: llvm-dis %t/part0.bc -o - | FileCheck %s
++
++; Equal initializers do not make TLS or type metadata interchangeable.
++; CHECK-DAG: @anon.c.{{[0-9a-f]+}} = internal unnamed_addr constant i32 42
++; CHECK-DAG: @tls = internal thread_local unnamed_addr constant i32 42
++; CHECK-DAG: @a = internal unnamed_addr constant i32 42, !type !{{[0-9]+}}, !type !{{[0-9]+}}
++; CHECK-DAG: @b = internal unnamed_addr constant i32 42, !type
++; CHECK-DAG: @significant = internal constant i32 42
++; CHECK-DAG: @addresses = global [2 x ptr] [ptr @anon.c.{{[0-9a-f]+}}, ptr @significant]
++; CHECK: call ptr @llvm.threadlocal.address.p0(ptr @tls)
++
++@normal = internal unnamed_addr constant i32 42
++@significant = internal constant i32 42
++@addresses = global [2 x ptr] [ptr @normal, ptr @significant]
++@tls = internal thread_local unnamed_addr constant i32 42
++@a = internal unnamed_addr constant i32 42, !type !0, !type !1
++@b = internal unnamed_addr constant i32 42, !type !1
++@refs = global [3 x ptr] [ptr @normal, ptr @a, ptr @b]
++
++declare ptr @llvm.threadlocal.address.p0(ptr)
++define ptr @get() {
++  %p = call ptr @llvm.threadlocal.address.p0(ptr @tls)
++  ret ptr %p
++}
++
++!0 = !{i64 0, !"A"}
++!1 = !{i64 0, !"B"}
+diff --git a/llvm/test/tools/llvm-split-stable/duplicate-names.ll b/llvm/test/tools/llvm-split-stable/duplicate-names.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d1abc01164bf7be570f74e4c7b5ed23a16a63da
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/duplicate-names.ll
+@@ -0,0 +1,17 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t/input.bc -o %t/part
++; RUN: llvm-dis %t/part0.bc -o - | FileCheck %s
++
++; A second pair of identical constants must not consume the first pair's
++; suffix. Both pairs start at .1, regardless of the order of their hashes.
++; CHECK: @[[A:anon.c.[0-9a-f]+]] = private unnamed_addr constant i32 1
++; CHECK: @[[B:anon.c.[0-9a-f]+]] = private unnamed_addr constant i32 2
++; CHECK: @[[A]].1 = private unnamed_addr constant i32 1
++; CHECK: @[[B]].1 = private unnamed_addr constant i32 2
++
++@a0 = private unnamed_addr constant i32 1
++@b0 = private unnamed_addr constant i32 2
++@a1 = private unnamed_addr constant i32 1
++@b1 = private unnamed_addr constant i32 2
++@refs = global [4 x ptr] [ptr @a0, ptr @b0, ptr @a1, ptr @b1]
+diff --git a/llvm/test/tools/llvm-split-stable/file-checksums.ll b/llvm/test/tools/llvm-split-stable/file-checksums.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..f983db841ee4db57f632ad15ebad9d9f3653aeea
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/file-checksums.ll
+@@ -0,0 +1,44 @@
++; REQUIRES: x86-registered-target
++; RUN: rm -rf %t.dir && mkdir -p %t.dir/a %t.dir/b
++; RUN: opt -module-summary %s -o %t.dir/a.bc
++; RUN: sed 's/0123456789abcdef/fedcba9876543210/' %s | opt -module-summary -o %t.dir/b.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u --drop-file-checksums %t.dir/a.bc -o %t.dir/a/part
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u --drop-file-checksums %t.dir/b.bc -o %t.dir/b/part
++; RUN: diff %t.dir/a/part0.bc %t.dir/b/part0.bc
++; RUN: llvm-dis %t.dir/a/part0.bc -o - | FileCheck %s --implicit-check-not='checksum:' --implicit-check-not='= !DIFile(' --implicit-check-not='= !DILocalVariable(' --implicit-check-not='= distinct !DISubprogram('
++; RUN: llc -filetype=obj %t.dir/a/part0.bc -o %t.dir/a/part0.o
++; RUN: llvm-dwarfdump --verify %t.dir/a/part0.o
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t.dir/a.bc -o %t.dir/keep
++; RUN: llvm-dis %t.dir/keep0.bc -o - | FileCheck %s --check-prefix=KEEP
++; RUN: llvm-split-stable --pieces=0 --drop-file-checksums %t.dir/a.bc -o %t.dir/copy
++; RUN: llvm-dis %t.dir/copy0.bc -o - | FileCheck %s --check-prefix=KEEP
++
++; A checksum-only edit must not change the normalized piece. The debug record
++; and retained nodes must still refer to one variable in one subprogram.
++; CHECK-DAG: = distinct !DISubprogram(name: "get"
++; CHECK-DAG: = !DILocalVariable(name: "x"
++; CHECK-DAG: = !DIFile(filename: "unit.c", directory: "/src"){{$}}
++; KEEP: checksumkind: CSK_MD5, checksum: "0123456789abcdef0123456789abcdef"
++
++source_filename = "unit.c"
++target triple = "x86_64-unknown-linux-gnu"
++
++define i32 @get(i32 %x) !dbg !4 {
++    #dbg_value(i32 %x, !7, !DIExpression(), !8)
++  %r = add i32 %x, 1, !dbg !8
++  ret i32 %r, !dbg !8
++}
++
++!llvm.dbg.cu = !{!0}
++!llvm.module.flags = !{!2, !3}
++!0 = distinct !DICompileUnit(language: DW_LANG_C11, file: !1, producer: "test", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug)
++!1 = !DIFile(filename: "unit.c", directory: "/src", checksumkind: CSK_MD5, checksum: "0123456789abcdef0123456789abcdef")
++!2 = !{i32 7, !"Dwarf Version", i32 5}
++!3 = !{i32 2, !"Debug Info Version", i32 3}
++!4 = distinct !DISubprogram(name: "get", scope: !1, file: !1, line: 1, type: !5, scopeLine: 1, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0, retainedNodes: !9)
++!5 = !DISubroutineType(types: !6)
++!6 = !{null}
++!7 = !DILocalVariable(name: "x", arg: 1, scope: !4, file: !1, line: 1, type: !10)
++!8 = !DILocation(line: 1, column: 1, scope: !4)
++!9 = !{!7}
++!10 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
+diff --git a/llvm/test/tools/llvm-split-stable/groups.ll b/llvm/test/tools/llvm-split-stable/groups.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..62b28adb5cce5538b2c6c7699cb4dcc1db49152b
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/groups.ll
+@@ -0,0 +1,30 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/input.bc -o %t/part
++; RUN: llvm-dis %t/part1.bc -o - | FileCheck %s --check-prefix=DATA
++; RUN: llvm-dis %t/part0.bc -o - | FileCheck %s --check-prefix=CODE
++
++; The offset alias and both ifuncs have non-function names as group
++; representatives. Their definitions must stay together in the data bucket.
++; DATA-DAG: @data = global [2 x i32]
++; DATA-DAG: @offset = alias i32, getelementptr
++; DATA-DAG: @a = ifunc i32 (), ptr @resolve
++; DATA-DAG: @b = ifunc i32 (), ptr @resolve
++; DATA-DAG: define internal ptr @resolve()
++; CODE-DAG: @table = internal constant [1 x ptr] [ptr blockaddress(@dispatch, %dest)]
++; CODE-DAG: define void @dispatch()
++
++@data = global [2 x i32] [i32 1, i32 2]
++@offset = alias i32, getelementptr ([2 x i32], ptr @data, i32 0, i32 1)
++@a = ifunc i32 (), ptr @resolve
++@b = ifunc i32 (), ptr @resolve
++define internal ptr @resolve() { ret ptr @impl }
++define i32 @impl() { ret i32 42 }
++
++@table = internal constant [1 x ptr] [ptr blockaddress(@dispatch, %dest)]
++define void @dispatch() {
++  %p = load ptr, ptr @table
++  indirectbr ptr %p, [label %dest]
++dest:
++  ret void
++}
+diff --git a/llvm/test/tools/llvm-split-stable/importer-stability.ll b/llvm/test/tools/llvm-split-stable/importer-stability.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..cc4a0383c597979c44e44c75c5d7e96b2355437f
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/importer-stability.ll
+@@ -0,0 +1,49 @@
++; REQUIRES: x86-registered-target
++; RUN: rm -rf %t && split-file %s %t
++; RUN: cd %t
++; RUN: opt -module-summary -module-hash client.ll -o client.bc
++; RUN: opt -module-summary input.ll -o input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u input.bc -o p
++; RUN: llvm-lto2 run -thinlto-distributed-indexes -thinlto-emit-imports -o out client.bc p0.bc p1.bc \
++; RUN:   -r=client.bc,client,plx -r=client.bc,get, -r=p0.bc,get,pl -r=p1.bc,edited,plx
++; RUN: FileCheck %s --check-prefix=IMPORT --implicit-check-not=p1.bc < client.bc.imports
++; RUN: llvm-dis p1.bc -o - | FileCheck %s --check-prefix=BEFORE
++; RUN: mv p0.bc original.bc
++; RUN: mv client.bc.imports original.imports
++; RUN: mv client.bc.thinlto.bc original.thinlto.bc
++; RUN: sed 's/i32 11/i32 12/' input.ll | opt -module-summary -o input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u input.bc -o p
++; RUN: llvm-dis p1.bc -o - | FileCheck %s --check-prefix=AFTER
++; RUN: llvm-lto2 run -thinlto-distributed-indexes -thinlto-emit-imports -o out client.bc p0.bc p1.bc \
++; RUN:   -r=client.bc,client,plx -r=client.bc,get, -r=p0.bc,get,pl -r=p1.bc,edited,plx
++; RUN: diff original.imports client.bc.imports
++; RUN: diff original.bc p0.bc
++; RUN: diff original.thinlto.bc client.bc.thinlto.bc
++
++; The client imports a tiny getter that references a local. Changing data
++; outside that group should preserve all three backend inputs. Keep paths
++; identical across links because the distributed index records them.
++; IMPORT: {{^p0\.bc$}}
++; BEFORE: @edited = global i32 11
++; AFTER: @edited = global i32 12
++
++;--- input.ll
++source_filename = "input.c"
++target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
++target triple = "x86_64-unknown-linux-gnu"
++@state = internal global i32 7
++@edited = global i32 11
++
++define i32 @get() {
++  %x = load volatile i32, ptr @state
++  ret i32 %x
++}
++
++;--- client.ll
++target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
++target triple = "x86_64-unknown-linux-gnu"
++declare i32 @get()
++define i32 @client() {
++  %x = call i32 @get()
++  ret i32 %x
++}
+diff --git a/llvm/test/tools/llvm-split-stable/inline-asm.ll b/llvm/test/tools/llvm-split-stable/inline-asm.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..1d438747022dcf20a0f33b73d1cf08a66a46f269
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/inline-asm.ll
+@@ -0,0 +1,55 @@
++; REQUIRES: x86-registered-target
++; RUN: rm -rf %t && split-file %s %t
++; RUN: opt -module-summary %t/barrier.ll -o %t/barrier.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/barrier.bc -o %t/split
++; RUN: llvm-dis %t/split0.bc -o - | FileCheck %s --check-prefix=TINY --implicit-check-not=@data
++; RUN: llvm-dis %t/split1.bc -o - | FileCheck %s --check-prefix=DATA --implicit-check-not=@barrier
++; RUN: opt -module-summary %t/public.ll -o %t/public.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/public.bc -o %t/public
++; RUN: llvm-dis %t/public0.bc -o - | FileCheck %s --check-prefix=PUBLIC
++; RUN: opt -module-summary %t/local.ll -o %t/local.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/local.bc -o %t/local
++; RUN: llvm-dis %t/local0.bc -o - | FileCheck %s --check-prefix=LOCAL
++; RUN: sed 's/llvm.used/llvm.compiler.used/' %t/local.ll | opt -module-summary -o %t/compiler.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/compiler.bc -o %t/compiler
++; RUN: llvm-dis %t/compiler0.bc -o - | FileCheck %s --check-prefix=LOCAL
++
++; A black_box-style memory barrier must not force a single output.
++; TINY: define void @barrier()
++; TINY: call void asm sideeffect "", "~{memory}"()
++; PUBLIC: @value = global i32 42
++; PUBLIC: @address = global ptr @value
++; PUBLIC: define i32 @fetch_value()
++; PUBLIC: asm sideeffect "movl value(%rip), $0"
++; DATA: @data = global i32 7
++; LOCAL: @slot = internal global i32 42
++; LOCAL: define i32 @read()
++; LOCAL: asm sideeffect "movl slot(%rip), $0"
++
++;--- barrier.ll
++target triple = "x86_64-unknown-linux-gnu"
++@data = global i32 7
++define void @barrier() {
++  call void asm sideeffect "", "~{memory}"()
++  ret void
++}
++
++; Even an external definition can be internalized if its only cross-piece
++; reference is hidden in assembly text.
++;--- public.ll
++target triple = "x86_64-unknown-linux-gnu"
++@value = global i32 42
++@address = global ptr @value
++define i32 @fetch_value() noinline {
++  %v = call i32 asm sideeffect "movl value(%rip), $0", "=r,~{memory}"()
++  ret i32 %v
++}
++
++;--- local.ll
++target triple = "x86_64-unknown-linux-gnu"
++@slot = internal global i32 42
++@llvm.used = appending global [1 x ptr] [ptr @slot], section "llvm.metadata"
++define i32 @read() {
++  %v = call i32 asm sideeffect "movl slot(%rip), $0", "=r"()
++  ret i32 %v
++}
+diff --git a/llvm/test/tools/llvm-split-stable/linker-directives.ll b/llvm/test/tools/llvm-split-stable/linker-directives.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..a3090d430c303b7849e6046786b4855e5b91640c
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/linker-directives.ll
+@@ -0,0 +1,30 @@
++; RUN: rm -rf %t && split-file %s %t
++; RUN: llvm-as %t/lib.ll -o %t/lib.bc
++; RUN: echo untouched > %t/lib0.bc
++; RUN: llvm-split-stable --shard=1/2 --local-suffix=u %t/lib.bc -o %t/lib
++; RUN: FileCheck %s --check-prefix=EMPTY < %t/lib0.bc
++; RUN: llvm-split-stable --shard=0/2 --local-suffix=u %t/lib.bc -o %t/lib
++; RUN: llvm-dis %t/lib0.bc -o - | FileCheck %s
++; RUN: llvm-as %t/ctors.ll -o %t/ctors.bc
++; RUN: llvm-split-stable --local-suffix=u %t/ctors.bc -o %t/ctors
++; RUN: llvm-dis %t/ctors0.bc -o - | FileCheck %s
++; RUN: llvm-as %t/empty.ll -o %t/empty.bc
++; RUN: echo untouched > %t/empty0.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t/empty.bc -o %t/empty
++; RUN: FileCheck %s --check-prefix=EMPTY < %t/empty0.bc
++
++; EMPTY: untouched
++; CHECK: !llvm.dependent-libraries = !{![[LIB:[0-9]+]]}
++; CHECK: ![[LIB]] = !{!"widget"}
++
++;--- lib.ll
++!llvm.dependent-libraries = !{!0}
++!0 = !{!"widget"}
++
++;--- ctors.ll
++@llvm.global_ctors = appending global [0 x { i32, ptr, ptr }] zeroinitializer
++!llvm.dependent-libraries = !{!0}
++!0 = !{!"widget"}
++
++;--- empty.ll
++source_filename = "empty.c"
+diff --git a/llvm/test/tools/llvm-split-stable/metadata.ll b/llvm/test/tools/llvm-split-stable/metadata.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..bf6387fc069ba4dd99acdc5d097a873463b72f69
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/metadata.ll
+@@ -0,0 +1,34 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/input.bc -o %t/part
++; RUN: llvm-dis %t/part0.bc -o - | FileCheck %s
++
++; The callee lives in the ordinary bucket. Its declaration in the tiny
++; bucket is only referenced from metadata and must survive pruning.
++; CHECK: call void %p(), !callees ![[LIST:[0-9]+]]
++; CHECK: declare {{.*}}void @callee()
++; CHECK-DAG: ![[LIST]] = !{ptr @callee}
++; CHECK-DAG: !DIFile(filename: "unit.c", directory: "/", checksumkind: CSK_MD5, checksum: "0123456789abcdef0123456789abcdef")
++
++define void @caller(ptr %p) {
++  call void %p(), !callees !0
++  ret void
++}
++define void @callee() {
++  call void @step()
++  call void @step()
++  call void @step()
++  call void @step()
++  call void @step()
++  call void @step()
++  call void @step()
++  call void @step()
++  ret void
++}
++declare void @step()
++!0 = !{ptr @callee}
++!llvm.dbg.cu = !{!1}
++!llvm.module.flags = !{!3}
++!1 = distinct !DICompileUnit(language: DW_LANG_C, file: !2, producer: "test", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)
++!2 = !DIFile(filename: "unit.c", directory: "/", checksumkind: CSK_MD5, checksum: "0123456789abcdef0123456789abcdef")
++!3 = !{i32 2, !"Debug Info Version", i32 3}
+diff --git a/llvm/test/tools/llvm-split-stable/numbered-types.ll b/llvm/test/tools/llvm-split-stable/numbered-types.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..b50137709eefc78190f714058cd61b30ac74b8f0
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/numbered-types.ll
+@@ -0,0 +1,20 @@
++; RUN: opt -module-summary %s -o %t.bc
++; RUN: rm -rf %t.dir && mkdir %t.dir
++; RUN: llvm-split-stable --local-suffix=u --pieces=1 --tiny-pieces=1 %t.bc -o %t.dir/all
++; RUN: llvm-split-stable --local-suffix=u --pieces=1 --tiny-pieces=1 --shard=0/2 %t.bc -o %t.dir/shard
++; RUN: llvm-split-stable --local-suffix=u --pieces=1 --tiny-pieces=1 --shard=1/2 %t.bc -o %t.dir/shard
++; RUN: diff %t.dir/all0.bc %t.dir/shard0.bc
++; RUN: diff %t.dir/all1.bc %t.dir/shard1.bc
++
++; Numbered types must print with module slots, never process addresses.
++; The constructor and its constant share a group, separate from @data.
++%0 = type { [2 x i32] }
++@data = global i32 0
++@init.data = private unnamed_addr constant %0 { [2 x i32] [i32 1, i32 2] }
++@llvm.global_ctors = appending global [1 x {i32, ptr, ptr}] [
++  {i32, ptr, ptr} {i32 65535, ptr @a_init, ptr null}]
++declare void @use(ptr)
++define internal void @a_init() {
++  call void @use(ptr @init.data)
++  ret void
++}
+diff --git a/llvm/test/tools/llvm-split-stable/partition-growth.ll b/llvm/test/tools/llvm-split-stable/partition-growth.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..a7f853012de48e1b2fa98e8aeb81bcbf43398d9f
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/partition-growth.ll
+@@ -0,0 +1,35 @@
++; RUN: rm -rf %t && mkdir -p %t/a %t/b
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=16 --tiny-pieces=2 --local-suffix=u %t/input.bc -o %t/a/p
++; RUN: llvm-split-stable --pieces=17 --tiny-pieces=2 --local-suffix=u %t/input.bc -o %t/b/p
++; RUN: cmp %t/a/p0.bc %t/b/p0.bc
++; RUN: cmp %t/a/p1.bc %t/b/p1.bc
++; RUN: cmp %t/a/p10.bc %t/b/p10.bc
++; RUN: llvm-nm -j %t/a/p7.bc %t/a/p17.bc | FileCheck %s --check-prefix=BEFORE
++; RUN: llvm-nm -j %t/b/p7.bc %t/b/p17.bc %t/b/p18.bc | FileCheck %s --check-prefix=AFTER
++
++; g5 and g47 jump to the new bucket. Their former neighbors stay put.
++; Both tiny pieces and the untouched ordinary piece are byte-identical.
++; BEFORE: p7.bc:
++; BEFORE-NEXT: g43
++; BEFORE-NEXT: g5
++; BEFORE: p17.bc:
++; BEFORE-NEXT: g24
++; BEFORE-NEXT: g47
++; AFTER: p7.bc:
++; AFTER-NEXT: g43
++; AFTER-NOT: g5
++; AFTER: p17.bc:
++; AFTER-NEXT: g24
++; AFTER-NOT: g47
++; AFTER: p18.bc:
++; AFTER-NEXT: g47
++; AFTER-NEXT: g5
++
++define void @g0() { ret void }
++define void @g1() { ret void }
++@g6 = global i32 6
++@g43 = global i32 43
++@g5 = global i32 5
++@g24 = global i32 24
++@g47 = global i32 47
+diff --git a/llvm/test/tools/llvm-split-stable/registrations.ll b/llvm/test/tools/llvm-split-stable/registrations.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..6baa61c8fd219068d32f45a201cc7eb1343b2f5f
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/registrations.ll
+@@ -0,0 +1,32 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/input.bc -o %t/part
++; RUN: llvm-dis %t/part1.bc -o - | FileCheck %s --check-prefix=DATA
++; RUN: llvm-dis %t/part0.bc -o - | FileCheck %s --check-prefix=CODE
++
++; A ctor entry with associated data belongs to the data's object even
++; when the ctor function lives elsewhere. An unassociated entry follows
++; the function. Used lists must follow definitions, not declarations.
++; DATA-DAG: @state = global i32 0
++; DATA-DAG: @llvm.global_ctors = appending global [1 x {{.*}}ptr @init, ptr @state
++; DATA-DAG: @llvm.used = appending global [1 x ptr] [ptr @state]
++; DATA-DAG: @llvm.compiler.used = appending global [1 x ptr] [ptr @state]
++; CODE-DAG: @llvm.global_ctors = appending global [1 x {{.*}}ptr @other, ptr null
++; CODE-DAG: @llvm.global_dtors = appending global [1 x {{.*}}ptr @fini, ptr null
++; CODE-DAG: @llvm.used = appending global [1 x ptr] [ptr @init]
++; CODE-DAG: @llvm.compiler.used = appending global [1 x ptr] [ptr @init]
++; CODE-DAG: define void @init()
++; CODE-DAG: define internal void @other()
++
++@state = global i32 0
++@llvm.global_ctors = appending global [2 x {i32, ptr, ptr}] [
++  {i32, ptr, ptr} {i32 100, ptr @init, ptr @state},
++  {i32, ptr, ptr} {i32 200, ptr @other, ptr null}]
++@llvm.global_dtors = appending global [1 x {i32, ptr, ptr}] [
++  {i32, ptr, ptr} {i32 100, ptr @fini, ptr null}]
++@llvm.used = appending global [2 x ptr] [ptr @state, ptr @init], section "llvm.metadata"
++@llvm.compiler.used = appending global [2 x ptr] [ptr @state, ptr @init], section "llvm.metadata"
++
++define void @init() { store i32 42, ptr @state ret void }
++define internal void @other() { ret void }
++define void @fini() { ret void }
+diff --git a/llvm/test/tools/llvm-split-stable/retention.ll b/llvm/test/tools/llvm-split-stable/retention.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..28ad55ebf79996e116f2d380aeb7c3fae2ea9d04
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/retention.ll
+@@ -0,0 +1,30 @@
++; REQUIRES: x86-registered-target
++; RUN: rm -rf %t && mkdir -p %t/a %t/b
++; RUN: sed -e '/^@extra/d' -e 's/3 x ptr/2 x ptr/' -e 's/, ptr @extra//' %s | opt -module-summary -o %t/a.bc
++; RUN: opt -module-summary %s -o %t/b.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/a.bc -o %t/a/p
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/b.bc -o %t/b/p
++; RUN: cmp %t/a/p0.bc %t/b/p0.bc
++; RUN: llc -filetype=obj %t/b/p0.bc -o %t/code.o
++; RUN: llc -filetype=obj %t/b/p1.bc -o %t/data.o
++; RUN: llvm-readobj --sections %t/code.o | FileCheck %s --check-prefix=CODE
++; RUN: llvm-readobj --sections %t/data.o | FileCheck %s --check-prefix=DATA
++
++; Adding a retained global only changes the data piece. Each object must
++; carry SHF_GNU_RETAIN on the sections that define its used symbols.
++; CODE: Name: .text.keep
++; CODE-NOT: Name:
++; CODE: SHF_GNU_RETAIN
++; DATA: Name: .data.keep
++; DATA-NOT: Name:
++; DATA: SHF_GNU_RETAIN
++; DATA: Name: .data.extra
++; DATA-NOT: Name:
++; DATA: SHF_GNU_RETAIN
++
++source_filename = "retain.c"
++target triple = "x86_64-unknown-linux-gnu"
++define void @keep() section ".text.keep" { ret void }
++@data = global i32 1, section ".data.keep"
++@extra = global i32 2, section ".data.extra"
++@llvm.used = appending global [3 x ptr] [ptr @keep, ptr @data, ptr @extra], section "llvm.metadata"
+diff --git a/llvm/test/tools/llvm-split-stable/shard-atoms.ll b/llvm/test/tools/llvm-split-stable/shard-atoms.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..8caef5b79999e9a462abcb2e7b015534d73a66c2
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/shard-atoms.ll
+@@ -0,0 +1,30 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/input.bc -o %t/all
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u --shard=1/2 %t/input.bc -o %t/shard
++; RUN: diff %t/all1.bc %t/shard1.bc
++; RUN: llvm-dis %t/all1.bc -o - | FileCheck %s
++
++; The tiny function is cloned first only in the unsharded run. Its atom
++; group must not affect the ID in the ordinary (COMDAT) piece.
++; CHECK: define {{.*}}@touch(
++; CHECK: !DILocation({{.*}}atomGroup: 1, atomRank: 1)
++$touch = comdat any
++define i32 @get() !dbg !4 {
++  ret i32 1, !dbg !6
++}
++define linkonce_odr i32 @touch() comdat !dbg !5 {
++  ret i32 2, !dbg !7
++}
++
++!llvm.dbg.cu = !{!0}
++!llvm.module.flags = !{!2}
++!0 = distinct !DICompileUnit(language: DW_LANG_C, file: !1, producer: "test", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug)
++!1 = !DIFile(filename: "t.c", directory: "/")
++!2 = !{i32 2, !"Debug Info Version", i32 3}
++!3 = !DISubroutineType(types: !8)
++!4 = distinct !DISubprogram(name: "get", scope: !1, file: !1, line: 1, type: !3, spFlags: DISPFlagDefinition, unit: !0, keyInstructions: true)
++!5 = distinct !DISubprogram(name: "touch", scope: !1, file: !1, line: 2, type: !3, spFlags: DISPFlagDefinition, unit: !0, keyInstructions: true)
++!6 = !DILocation(line: 1, scope: !4, atomGroup: 1, atomRank: 1)
++!7 = !DILocation(line: 2, scope: !5, atomGroup: 1, atomRank: 1)
++!8 = !{null}
+diff --git a/llvm/test/tools/llvm-split-stable/shard-metadata.ll b/llvm/test/tools/llvm-split-stable/shard-metadata.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..3593f5d8122333d588eead642ddd11c2e0994448
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/shard-metadata.ll
+@@ -0,0 +1,16 @@
++; RUN: rm -rf %t && mkdir %t
++; Assemble without verification so the input does not already carry the kind.
++; RUN: llvm-as -disable-verify %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/input.bc -o %t/all
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u --shard=1/2 %t/input.bc -o %t/shard
++; RUN: diff %t/all1.bc %t/shard1.bc
++
++; Verifying an ordinary load can register a metadata kind even on x86.
++; Skipping that function on shard one must not change the data piece.
++target triple = "x86_64-unknown-linux-gnu"
++@answer = constant i32 42
++define i32 @read_i32(ptr %p) {
++  %x = load i32, ptr %p, !nontemporal !0
++  ret i32 %x
++}
++!0 = !{i32 1}
+diff --git a/llvm/test/tools/llvm-split-stable/stability.ll b/llvm/test/tools/llvm-split-stable/stability.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..bcfab708fb3b4a4294d0ccc72ecabb71ec433700
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/stability.ll
+@@ -0,0 +1,35 @@
++; RUN: rm -rf %t && split-file %s %t
++; RUN: opt -module-summary %t/before.ll -o %t/before.bc
++; RUN: opt -module-summary %t/after.ll -o %t/after.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/before.bc -o %t/before
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/after.bc -o %t/after
++; RUN: diff %t/before0.bc %t/after0.bc
++; RUN: llvm-split-stable --pieces=2 --tiny-pieces=1 --local-suffix=u %t/after.bc -o %t/larger
++; RUN: diff %t/after0.bc %t/larger0.bc
++; RUN: llvm-dis %t/after0.bc -o - | FileCheck %s --implicit-check-not=llvm.bswap
++; RUN: llvm-dis %t/after1.bc -o - | FileCheck %s --check-prefix=EDIT
++
++; Introducing the first intrinsic call in an ordinary piece must not
++; add an unused declaration to the tiny piece.
++; CHECK: define i32 @keep()
++; EDIT: call i32 @llvm.bswap.i32
++
++;--- before.ll
++source_filename = "unit"
++define i32 @keep() { ret i32 42 }
++
++;--- after.ll
++source_filename = "unit"
++define i32 @keep() { ret i32 42 }
++declare i32 @llvm.bswap.i32(i32)
++define i32 @swap(i32 %x) {
++  %a = add i32 %x, 1
++  %b = add i32 %a, 2
++  %c = add i32 %b, 3
++  %d = add i32 %c, 4
++  %e = add i32 %d, 5
++  %f = add i32 %e, 6
++  %g = add i32 %f, 7
++  %r = call i32 @llvm.bswap.i32(i32 %g)
++  ret i32 %r
++}
+diff --git a/llvm/test/tools/llvm-split-stable/string-insertion.ll b/llvm/test/tools/llvm-split-stable/string-insertion.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..2faa2f296a0ece41a8d7809b7b38b55f1648d0a0
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/string-insertion.ll
+@@ -0,0 +1,26 @@
++; RUN: rm -rf %t && split-file %s %t
++; RUN: opt -module-summary %t/before.ll -o %t/before.bc
++; RUN: opt -module-summary %t/after.ll -o %t/after.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/before.bc -o %t/before
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/after.bc -o %t/after
++; RUN: llvm-dis %t/after1.bc -o - | FileCheck %s --check-prefix=NEW
++; RUN: llvm-dis %t/after0.bc -o - | FileCheck %s --check-prefix=KEEP
++; RUN: diff %t/before0.bc %t/after0.bc
++
++; Prepending a literal renumbers the original string. With separate placement
++; roots the accessor and its original string should stay byte-identical.
++; NEW: c"new"
++; KEEP: c"old"
++; KEEP: define ptr @get()
++
++;--- before.ll
++source_filename = "unit.c"
++@.str = private unnamed_addr constant [3 x i8] c"old"
++define ptr @get() { ret ptr @.str }
++
++;--- after.ll
++source_filename = "unit.c"
++@.str = private unnamed_addr constant [3 x i8] c"new"
++@.str.1 = private unnamed_addr constant [3 x i8] c"old"
++@extra = global ptr @.str
++define ptr @get() { ret ptr @.str.1 }
+diff --git a/llvm/test/tools/llvm-split-stable/tiny-threshold.ll b/llvm/test/tools/llvm-split-stable/tiny-threshold.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..3967b34abbddfd23f77bcc38d5eb00038f21ea9f
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/tiny-threshold.ll
+@@ -0,0 +1,32 @@
++; RUN: rm -rf %t && mkdir -p %t/a %t/b %t/c
++; RUN: sed '/^  %x7/d' %s | opt -module-summary -o %t/a.bc
++; RUN: opt -module-summary %s -o %t/b.bc
++; RUN: sed 's/^  ;EXTRA //' %s | opt -module-summary -o %t/c.bc
++; RUN: llvm-split-stable --pieces=2 --tiny-pieces=2 --local-suffix=u %t/a.bc -o %t/a/p
++; RUN: llvm-split-stable --pieces=2 --tiny-pieces=2 --local-suffix=u %t/b.bc -o %t/b/p
++; RUN: llvm-split-stable --pieces=2 --tiny-pieces=2 --local-suffix=u %t/c.bc -o %t/c/p
++; RUN: llvm-dis %t/a/p0.bc -o - | FileCheck %s
++; RUN: llvm-dis %t/b/p0.bc -o - | FileCheck %s
++; RUN: llvm-dis %t/c/p2.bc -o - | FileCheck %s
++; RUN: cmp %t/a/p1.bc %t/b/p1.bc
++; RUN: cmp %t/b/p1.bc %t/c/p1.bc
++; RUN: cmp %t/a/p3.bc %t/b/p3.bc
++; RUN: cmp %t/b/p3.bc %t/c/p3.bc
++
++; With seven or eight instructions g1 is tiny. At nine it moves to the
++; ordinary range. Neither edit should perturb the other two groups.
++; CHECK: define i32 @g1(
++source_filename = "threshold.c"
++define i32 @g1(i32 %x) {
++  %x1 = add i32 %x, 1
++  %x2 = add i32 %x1, 1
++  %x3 = add i32 %x2, 1
++  %x4 = add i32 %x3, 1
++  %x5 = add i32 %x4, 1
++  %x6 = add i32 %x5, 1
++  %x7 = add i32 %x6, 1
++  ;EXTRA %x8 = add i32 %x7, 1
++  ret i32 %x6
++}
++define void @g0() { ret void }
++@g2 = global i32 2
+diff --git a/llvm/test/tools/llvm-split-stable/import-slice.ll b/llvm/test/tools/llvm-split-stable/import-slice.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..29de590c9651d374b8fb6ab297f5233e16371e68
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/import-slice.ll
+@@ -0,0 +1,69 @@
++; A backend's slice of a module keeps only what its index imports, so editing
++; code that nothing imports leaves the slice byte-identical.
++; RUN: rm -rf %t && split-file %s %t && cd %t
++; RUN: opt -module-summary a.ll -o a.bc
++; RUN: opt -module-summary b.ll -o b.bc
++; RUN: llvm-lto2 run -thinlto-distributed-indexes a.bc b.bc -o out \
++; RUN:   -r a.bc,used,plx -r a.bc,unused,plx -r b.bc,used, -r b.bc,caller,plx
++; RUN: llvm-split-stable --import-slice=b.bc.thinlto.bc -o before a.bc
++; RUN: head -c 5 before | FileCheck %s --check-prefix=NAME
++; RUN: tail -n +2 before | llvm-dis -o - | FileCheck %s --implicit-check-not=unused
++; RUN: opt -module-summary a-edited.ll -o a.bc
++; RUN: llvm-lto2 run -thinlto-distributed-indexes a.bc b.bc -o out \
++; RUN:   -r a.bc,used,plx -r a.bc,unused,plx -r b.bc,used, -r b.bc,caller,plx
++; RUN: llvm-split-stable --import-slice=b.bc.thinlto.bc -o after a.bc
++; RUN: cmp before after
++
++; NAME: a.bc
++; CHECK: define internal i32 @helper({{.*}} !guid
++; CHECK-NEXT: unreachable
++; CHECK: define i32 @used(
++; CHECK: call i32 @helper(
++
++;--- a.ll
++source_filename = "a.ll"
++target triple = "x86_64-unknown-linux-gnu"
++
++define internal i32 @helper(i32 %x) noinline {
++  %y = mul i32 %x, 3
++  ret i32 %y
++}
++
++define i32 @used(i32 %x) {
++  %y = call i32 @helper(i32 %x)
++  ret i32 %y
++}
++
++define i32 @unused(i32 %x) {
++  %y = add i32 %x, 1
++  ret i32 %y
++}
++
++;--- a-edited.ll
++source_filename = "a.ll"
++target triple = "x86_64-unknown-linux-gnu"
++
++define internal i32 @helper(i32 %x) noinline {
++  %y = mul i32 %x, 3
++  ret i32 %y
++}
++
++define i32 @used(i32 %x) {
++  %y = call i32 @helper(i32 %x)
++  ret i32 %y
++}
++
++define i32 @unused(i32 %x) {
++  %y = add i32 %x, 2
++  ret i32 %y
++}
++
++;--- b.ll
++target triple = "x86_64-unknown-linux-gnu"
++
++declare i32 @used(i32)
++
++define i32 @caller() {
++  %y = call i32 @used(i32 1)
++  ret i32 %y
++}
+diff --git a/llvm/test/tools/llvm-split-stable/stable-ids.ll b/llvm/test/tools/llvm-split-stable/stable-ids.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..958f97bae14c37fbe82d1097d734d1de140fc983
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/stable-ids.ll
+@@ -0,0 +1,24 @@
++; --stable-ids names each piece's source file after its placement key, which
++; ThinLTO can use to name promoted locals, and writes no module hash.
++; RUN: llvm-as %s -o %t.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=sfx \
++; RUN:   --stable-ids -o %t. %t.bc
++; RUN: llvm-dis %t.0.bc -o - | FileCheck %s
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=sfx -o %t.h. %t.bc
++; RUN: llvm-dis %t.h.0.bc -o - | FileCheck %s --check-prefix=DEFAULT
++
++; CHECK: source_filename = "sfx.0"
++; CHECK: module: (path: "{{.*}}", hash: (0, 0, 0, 0, 0))
++; DEFAULT: source_filename = "input.c"
++; DEFAULT-NOT: hash: (0, 0, 0, 0, 0)
++
++source_filename = "input.c"
++
++define internal i32 @local() {
++  ret i32 1
++}
++
++define i32 @f() {
++  %x = call i32 @local()
++  ret i32 %x
++}
+diff --git a/llvm/tools/llvm-split-stable/llvm-split-stable.cpp b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..c02852b977100753b66dc6ea6a2cc141d9b07d42
+--- /dev/null
++++ b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
+@@ -0,0 +1,709 @@
++//===- llvm-split-stable.cpp - Content-stable module splitter -------------===//
++//
++// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
++// See https://llvm.org/LICENSE.txt for license information.
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++//
++//===----------------------------------------------------------------------===//
++//
++// Assign LLVM's indivisible groups to stable buckets. Keep locals with their
++// users and frequently imported tiny functions in separate buckets. Keep
++// modules with nonempty assembly intact to preserve opaque references.
++//
++// Writes <prefix><i>.bc for every piece that defines something; i is not
++// contiguous. With --pieces=0, re-emits the module unchanged (with this LLVM's
++// summary and module hash) to <prefix>0.bc.
++//
++//===----------------------------------------------------------------------===//
++
++#include <climits>
++#include <memory>
++#include <set>
++#include <string>
++#include <vector>
++
++#include "llvm/ADT/DenseMap.h"
++#include "llvm/ADT/DenseSet.h"
++#include "llvm/ADT/EquivalenceClasses.h"
++#include "llvm/ADT/STLExtras.h"
++#include "llvm/ADT/SmallVector.h"
++#include "llvm/ADT/StringExtras.h"
++#include "llvm/ADT/StringMap.h"
++#include "llvm/Analysis/ModuleSummaryAnalysis.h"
++#include "llvm/Analysis/ProfileSummaryInfo.h"
++#include "llvm/Bitcode/BitcodeReader.h"
++#include "llvm/Bitcode/BitcodeWriter.h"
++#include "llvm/IR/Constants.h"
++#include "llvm/IR/DebugInfoMetadata.h"
++#include "llvm/IR/DebugProgramInstruction.h"
++#include "llvm/IR/GlobalValue.h"
++#include "llvm/IR/InlineAsm.h"
++#include "llvm/IR/Instructions.h"
++#include "llvm/IR/LLVMContext.h"
++#include "llvm/IR/Module.h"
++#include "llvm/IR/ModuleSummaryIndex.h"
++#include "llvm/IR/Verifier.h"
++#include "llvm/Support/Error.h"
++#include "llvm/Support/FileSystem.h"
++#if __has_include("llvm/Support/Driver.h")
++#include "llvm/Support/Driver.h"
++#else
++#include "llvm/Support/LLVMDriver.h"
++#endif
++#include "llvm/Support/MemoryBuffer.h"
++#include "llvm/Support/Path.h"
++#include "llvm/Support/SHA256.h"
++#include "llvm/Support/TargetSelect.h"
++#include "llvm/Support/raw_ostream.h"
++#include "llvm/Support/xxhash.h"
++#include "llvm/Transforms/Utils/AssignGUID.h"
++#include "llvm/Transforms/Utils/Cloning.h"
++#include "llvm/Transforms/Utils/ModuleUtils.h"
++#include "llvm/Transforms/Utils/SplitModule.h"
++#include "llvm/Transforms/Utils/ValueMapper.h"
++
++using namespace llvm;
++
++namespace {
++
++bool refersToUnnamedConstant(const Constant *C,
++                             const DenseSet<GlobalVariable *> &pending) {
++  SmallVector<const Constant *, 16> work{C};
++  DenseSet<const Constant *> seen;
++  while (!work.empty()) {
++    const Constant *c = work.pop_back_val();
++    if (!seen.insert(c).second)
++      continue;
++    if (auto *GV = dyn_cast<GlobalVariable>(c)) {
++      if (pending.contains(const_cast<GlobalVariable *>(GV)))
++        return true;
++      continue;
++    }
++    if (isa<GlobalValue>(c))
++      continue;
++    for (const Use &op : c->operands())
++      if (auto *Child = dyn_cast<Constant>(op.get()))
++        work.push_back(Child);
++  }
++  return false;
++}
++
++// Producers number anonymous constants in creation order (rustc's
++// anon.<hash>.<n>, clang's .str.<n>), so one new constant renames the rest.
++// Leave folding to ThinLTO. Equal contents do not imply equal addresses.
++void nameConstantsByContent(Module &M) {
++  DenseSet<GlobalVariable *> pending;
++  for (auto &G : M.globals())
++    if (G.hasLocalLinkage() && G.isConstant() && G.hasInitializer() &&
++        G.hasGlobalUnnamedAddr() && !G.hasSection() && !G.hasComdat() &&
++        !G.isThreadLocal() && !G.hasMetadataOtherThanDebugLocAndGuid())
++      pending.insert(&G);
++
++  // The module symbol table numbers collisions across unrelated names.
++  // Allocate suffixes independently for each digest instead.
++  StringMap<unsigned> NextSuffix;
++  bool progress = true;
++  while (progress && !pending.empty()) {
++    progress = false;
++    SmallVector<GlobalVariable *, 64> ready;
++    for (auto *G : pending)
++      if (!refersToUnnamedConstant(G->getInitializer(), pending))
++        ready.push_back(G);
++    llvm::sort(ready,
++               [](auto *A, auto *B) { return A->getName() < B->getName(); });
++    std::string text;
++    for (auto *G : ready) {
++      text.clear();
++      raw_string_ostream os(text);
++      os << "align " << G->getAlign().valueOrOne().value() << " ";
++      // Print type and value together in module context. A standalone type
++      // can include an address, and a standalone function includes its body.
++      G->getInitializer()->printAsOperand(os, /*PrintType=*/true, &M);
++      SHA256 h;
++      h.update(text);
++      auto digest = h.final();
++      std::string name =
++          "anon.c." + toHex(ArrayRef<uint8_t>(digest.data(), 12), true);
++      unsigned N = NextSuffix[name]++;
++      if (N)
++        name += "." + std::to_string(N);
++      pending.erase(G);
++      progress = true;
++      if (G->getName() != name) {
++        G->setName(name);
++        if (G->getGUIDIfAssigned())
++          G->reassignGUID();
++      }
++    }
++  }
++}
++
++// Assembly text can refer to a symbol without an IR use, even for external
++// definitions that ThinLTO may later internalize. Empty barriers have no
++// such references, and their explicit operands are ordinary IR uses.
++bool hasAssemblyText(const Module &M) {
++  if (!M.getModuleInlineAsm().empty())
++    return true;
++  for (const Function &F : M)
++    for (const BasicBlock &BB : F)
++      for (const Instruction &I : BB) {
++        auto *Call = dyn_cast<CallBase>(&I);
++        if (!Call || !Call->isInlineAsm())
++          continue;
++        auto *Asm = cast<InlineAsm>(Call->getCalledOperand());
++        if (!Asm->getAsmString().empty())
++          return true;
++      }
++  return false;
++}
++
++// Source edits can shift these diagnostic offsets even for unchanged code.
++void dropAsmSrcLocs(Module &M) {
++  unsigned SrcLoc = M.getContext().getMDKindID("srcloc");
++  for (Function &F : M)
++    for (BasicBlock &BB : F)
++      for (Instruction &I : BB)
++        if (auto *Call = dyn_cast<CallBase>(&I); Call && Call->isInlineAsm())
++          I.setMetadata(SrcLoc, nullptr);
++}
++
++// Let CloneModule re-unique users of checksum-free files. Mutating the
++// original nodes can turn colliding subprogram declarations into distinct
++// nodes, which are invalid as debug attachments on declarations.
++DenseMap<DIFile *, DIFile *> checksumFreeFiles(Module &M) {
++  SmallVector<MDNode *, 256> Nodes;
++  DenseSet<MDNode *> Seen;
++  auto Add = [&](Metadata *MD) {
++    if (auto *N = dyn_cast_or_null<MDNode>(MD); N && Seen.insert(N).second)
++      Nodes.push_back(N);
++  };
++  SmallVector<std::pair<unsigned, MDNode *>, 4> MDs;
++  for (NamedMDNode &NMD : M.named_metadata())
++    for (MDNode *N : NMD.operands())
++      Add(N);
++  for (GlobalObject &GO : M.global_objects()) {
++    MDs.clear();
++    GO.getAllMetadata(MDs);
++    for (auto &KV : MDs)
++      Add(KV.second);
++  }
++  for (Function &F : M)
++    for (BasicBlock &BB : F)
++      for (Instruction &I : BB) {
++        MDs.clear();
++        I.getAllMetadata(MDs);
++        for (auto &KV : MDs)
++          Add(KV.second);
++        for (const Use &Op : I.operands())
++          if (auto *MV = dyn_cast<MetadataAsValue>(Op.get()))
++            Add(MV->getMetadata());
++        for (DbgRecord &DR : I.getDbgRecordRange()) {
++          Add(DR.getDebugLoc().getAsMDNode());
++          if (auto *DVR = dyn_cast<DbgVariableRecord>(&DR)) {
++            Add(DVR->getRawVariable());
++            Add(DVR->getRawExpression());
++          } else if (auto *DLR = dyn_cast<DbgLabelRecord>(&DR)) {
++            Add(DLR->getLabel());
++          }
++        }
++      }
++
++  // Add may grow Nodes as we visit the metadata graph.
++  DenseMap<DIFile *, DIFile *> Twins;
++  for (size_t I = 0; I < Nodes.size(); ++I) {
++    MDNode *N = Nodes[I];
++    if (auto *File = dyn_cast<DIFile>(N); File && File->getRawChecksum())
++      Twins[File] = DIFile::get(M.getContext(), File->getRawFilename(),
++                                File->getRawDirectory(), std::nullopt,
++                                File->getRawSource());
++    for (const MDOperand &Op : N->operands())
++      Add(Op.get());
++  }
++  return Twins;
++}
++
++// Both pre-link unrolling and cloning can allocate atom IDs across functions.
++// Number each (inline site, group) by first use within the cloned function
++// so unrelated edits and shard scheduling cannot shift its IDs.
++void normalizeAtoms(Function &F) {
++  ValueToValueMapTy Map;
++  for (BasicBlock &BB : F)
++    for (Instruction &I : BB) {
++      const DebugLoc &DL = I.getDebugLoc();
++      if (!DL || !DL->getAtomGroup())
++        continue;
++      Map.AtomMap.try_emplace({DL.getInlinedAt(), DL->getAtomGroup()},
++                              Map.AtomMap.size() + 1);
++      RemapSourceAtom(&I, Map);
++    }
++}
++
++bool isRegistration(const GlobalValue &GV) {
++  StringRef N = GV.getName();
++  return N == "llvm.used" || N == "llvm.compiler.used" ||
++         N == "llvm.global_ctors" || N == "llvm.global_dtors";
++}
++
++// Linker directives can pull in archive members even without an IR definition.
++bool hasStandaloneDirectives(const Module &M) {
++  for (StringRef Name : {"llvm.dependent-libraries", "llvm.linker.options"})
++    if (auto *N = M.getNamedMetadata(Name); N && N->getNumOperands())
++      return llvm::none_of(M.global_values(), [](const GlobalValue &GV) {
++        // Filtering can remove empty registration lists.
++        return !GV.isDeclaration() && !isRegistration(GV);
++      });
++  return false;
++}
++
++// Associated data must be defined in the object that emits the registration.
++// Without data, follow the function. Declarations have no owner, so use zero.
++Constant *registrationOwner(Constant *Entry) {
++  Constant *Data = Entry->getAggregateElement(2u);
++  return Data && !Data->isNullValue() ? Data : Entry->getAggregateElement(1u);
++}
++
++void filterRegistrations(Module &Part, const Module &Original, unsigned Index) {
++  auto belongsHere = [&](Constant *C) {
++    auto *GV =
++        dyn_cast_or_null<GlobalValue>(C ? C->stripPointerCasts() : nullptr);
++    if (!GV)
++      return Index == 0;
++    if (!GV->isDeclaration())
++      return true;
++    auto *Source = Original.getNamedValue(GV->getName());
++    return Index == 0 && Source && Source->isDeclaration();
++  };
++  auto filter = [&](Constant *Entry) -> Constant * {
++    return belongsHere(registrationOwner(Entry)) ? Entry : nullptr;
++  };
++  transformGlobalCtors(Part, filter);
++  transformGlobalDtors(Part, filter);
++  // The transforms can leave a zero-length array. It must not turn an
++  // otherwise empty bucket into an output or perturb unrelated pieces.
++  for (StringRef Name : {"llvm.global_ctors", "llvm.global_dtors"})
++    if (auto *List = Part.getGlobalVariable(Name);
++        List && List->hasInitializer() &&
++        !cast<ArrayType>(List->getValueType())->getNumElements())
++      List->eraseFromParent();
++  removeFromUsedLists(Part, [&](Constant *C) { return !belongsHere(C); });
++}
++
++// CloneModule keeps a declaration of every global; drop the unused ones so a
++// piece doesn't change when unrelated globals are added elsewhere.
++bool hasDefinitions(Module &M) {
++  for (auto &GV : make_early_inc_range(M.global_values())) {
++    if (!GV.isDeclaration())
++      continue;
++    GV.removeDeadConstantUsers();
++    if (GV.use_empty() && !GV.isUsedByMetadata())
++      GV.eraseFromParent();
++  }
++  return llvm::any_of(M.global_values(),
++                      [](GlobalValue &GV) { return !GV.isDeclaration(); });
++}
++
++bool writeModule(Module &M, raw_ostream &Out, bool Hash) {
++  // Input bitcode may predate GUID metadata, and filtering appending lists
++  // can introduce new globals. Preserve IDs already assigned by the producer.
++  AssignGUIDPass::runOnModule(M);
++  if (verifyModule(M, &errs()))
++    return false;
++  ProfileSummaryInfo PSI(M);
++  ModuleSummaryIndex Summary = buildModuleSummaryIndex(M, nullptr, &PSI);
++  WriteBitcodeToFile(M, Out, false, &Summary, Hash);
++  return true;
++}
++
++bool writePiece(Module &M, StringRef Path, bool Hash = true) {
++  std::error_code EC;
++  raw_fd_ostream Out(Path, EC, sys::fs::OF_None);
++  if (EC) {
++    errs() << Path << ": " << EC.message() << "\n";
++    return false;
++  }
++  return writeModule(M, Out, Hash);
++}
++
++// Tiny functions (allocator shims, accessors, thunks) are what other modules
++// import most, and an importer's backend reruns whenever the piece it imports
++// from changes. Keep them in their own pieces, away from the larger functions
++// that edits usually touch.
++constexpr unsigned kTinyInstructions = 8;
++
++// Jump consistent hash (Lamping & Veach): when the piece count changes with
++// the module's size, only ~1/n of the globals move, instead of nearly all.
++unsigned bucket(uint64_t key, unsigned n) {
++  int64_t b = -1, j = 0;
++  while (j < n) {
++    b = j;
++    key = key * 2862933555777941757ULL + 1;
++    j = int64_t((b + 1) * (double(1LL << 31) / double((key >> 33) + 1)));
++  }
++  return unsigned(b);
++}
++
++// Prefer a public definition over a compiler-generated local name. Never
++// depend on the order in which the equivalence classes were built.
++unsigned pieceOf(ArrayRef<const GlobalValue *> Group, unsigned Pieces,
++                 unsigned TinyPieces, StringRef Suffix) {
++  const GlobalValue *Root = nullptr;
++  StringRef ComdatName;
++  for (auto *GV : Group) {
++    if (isRegistration(*GV))
++      continue;
++    if (auto *C = GV->getComdat())
++      if (ComdatName.empty() || C->getName() < ComdatName)
++        ComdatName = C->getName();
++    auto Rank = [](const GlobalValue *V) {
++      return std::make_pair(V->hasLocalLinkage(), V->getName());
++    };
++    if (!Root || Rank(GV) < Rank(Root))
++      Root = GV;
++  }
++  // Growing the ordinary bucket count must not rename tiny pieces.
++  if (!ComdatName.empty())
++    return TinyPieces +
++           bucket(xxh3_64bits("comdat:" + ComdatName.str()), Pieces);
++  if (!Root)
++    return 0;
++  std::string Key = Root->getName().str();
++  if (Root->hasLocalLinkage())
++    Key = (Twine(Suffix.size()) + ":" + Suffix + Key).str();
++  if (auto *F = dyn_cast<Function>(Root);
++      TinyPieces && F && F->getInstructionCount() <= kTinyInstructions)
++    return bucket(xxh3_64bits(Key), TinyPieces);
++  return TinyPieces + bucket(xxh3_64bits(Key), Pieces);
++}
++
++// The backend reads only the definitions its index imports from each module,
++// so give it just those: an edit elsewhere in the module then leaves the slice,
++// and the backend's cache key, unchanged. Locals the imported code refers to
++// stay local, as bodiless stubs, so the importer promotes them as usual.
++bool writeSlice(const ModuleSummaryIndex &Index, StringRef Input,
++                raw_ostream &Bundle) {
++  DenseSet<GlobalValue::GUID> Wanted;
++  StringRef Name = sys::path::filename(Input);
++  for (const auto &[GUID, Info] : Index)
++    for (const auto &S : Info.getSummaryList())
++      if (S->importType() == GlobalValueSummary::Definition &&
++          sys::path::filename(S->modulePath()) == Name)
++        Wanted.insert(GUID);
++  LLVMContext Ctx;
++  auto Buf = MemoryBuffer::getFile(Input);
++  if (!Buf) {
++    errs() << Input << ": " << Buf.getError().message() << "\n";
++    return false;
++  }
++  auto Lazy = getLazyBitcodeModule((*Buf)->getMemBufferRef(), Ctx);
++  if (!Lazy) {
++    errs() << Input << ": " << toString(Lazy.takeError()) << "\n";
++    return false;
++  }
++  Module &M = **Lazy;
++  auto fail = [&](Error Err) {
++    errs() << Input << ": " << toString(std::move(Err)) << "\n";
++    return false;
++  };
++  if (auto Err = M.materializeMetadata())
++    return fail(std::move(Err));
++  DenseSet<GlobalValue *> Keep;
++  DenseMap<GlobalValue *, std::pair<GlobalValue::LinkageTypes, uint64_t>>
++      Locals;
++  for (auto &GV : M.global_values()) {
++    if (GV.hasLocalLinkage())
++      Locals[&GV] = {GV.getLinkage(), GV.getGUIDOrFallback()};
++    if (GV.isDeclaration() || !Wanted.contains(GV.getGUIDOrFallback()))
++      continue;
++    Keep.insert(&GV);
++    if (auto *GA = dyn_cast<GlobalAlias>(&GV))
++      Keep.insert(const_cast<GlobalObject *>(GA->getAliaseeObject()));
++  }
++  // Only kept bodies are read; the rest are dropped unparsed.
++  for (auto *GV : Keep)
++    if (auto Err = GV->materialize())
++      return fail(std::move(Err));
++  for (auto &Var : M.globals()) {
++    if (!Var.isDeclaration() && !Var.hasAppendingLinkage() &&
++        !Keep.contains(&Var)) {
++      Var.setInitializer(nullptr);
++      Var.setComdat(nullptr);
++      Var.setLinkage(GlobalValue::ExternalLinkage);
++    }
++  }
++  for (auto &F : M)
++    if (!F.isDeclaration() && !Keep.contains(&F)) {
++      F.deleteBody();
++      F.setComdat(nullptr);
++    }
++  // Finish reading before erasing anything: the reader's last step maps its
++  // value list to GUIDs, and erased values would leave holes in it.
++  if (auto Err = M.materializeAll())
++    return fail(std::move(Err));
++  for (auto &Var : make_early_inc_range(M.globals()))
++    if (Var.hasAppendingLinkage())
++      Var.eraseFromParent();
++  for (auto &GA : make_early_inc_range(M.aliases())) {
++    if (Keep.contains(&GA))
++      continue;
++    GlobalValue *Decl;
++    if (auto *FTy = dyn_cast<FunctionType>(GA.getValueType()))
++      Decl = Function::Create(FTy, GlobalValue::ExternalLinkage,
++                              GA.getAddressSpace(), "", &M);
++    else
++      Decl = new GlobalVariable(M, GA.getValueType(), false,
++                                GlobalValue::ExternalLinkage, nullptr, "");
++    Decl->takeName(&GA);
++    if (GA.hasLocalLinkage())
++      Locals[Decl] = Locals.lookup(&GA);
++    Locals.erase(&GA);
++    GA.replaceAllUsesWith(Decl);
++    GA.eraseFromParent();
++  }
++  hasDefinitions(M);
++  Type *I64 = Type::getInt64Ty(Ctx);
++  for (auto &GV : M.global_values()) {
++    auto It = Locals.find(&GV);
++    if (!GV.isDeclaration() || It == Locals.end())
++      continue;
++    GV.setLinkage(It->second.first);
++    GV.setVisibility(GlobalValue::DefaultVisibility);
++    if (auto *F = dyn_cast<Function>(&GV)) {
++      F->setPersonalityFn(nullptr);
++      new UnreachableInst(Ctx, BasicBlock::Create(Ctx, "", F));
++    } else if (auto *Var = dyn_cast<GlobalVariable>(&GV)) {
++      Var->setInitializer(Constant::getNullValue(Var->getValueType()));
++    } else {
++      continue;
++    }
++    cast<GlobalObject>(GV).setMetadata(
++        "guid",
++        MDNode::get(Ctx, {ConstantAsMetadata::get(
++                             ConstantInt::get(I64, It->second.second))}));
++  }
++  SmallVector<char, 0> Bitcode;
++  raw_svector_ostream Out(Bitcode);
++  if (!writeModule(M, Out, /*Hash=*/false))
++    return false;
++  Bundle << Name << ' ' << Bitcode.size() << '\n' << Out.str();
++  return true;
++}
++
++} // namespace
++
++static void usage(StringRef Tool) {
++  errs()
++      << "usage: " << Tool
++      << " [options] <input.bc>\n"
++         "  -o <prefix>            write pieces to <prefix><i>.bc "
++         "(required)\n"
++         "  --pieces=<n>           pieces for ordinary globals (default 16; "
++         "0 re-emits the module)\n"
++         "  --tiny-pieces=<n>      extra pieces for functions of at most "
++      << kTinyInstructions
++      << " instructions (default 64; 0 disables)\n"
++         "  --local-suffix=<s>     placement key for local groups; "
++         "must be unique per input module (required with --pieces > 0)\n"
++         "  --shard=<i>/<n>        write only pieces with index % n == i\n"
++         "  --drop-file-checksums  omit source checksums from split pieces\n"
++         "  --drop-asm-srcloc      omit inline asm !srcloc from split pieces\n"
++         "  --stable-ids           name each piece's source file after its\n"
++         "                         placement key and omit module hashes\n"
++         "  --import-slice=<index> write to <prefix> a bundle of every input,\n"
++         "                         each as \"<name> <size>\\n<bitcode>\" and\n"
++         "                         keeping only what <index> imports from it\n";
++}
++
++static bool parseUnsigned(StringRef Tool, StringRef Flag, StringRef Value,
++                          unsigned &Out) {
++  if (!Value.getAsInteger(10, Out))
++    return true;
++  errs() << Tool << ": invalid value for " << Flag << ": '" << Value << "'\n";
++  return false;
++}
++
++int llvm_split_stable_main(int argc, char **argv, const llvm::ToolContext &) {
++  StringRef Tool = sys::path::filename(argv[0]);
++  unsigned pieces = 16, tinyPieces = 64;
++  // Several processes can split one module, each writing every shards-th piece.
++  unsigned shard = 0, shards = 1;
++  std::string suffix, prefix, input, sliceIndex;
++  std::vector<std::string> sliceInputs;
++  bool dropChecksums = false, dropSrcLoc = false, stableIds = false;
++  for (int i = 1; i < argc; ++i) {
++    StringRef arg = argv[i];
++    if (arg == "-h" || arg == "--help") {
++      usage(Tool);
++      return 0;
++    }
++    if (arg == "-o" && i + 1 < argc) {
++      prefix = argv[++i];
++    } else if (arg.consume_front("--pieces=")) {
++      if (!parseUnsigned(Tool, "--pieces", arg, pieces))
++        return 2;
++    } else if (arg.consume_front("--tiny-pieces=")) {
++      if (!parseUnsigned(Tool, "--tiny-pieces", arg, tinyPieces))
++        return 2;
++    } else if (arg.consume_front("--local-suffix=")) {
++      suffix = arg.str();
++    } else if (arg == "--drop-file-checksums") {
++      dropChecksums = true;
++    } else if (arg == "--drop-asm-srcloc") {
++      dropSrcLoc = true;
++    } else if (arg == "--stable-ids") {
++      stableIds = true;
++    } else if (arg.consume_front("--import-slice=")) {
++      sliceIndex = arg.str();
++    } else if (arg.consume_front("--shard=")) {
++      auto [a, b] = arg.split('/');
++      if (!parseUnsigned(Tool, "--shard", a, shard) ||
++          !parseUnsigned(Tool, "--shard", b, shards) || shards == 0 ||
++          shard >= shards)
++        return 2;
++    } else if (arg.starts_with("-") && arg != "-") {
++      errs() << Tool << ": unknown argument '" << arg << "'\n";
++      usage(Tool);
++      return 2;
++    } else if (!sliceIndex.empty()) {
++      sliceInputs.push_back(arg.str());
++    } else if (input.empty()) {
++      input = arg.str();
++    } else {
++      errs() << Tool << ": more than one input\n";
++      return 2;
++    }
++  }
++  if (!sliceIndex.empty()) {
++    if (prefix.empty()) {
++      usage(Tool);
++      return 2;
++    }
++    auto Index = getModuleSummaryIndexForFile(sliceIndex);
++    if (!Index) {
++      errs() << sliceIndex << ": " << toString(Index.takeError()) << "\n";
++      return 1;
++    }
++    // Sorted by name so the bundle doesn't depend on argument order.
++    llvm::sort(sliceInputs, [](const std::string &A, const std::string &B) {
++      return sys::path::filename(A) < sys::path::filename(B);
++    });
++    std::error_code EC;
++    raw_fd_ostream Bundle(prefix, EC, sys::fs::OF_None);
++    if (EC) {
++      errs() << prefix << ": " << EC.message() << "\n";
++      return 1;
++    }
++    for (const std::string &In : sliceInputs)
++      if (!writeSlice(**Index, In, Bundle))
++        return 1;
++    return 0;
++  }
++  if (input.empty() || prefix.empty() || (pieces && suffix.empty()) ||
++      (pieces && tinyPieces > UINT_MAX - pieces)) {
++    usage(Tool);
++    return 2;
++  }
++
++  LLVMContext ctx;
++  auto buf = MemoryBuffer::getFileOrSTDIN(input);
++  if (!buf) {
++    errs() << input << ": " << buf.getError().message() << "\n";
++    return 1;
++  }
++  auto mod = parseBitcodeFile(**buf, ctx);
++  if (!mod) {
++    errs() << input << ": " << toString(mod.takeError()) << "\n";
++    return 1;
++  }
++  Module &M = **mod;
++  bool Asm = hasAssemblyText(M);
++  // Assembly may define symbols or refer to symbols by name.
++  // Give the intact module to a single shard, including in re-emit mode.
++  if (pieces == 0 || Asm || hasStandaloneDirectives(M)) {
++    if (shard != 0)
++      return 0;
++    if (Asm) {
++      InitializeAllTargetInfos();
++      InitializeAllTargetMCs();
++      InitializeAllAsmParsers();
++    }
++    return writePiece(M, prefix + "0.bc", !stableIds) ? 0 : 1;
++  }
++  // Verification can lazily register these kinds. The bitcode writer
++  // serializes every kind in the context, so a data-only piece would otherwise
++  // depend on whether this shard already processed a function.
++  ctx.getMDKindID("reqd_work_group_size");
++  ctx.getMDKindID("amdgpu.expected.active.lanes");
++  if (dropSrcLoc)
++    dropAsmSrcLocs(M);
++  DenseMap<DIFile *, DIFile *> Files;
++  if (dropChecksums)
++    Files = checksumFreeFiles(M);
++  nameConstantsByContent(M);
++
++  EquivalenceClasses<const GlobalValue *> Groups;
++  collectSplitModuleGroups(M, Groups);
++  for (auto &GV : M.global_values())
++    if (!GV.isDeclaration())
++      Groups.insert(&GV);
++
++  // A local constructor needs to stay callable from the associated data's
++  // piece even when their only common user is an appending array.
++  for (StringRef Name : {"llvm.global_ctors", "llvm.global_dtors"}) {
++    auto *List = M.getGlobalVariable(Name);
++    if (!List || !List->hasInitializer())
++      continue;
++    for (auto &Op : List->getInitializer()->operands()) {
++      auto *Entry = cast<Constant>(Op.get());
++      auto *Fn = dyn_cast<GlobalValue>(
++          Entry->getAggregateElement(1u)->stripPointerCasts());
++      auto *Owner =
++          dyn_cast<GlobalValue>(registrationOwner(Entry)->stripPointerCasts());
++      if (Fn && Owner && Fn->hasLocalLinkage() && !Owner->isDeclaration())
++        Groups.unionSets(Fn, Owner);
++    }
++  }
++
++  DenseMap<const GlobalValue *, unsigned> piece;
++  std::set<unsigned> used;
++  for (const auto &Group : Groups) {
++    if (!Group->isLeader())
++      continue;
++    SmallVector<const GlobalValue *> Members(Groups.findLeader(*Group),
++                                             Groups.member_end());
++    unsigned Index = pieceOf(Members, pieces, tinyPieces, suffix);
++    for (auto *GV : Members) {
++      piece[GV] = Index;
++      used.insert(isRegistration(*GV) ? 0 : Index);
++    }
++  }
++  int status = 0;
++  // Each clone walks the whole module, so skip pieces with no definitions.
++  for (unsigned i : used) {
++    if (i % shards != shard)
++      continue;
++    ValueToValueMapTy vmap;
++    for (auto [File, Replacement] : Files)
++      vmap.MD()[File].reset(Replacement);
++    std::unique_ptr<Module> part =
++        CloneModule(M, vmap, [&](const GlobalValue *GV) {
++          return isRegistration(*GV) || piece.lookup(GV) == i;
++        });
++    filterRegistrations(*part, M, i);
++    if (!hasDefinitions(*part))
++      continue;
++    for (Function &F : *part)
++      if (!F.isDeclaration())
++        normalizeAtoms(F);
++    std::string name = prefix + std::to_string(i) + ".bc";
++    part->setModuleIdentifier(sys::path::filename(name));
++    if (stableIds) {
++      // ThinLTO names promoted locals after the source file, so it must be
++      // unique; GUIDs keep the original name.
++      AssignGUIDPass::runOnModule(*part);
++      part->setSourceFileName((suffix + "." + Twine(i)).str());
++    }
++    if (!writePiece(*part, name, !stableIds))
++      status = 1;
++  }
++  return status;
++}

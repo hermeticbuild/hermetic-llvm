@@ -44,6 +44,7 @@ TOOLCHAIN_BINARIES = [
     "llvm-readobj",
     "llvm-readtapi",
     "llvm-size",
+    "llvm-split-stable",
     "llvm-strip",
     "llvm-symbolizer",
     "llvm-windres",
