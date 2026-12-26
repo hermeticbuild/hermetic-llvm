@@ -145,6 +145,63 @@ If you need finer control, register individual toolchain targets. You can list t
 bazel query 'kind("^toolchain rule$", @llvm//toolchain:all)'
 ```
 
+### External linkers for Linux
+
+The root module can select a self-contained, GNU-compatible linker for Linux
+targets built with prebuilt Clang. For example, to opt into mold on Linux
+workers, replace the Quick Start's `register_toolchains("@llvm//toolchain:all")`
+in `MODULE.bazel` with the following block.
+
+```starlark
+bazel_dep(name = "bazel_skylib", version = "1.9.0")
+bazel_dep(name = "mold", version = "2.42.1")
+bazel_dep(name = "platforms", version = "1.1.0")
+
+toolchain = use_extension("@llvm//extensions:toolchain.bzl", "toolchain")
+toolchain.linker(
+    executable = "@mold//:mold",
+    exec_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = ["@platforms//os:linux"],
+    target_settings = ["//build:use_mold"],
+)
+use_repo(toolchain, "llvm_toolchains")
+register_toolchains("@llvm_toolchains//:all")
+```
+
+In `build/BUILD.bazel`, define the selection policy. This example uses
+`bazel_skylib` and enables mold with `--//build:mold`.
+
+```starlark
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+
+bool_flag(
+    name = "mold",
+    build_setting_default = False,
+    scope = "universal",
+)
+
+config_setting(
+    name = "use_mold",
+    flag_values = {":mold": "true"},
+    visibility = ["//visibility:public"],
+)
+```
+
+Universal scope lets ordinary execution tools use mold too. Omit
+`target_settings` to use the linker whenever the platforms match. Tags are
+tried in declaration order, so put narrower matches first. For a native-only
+linker, constrain both the execution and target CPUs. If workers with the
+same OS and CPU use different libc implementations, include the required
+libc in `exec_compatible_with`. These constraints narrow the platforms
+registered through `toolchain.exec` and `toolchain.target`.
+
+Clang invokes the executable via `--ld-path` for executable and shared library
+links. LLD handles unmatched configurations, the linker's own build and its
+tools, LLVM bootstrap, runtime construction, CFI and the `thin_lto` feature.
+Check that your linker supports the target ABI and link options. For example,
+mold 2.42.1 can require explicit `-ldl -pthread` when linking libunwind against
+glibc 2.28 because it ignores the archive's `.deplibs` entries.
+
 ### Linux UAPI header defaults
 
 Linux headers default to a version compatible with the target libc. A root

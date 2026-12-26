@@ -8,6 +8,7 @@ bootstrap_transition = transition(
     implementation = lambda settings, attr: FDO_RESETS | {
         # we are compiling runtimes without any kind of other dependencies
         "//toolchain:runtime_stage": "stage0",
+        "//toolchain:builtin_linker_only": True,
         # Stage0 objects (crtbegin/crtend) are linked into every binary and
         # shared library, so user flags must never leak into them. In
         # particular -fsanitize-coverage would give each shared object its own
@@ -52,6 +53,7 @@ bootstrap_transition = transition(
     inputs = [],
     outputs = FDO_RESETS.keys() + [
         "//toolchain:runtime_stage",
+        "//toolchain:builtin_linker_only",
         "//command_line_option:copt",
         "//command_line_option:cxxopt",
         "//command_line_option:conlyopt",

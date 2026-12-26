@@ -1,5 +1,7 @@
 load("//platforms:common.bzl", "SUPPORTED_EXECS", "SUPPORTED_TARGETS")
 
+_PLATFORMS_REPO = Label("@platforms//:incompatible").repo_name
+
 _PLATFORMS_TEMPLATE = """\
 _EXECS = [
     {execs}
@@ -14,7 +16,7 @@ _BUILD_TEMPLATE = """\
 load("@llvm//toolchain:declare_toolchains.bzl", "declare_cc_toolchains", "declare_toolchains")
 
 {platforms}
-declare_cc_toolchains(execs = _EXECS)
+declare_cc_toolchains(execs = _EXECS, _linkers = {linkers})
 declare_toolchains(execs = _EXECS, targets = _TARGETS)
 """
 
@@ -46,11 +48,48 @@ def _validate_platform_pair(kind, platform, supported):
     if platform not in supported:
         fail("Unsupported {} platform {}".format(kind, platform))
 
+def _constrain_platforms(platforms, constraints):
+    # Each registration already supplies an OS and CPU. Intersect those axes
+    # here so Bazel never sees two values of the same constraint setting.
+    extra = []
+    for constraint in constraints:
+        if constraint.repo_name == _PLATFORMS_REPO and constraint.package == "os":
+            system = "macos" if constraint.name == "osx" else constraint.name
+            platforms = [(os, cpu) for os, cpu in platforms if os == system]
+        elif constraint.repo_name == _PLATFORMS_REPO and constraint.package == "cpu":
+            arch = "aarch64" if constraint.name == "arm64" else constraint.name
+            platforms = [(os, cpu) for os, cpu in platforms if cpu == arch]
+        else:
+            extra.append(str(constraint))
+    return platforms, extra
+
+def _linker_config(tag, execs, targets):
+    execs, exec_constraints = _constrain_platforms(execs, tag.exec_compatible_with)
+    targets, target_constraints = _constrain_platforms(targets, tag.target_compatible_with)
+    targets = [(os, cpu) for os, cpu in targets if os == "linux"]
+    if not execs:
+        fail("No registered execution platform matches the constraints for linker {}".format(tag.executable))
+    if not targets:
+        fail("No registered Linux target matches the constraints for linker {}".format(tag.executable))
+
+    # Keep canonical labels when crossing into the generated repository.
+    return dict(
+        executable = str(tag.executable),
+        execs = execs,
+        exec_compatible_with = exec_constraints,
+        targets = targets,
+        target_compatible_with = target_constraints,
+        target_settings = [str(setting) for setting in tag.target_settings],
+    )
+
 def _toolchain_impl(mctx):
     execs = []
     targets = []
+    linkers = []
 
     for module in mctx.modules:
+        if module.is_root:
+            linkers = module.tags.linker
         for exec in module.tags.exec:
             platform = (exec.os, exec.arch)
             _validate_platform_pair("exec", platform, SUPPORTED_EXECS)
@@ -72,7 +111,10 @@ def _toolchain_impl(mctx):
     )
     _toolchains_repository(
         name = "llvm_toolchains",
-        build_file_content = _BUILD_TEMPLATE.format(platforms = platforms),
+        build_file_content = _BUILD_TEMPLATE.format(
+            platforms = platforms,
+            linkers = repr([_linker_config(tag, execs, targets) for tag in linkers]),
+        ),
         bootstrap_build_file_content = _BOOTSTRAP_BUILD_TEMPLATE.format(platforms = platforms),
     )
 
@@ -121,11 +163,22 @@ _target_platform_tag = tag_class(
     },
 )
 
+_linker_tag = tag_class(
+    doc = "Use an external linker for matching Linux targets with prebuilt Clang. Only root module tags take effect.",
+    attrs = {
+        "executable": attr.label(mandatory = True, doc = "Self-contained linker executable for the execution platform."),
+        "exec_compatible_with": attr.label_list(doc = "Constraints on the platform running the linker."),
+        "target_compatible_with": attr.label_list(doc = "Constraints on the platform the linker produces binaries for."),
+        "target_settings": attr.label_list(doc = "Configuration settings that must all match to select this linker."),
+    },
+)
+
 toolchain = module_extension(
     implementation = _toolchain_impl,
     doc = "Generates LLVM toolchains for the requested target/exec platform pairs.",
     tag_classes = {
         "target": _target_platform_tag,
         "exec": _exec_platform_tag,
+        "linker": _linker_tag,
     },
 )

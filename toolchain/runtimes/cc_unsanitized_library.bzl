@@ -42,6 +42,7 @@ def _reset_sanitizers_impl(settings, attr):
         # we are compiling sanitizers, so we want all runtimes except sanitizers.
         # TODO(cerisier): Should this be exressed with a dedicated stage ?
         "//toolchain:runtime_stage": "complete",
+        "//toolchain:builtin_linker_only": True,
     }
 
 _reset_sanitizers = transition(
@@ -88,6 +89,7 @@ _reset_sanitizers = transition(
         "//config:host_lsan",
         "//config:host_xray",
         "//toolchain:runtime_stage",
+        "//toolchain:builtin_linker_only",
     ],
 )
 

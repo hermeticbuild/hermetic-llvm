@@ -30,6 +30,11 @@ use_repo(musl, "musl_libc")
 
 # Register toolchains through the scoped repo to ensure this codepath works.
 llvm_toolchains = use_extension("@llvm//extensions:toolchain.bzl", "toolchain")
+llvm_toolchains.linker(
+    executable = "//external_linker:linker",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_settings = ["//external_linker:selected"],
+)
 use_repo(llvm_toolchains, "llvm_toolchains")
 
 register_toolchains("@llvm_toolchains//:all")

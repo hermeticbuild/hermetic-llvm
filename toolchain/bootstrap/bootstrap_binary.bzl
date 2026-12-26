@@ -35,6 +35,7 @@ def _bootstrap_transition_impl(settings, attr):
     transition_settings = {
         # we are compiling final programs, so we want all runtimes.
         "//toolchain:runtime_stage": "complete",
+        "//toolchain:builtin_linker_only": True,
         "//toolchain:bootstrap_stage": bootstrap_stage,
         "//command_line_option:compilation_mode": "opt",
         "//command_line_option:features": _append_unique(features, _LLVM_TOOL_FEATURES + ["thin_lto"]) if source_backed else features,
@@ -69,6 +70,7 @@ bootstrap_transition = transition(
         "//command_line_option:features",
         "//command_line_option:platforms",
         "//toolchain:runtime_stage",
+        "//toolchain:builtin_linker_only",
         "//toolchain:bootstrap_stage",
         "@llvm-project//llvm:driver-tools",
     ] + SANITIZER_FLAGS,
