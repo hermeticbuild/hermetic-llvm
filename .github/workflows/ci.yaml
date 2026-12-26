@@ -156,7 +156,19 @@ jobs:
             //header_order:all_precedence \
             //header_order:all_libcxx_c_wrappers \
             //header_order:all_external_builtin_precedence \
+            //header_order:all_tgmath \
             //header_order:search_tests
+
+          # Copy the resource directory in a local sandbox, where directory
+          # inputs are symlinks (#812). no-remote also changes the action key,
+          # so an earlier remote copy cannot satisfy it.
+          bazel \
+            --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
+            --bazelrc=.bazelrc \
+            build \
+            --strategy=CopyToDirectory=sandboxed \
+            --modify_execution_info=CopyToDirectory=+no-remote \
+            //:compile_in_link
 
       - name: bazel coverage e2e (lcov)
         if: matrix.folder == 'e2e/rules_cc' && matrix.bazel_version != '8.x'
