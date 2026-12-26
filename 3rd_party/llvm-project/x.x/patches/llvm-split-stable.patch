@@ -109,20 +109,21 @@ index 8e70902c4dac269af9e2d8fe3c8b7f3fb1770a94..259186f6c81ae4d047504644a4c21c01
    // each.
 diff --git a/llvm/test/tools/llvm-split-stable/asm-srcloc.ll b/llvm/test/tools/llvm-split-stable/asm-srcloc.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..c69bb511c32f199739aa369ebb33312099842097
+index 0000000000000000000000000000000000000000..81602cf472784ea69626ba828417aae8f8cec250
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/asm-srcloc.ll
-@@ -0,0 +1,21 @@
-+; RUN: opt -module-summary %s -o %t.bc
-+; RUN: sed 's/i64 1234/i64 5678/' %s | opt -module-summary -o %t.shift.bc
-+; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u --drop-asm-srcloc %t.bc -o %t.drop
-+; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u --drop-asm-srcloc %t.shift.bc -o %t.shift
-+; RUN: diff %t.drop0.bc %t.shift0.bc
-+; RUN: llvm-dis %t.drop0.bc -o - | FileCheck %s --implicit-check-not='!srcloc'
-+; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t.bc -o %t.keep
-+; RUN: llvm-dis %t.keep0.bc -o - | FileCheck %s --check-prefix=KEEP
-+; RUN: llvm-split-stable --pieces=0 --drop-asm-srcloc %t.bc -o %t.copy
-+; RUN: llvm-dis %t.copy0.bc -o - | FileCheck %s --check-prefix=KEEP
+@@ -0,0 +1,22 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: sed 's/i64 1234/i64 5678/' %s | opt -module-summary -o %t/shift.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u --drop-asm-srcloc %t/input.bc -o %t/drop
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u --drop-asm-srcloc %t/shift.bc -o %t/shift
++; RUN: diff %t/drop0.bc %t/shift0.bc
++; RUN: llvm-dis %t/drop0.bc -o - | FileCheck %s --implicit-check-not='!srcloc'
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t/input.bc -o %t/keep
++; RUN: llvm-dis %t/keep0.bc -o - | FileCheck %s --check-prefix=KEEP
++; RUN: llvm-split-stable --pieces=0 --drop-asm-srcloc %t/input.bc -o %t/copy
++; RUN: llvm-dis %t/copy0.bc -o - | FileCheck %s --check-prefix=KEEP
 +
 +; Moving the barrier in the source changes only its diagnostic offset.
 +; CHECK: call void asm sideeffect "", "~{memory}"(){{$}}
@@ -162,17 +163,18 @@ index 0000000000000000000000000000000000000000..4b72b023c38c3ce7bba11cd81867bf1e
 +module asm "entry: ret"
 diff --git a/llvm/test/tools/llvm-split-stable/callback.ll b/llvm/test/tools/llvm-split-stable/callback.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..efd20ec4ea48302777b316bc67534b63819e1add
+index 0000000000000000000000000000000000000000..9e8bf1dffc26ea555365c158b80f9e00f6630b29
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/callback.ll
-@@ -0,0 +1,14 @@
-+; RUN: opt -module-summary %s -o %t.before.bc
-+; RUN: sed 's/ret i32 11/ret i32 12/' %s | opt -module-summary -o %t.after.bc
-+; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.before.bc -o %t.before
-+; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.after.bc -o %t.after
-+; RUN: llvm-dis %t.after0.bc -o - | FileCheck %s --check-prefix=BODY
-+; RUN: llvm-dis %t.before1.bc -o - | FileCheck %s --check-prefix=REF
-+; RUN: diff %t.before1.bc %t.after1.bc
+@@ -0,0 +1,15 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/before.bc
++; RUN: sed 's/ret i32 11/ret i32 12/' %s | opt -module-summary -o %t/after.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/before.bc -o %t/before
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/after.bc -o %t/after
++; RUN: llvm-dis %t/after0.bc -o - | FileCheck %s --check-prefix=BODY
++; RUN: llvm-dis %t/before1.bc -o - | FileCheck %s --check-prefix=REF
++; RUN: diff %t/before1.bc %t/after1.bc
 +
 +; BODY: ret i32 12
 +; REF: @anon.c.{{[0-9a-f]+}} = internal unnamed_addr constant ptr @callback
@@ -182,13 +184,14 @@ index 0000000000000000000000000000000000000000..efd20ec4ea48302777b316bc67534b63
 +define i32 @callback() { ret i32 11 }
 diff --git a/llvm/test/tools/llvm-split-stable/constants.ll b/llvm/test/tools/llvm-split-stable/constants.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..e9d4b47ace85993e06d9238ddecaedbb0f9ac1e7
+index 0000000000000000000000000000000000000000..e49facbafebd056ab7bfbded496c024da1173d16
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/constants.ll
-@@ -0,0 +1,29 @@
-+; RUN: opt -module-summary %s -o %t.bc
-+; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t.bc -o %t.part
-+; RUN: llvm-dis %t.part0.bc -o - | FileCheck %s
+@@ -0,0 +1,30 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t/input.bc -o %t/part
++; RUN: llvm-dis %t/part0.bc -o - | FileCheck %s
 +
 +; Equal initializers do not make TLS or type metadata interchangeable.
 +; CHECK-DAG: @anon.c.{{[0-9a-f]+}} = internal unnamed_addr constant i32 42
@@ -217,13 +220,14 @@ index 0000000000000000000000000000000000000000..e9d4b47ace85993e06d9238ddecaedbb
 +!1 = !{i64 0, !"B"}
 diff --git a/llvm/test/tools/llvm-split-stable/duplicate-names.ll b/llvm/test/tools/llvm-split-stable/duplicate-names.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..1035c5bef71e01ec499bc9149b3b57356f9c25e4
+index 0000000000000000000000000000000000000000..9d1abc01164bf7be570f74e4c7b5ed23a16a63da
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/duplicate-names.ll
-@@ -0,0 +1,16 @@
-+; RUN: opt -module-summary %s -o %t.bc
-+; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t.bc -o %t.part
-+; RUN: llvm-dis %t.part0.bc -o - | FileCheck %s
+@@ -0,0 +1,17 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t/input.bc -o %t/part
++; RUN: llvm-dis %t/part0.bc -o - | FileCheck %s
 +
 +; A second pair of identical constants must not consume the first pair's
 +; suffix. Both pairs start at .1, regardless of the order of their hashes.
@@ -289,14 +293,15 @@ index 0000000000000000000000000000000000000000..f983db841ee4db57f632ad15ebad9d9f
 +!10 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
 diff --git a/llvm/test/tools/llvm-split-stable/groups.ll b/llvm/test/tools/llvm-split-stable/groups.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..6d288d5364fd87f5ee498877b40d82436810ebf5
+index 0000000000000000000000000000000000000000..62b28adb5cce5538b2c6c7699cb4dcc1db49152b
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/groups.ll
-@@ -0,0 +1,29 @@
-+; RUN: opt -module-summary %s -o %t.bc
-+; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.bc -o %t.part
-+; RUN: llvm-dis %t.part1.bc -o - | FileCheck %s --check-prefix=DATA
-+; RUN: llvm-dis %t.part0.bc -o - | FileCheck %s --check-prefix=CODE
+@@ -0,0 +1,30 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/input.bc -o %t/part
++; RUN: llvm-dis %t/part1.bc -o - | FileCheck %s --check-prefix=DATA
++; RUN: llvm-dis %t/part0.bc -o - | FileCheck %s --check-prefix=CODE
 +
 +; The offset alias and both ifuncs have non-function names as group
 +; representatives. Their definitions must stay together in the data bucket.
@@ -324,12 +329,12 @@ index 0000000000000000000000000000000000000000..6d288d5364fd87f5ee498877b40d8243
 +}
 diff --git a/llvm/test/tools/llvm-split-stable/importer-stability.ll b/llvm/test/tools/llvm-split-stable/importer-stability.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..81dce17fcce730b742154a3660c9048096680e2a
+index 0000000000000000000000000000000000000000..cc4a0383c597979c44e44c75c5d7e96b2355437f
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/importer-stability.ll
 @@ -0,0 +1,49 @@
 +; REQUIRES: x86-registered-target
-+; RUN: split-file %s %t
++; RUN: rm -rf %t && split-file %s %t
 +; RUN: cd %t
 +; RUN: opt -module-summary -module-hash client.ll -o client.bc
 +; RUN: opt -module-summary input.ll -o input.bc
@@ -379,12 +384,12 @@ index 0000000000000000000000000000000000000000..81dce17fcce730b742154a3660c90480
 +}
 diff --git a/llvm/test/tools/llvm-split-stable/inline-asm.ll b/llvm/test/tools/llvm-split-stable/inline-asm.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..f00ede8236c09f05acab967a1036202709fc946d
+index 0000000000000000000000000000000000000000..1d438747022dcf20a0f33b73d1cf08a66a46f269
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/inline-asm.ll
 @@ -0,0 +1,55 @@
 +; REQUIRES: x86-registered-target
-+; RUN: split-file %s %t
++; RUN: rm -rf %t && split-file %s %t
 +; RUN: opt -module-summary %t/barrier.ll -o %t/barrier.bc
 +; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/barrier.bc -o %t/split
 +; RUN: llvm-dis %t/split0.bc -o - | FileCheck %s --check-prefix=TINY --implicit-check-not=@data
@@ -440,11 +445,11 @@ index 0000000000000000000000000000000000000000..f00ede8236c09f05acab967a10362027
 +}
 diff --git a/llvm/test/tools/llvm-split-stable/linker-directives.ll b/llvm/test/tools/llvm-split-stable/linker-directives.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..7c3edecbcd37034263314347ae2c336729ced2aa
+index 0000000000000000000000000000000000000000..a3090d430c303b7849e6046786b4855e5b91640c
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/linker-directives.ll
 @@ -0,0 +1,30 @@
-+; RUN: split-file %s %t
++; RUN: rm -rf %t && split-file %s %t
 +; RUN: llvm-as %t/lib.ll -o %t/lib.bc
 +; RUN: echo untouched > %t/lib0.bc
 +; RUN: llvm-split-stable --shard=1/2 --local-suffix=u %t/lib.bc -o %t/lib
@@ -476,13 +481,14 @@ index 0000000000000000000000000000000000000000..7c3edecbcd37034263314347ae2c3367
 +source_filename = "empty.c"
 diff --git a/llvm/test/tools/llvm-split-stable/metadata.ll b/llvm/test/tools/llvm-split-stable/metadata.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..e27a6890eae2bb5d7f6a2d868f24987b8ad616bc
+index 0000000000000000000000000000000000000000..bf6387fc069ba4dd99acdc5d097a873463b72f69
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/metadata.ll
-@@ -0,0 +1,33 @@
-+; RUN: opt -module-summary %s -o %t.bc
-+; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.bc -o %t.part
-+; RUN: llvm-dis %t.part0.bc -o - | FileCheck %s
+@@ -0,0 +1,34 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/input.bc -o %t/part
++; RUN: llvm-dis %t/part0.bc -o - | FileCheck %s
 +
 +; The callee lives in the ordinary bucket. Its declaration in the tiny
 +; bucket is only referenced from metadata and must survive pruning.
@@ -541,14 +547,15 @@ index 0000000000000000000000000000000000000000..b50137709eefc78190f714058cd61b30
 +}
 diff --git a/llvm/test/tools/llvm-split-stable/registrations.ll b/llvm/test/tools/llvm-split-stable/registrations.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..913939f49811feb8a48425790446a4eeff98d0c8
+index 0000000000000000000000000000000000000000..6baa61c8fd219068d32f45a201cc7eb1343b2f5f
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/registrations.ll
-@@ -0,0 +1,31 @@
-+; RUN: opt -module-summary %s -o %t.bc
-+; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.bc -o %t.part
-+; RUN: llvm-dis %t.part1.bc -o - | FileCheck %s --check-prefix=DATA
-+; RUN: llvm-dis %t.part0.bc -o - | FileCheck %s --check-prefix=CODE
+@@ -0,0 +1,32 @@
++; RUN: rm -rf %t && mkdir %t
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/input.bc -o %t/part
++; RUN: llvm-dis %t/part1.bc -o - | FileCheck %s --check-prefix=DATA
++; RUN: llvm-dis %t/part0.bc -o - | FileCheck %s --check-prefix=CODE
 +
 +; A ctor entry with associated data belongs to the data's object even
 +; when the ctor function lives elsewhere. An unassociated entry follows
@@ -576,13 +583,35 @@ index 0000000000000000000000000000000000000000..913939f49811feb8a48425790446a4ee
 +define void @init() { store i32 42, ptr @state ret void }
 +define internal void @other() { ret void }
 +define void @fini() { ret void }
+diff --git a/llvm/test/tools/llvm-split-stable/shard-metadata.ll b/llvm/test/tools/llvm-split-stable/shard-metadata.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..3593f5d8122333d588eead642ddd11c2e0994448
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/shard-metadata.ll
+@@ -0,0 +1,16 @@
++; RUN: rm -rf %t && mkdir %t
++; Assemble without verification so the input does not already carry the kind.
++; RUN: llvm-as -disable-verify %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/input.bc -o %t/all
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u --shard=1/2 %t/input.bc -o %t/shard
++; RUN: diff %t/all1.bc %t/shard1.bc
++
++; Verifying an ordinary load can register a metadata kind even on x86.
++; Skipping that function on shard one must not change the data piece.
++target triple = "x86_64-unknown-linux-gnu"
++@answer = constant i32 42
++define i32 @read_i32(ptr %p) {
++  %x = load i32, ptr %p, !nontemporal !0
++  ret i32 %x
++}
++!0 = !{i32 1}
 diff --git a/llvm/test/tools/llvm-split-stable/stability.ll b/llvm/test/tools/llvm-split-stable/stability.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..ddb68b7aab9478214e444033bbdf714a376f1677
+index 0000000000000000000000000000000000000000..bcfab708fb3b4a4294d0ccc72ecabb71ec433700
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/stability.ll
 @@ -0,0 +1,35 @@
-+; RUN: split-file %s %t
++; RUN: rm -rf %t && split-file %s %t
 +; RUN: opt -module-summary %t/before.ll -o %t/before.bc
 +; RUN: opt -module-summary %t/after.ll -o %t/after.bc
 +; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/before.bc -o %t/before
@@ -619,11 +648,11 @@ index 0000000000000000000000000000000000000000..ddb68b7aab9478214e444033bbdf714a
 +}
 diff --git a/llvm/test/tools/llvm-split-stable/string-insertion.ll b/llvm/test/tools/llvm-split-stable/string-insertion.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..89b7e3437f8d50db85883b8dbf5c78da0a1f03bf
+index 0000000000000000000000000000000000000000..2faa2f296a0ece41a8d7809b7b38b55f1648d0a0
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/string-insertion.ll
 @@ -0,0 +1,26 @@
-+; RUN: split-file %s %t
++; RUN: rm -rf %t && split-file %s %t
 +; RUN: opt -module-summary %t/before.ll -o %t/before.bc
 +; RUN: opt -module-summary %t/after.ll -o %t/after.bc
 +; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/before.bc -o %t/before
@@ -651,10 +680,10 @@ index 0000000000000000000000000000000000000000..89b7e3437f8d50db85883b8dbf5c78da
 +define ptr @get() { ret ptr @.str.1 }
 diff --git a/llvm/tools/llvm-split-stable/llvm-split-stable.cpp b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..88d047f88c94e93c0633ad092e94ce840c9ee3ff
+index 0000000000000000000000000000000000000000..e377f3be608b036d06ecedd2e527c156413ca0b0
 --- /dev/null
 +++ b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
-@@ -0,0 +1,528 @@
+@@ -0,0 +1,529 @@
 +//===- llvm-split-stable.cpp - Content-stable module splitter -------------===//
 +//
 +// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
@@ -1117,10 +1146,11 @@ index 0000000000000000000000000000000000000000..88d047f88c94e93c0633ad092e94ce84
 +    }
 +    return writePiece(M, prefix + "0.bc") ? 0 : 1;
 +  }
-+  // Verifying a function can lazily register this kind. The bitcode writer
++  // Verification can lazily register these kinds. The bitcode writer
 +  // serializes every kind in the context, so a data-only piece would otherwise
 +  // depend on whether this shard already processed a function.
 +  ctx.getMDKindID("reqd_work_group_size");
++  ctx.getMDKindID("amdgpu.expected.active.lanes");
 +  if (dropSrcLoc)
 +    dropAsmSrcLocs(M);
 +  if (dropChecksums)
