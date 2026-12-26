@@ -156,6 +156,19 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
     BASE_TOOLS = TOOLS_WITHOUT_LINKER | {
         "@rules_cc//cc/toolchains/actions:link_actions": ":lld",
     }
+    STAGED_TOOLS = {
+        action: tool
+        for action, tool in BASE_TOOLS.items()
+        if action != "@llvm//toolchain:cpp_compile_actions_without_header_parsing"
+    } | {
+        "@rules_cc//cc/toolchains/actions:assembly_actions": ":path_mapped_clang",
+        "@rules_cc//cc/toolchains/actions:c_compile": ":path_mapped_clang",
+        "@rules_cc//cc/toolchains/actions:objc_compile": ":path_mapped_clang",
+        "@rules_cc//cc/toolchains/actions:clif_match": ":path_mapped_clang++",
+        "@rules_cc//cc/toolchains/actions:cpp_compile": ":path_mapped_clang++",
+        "@rules_cc//cc/toolchains/actions:objcpp_compile": ":path_mapped_clang++",
+        "@llvm//toolchain:unmapped_staged_cpp_compile_actions": ":clang++",
+    }
     UEFI_TOOLS_WITHOUT_LINKER = TOOLS_WITHOUT_LINKER | {
         "@rules_cc//cc/toolchains/actions:assembly_actions": ":uefi-clang",
         "@rules_cc//cc/toolchains/actions:c_compile": ":uefi-clang",
@@ -254,7 +267,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
 
     cc_tool_map(
         name = "staged_default_tools",
-        tools = BASE_TOOLS | {
+        tools = STAGED_TOOLS | {
             "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-ar",
         },
         visibility = ["//visibility:public"],
@@ -262,7 +275,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
 
     cc_tool_map(
         name = "staged_tools_with_libtool",
-        tools = BASE_TOOLS | {
+        tools = STAGED_TOOLS | {
             "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-libtool-darwin",
         },
         visibility = ["//visibility:public"],
@@ -348,6 +361,28 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         ],
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
         allowlist_include_directories = builtin_resource_allowlist_directories,
+    )
+
+    cc_tool(
+        name = "path_mapped_clang",
+        src = "bin/clang" + suffix,
+        data = [
+            ":builtin_resource_dir",
+        ],
+        capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
+        allowlist_include_directories = builtin_resource_allowlist_directories,
+        tags = ["supports-path-mapping"],
+    )
+
+    cc_tool(
+        name = "path_mapped_clang++",
+        src = "bin/clang++" + suffix,
+        data = [
+            ":builtin_resource_dir",
+        ],
+        capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
+        allowlist_include_directories = builtin_resource_allowlist_directories,
+        tags = ["supports-path-mapping"],
     )
 
     cc_tool(
@@ -625,6 +660,16 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         generator = select({
             "@llvm//toolchain:runtimes_all": "@llvm//tools/internal:module-map-generator",
             "//conditions:default": None,
+        }),
+        # This must match the toolchains whose tool map is one of the
+        # staged_* tool maps, see platform_cc_tool_map.
+        path_mapped = select({
+            "@llvm//toolchain:runtimes_all": False,
+            "@llvm//platforms/config:wasi_components": False,
+            "@llvm//platforms/config:windows_aarch64_msvc": False,
+            "@llvm//platforms/config:windows_x86_64_msvc": False,
+            "@platforms//os:uefi": False,
+            "//conditions:default": True,
         }),
         visibility = ["//visibility:public"],
     )
