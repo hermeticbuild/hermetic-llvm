@@ -1,0 +1,135 @@
+load("@llvm//:defs.bzl", "exec_test")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("//runtimes/libcxx:config_site.bzl", "libcxx_config_site")
+load(
+    ":defs.bzl",
+    "abi_defines_test",
+    "alternate_string_cc_binary",
+    "bounded_cc_binary",
+    "default_abi_cc_binary",
+    "distinct_libcxx_runfiles_test",
+    "no_abi_defines_test",
+    "not_a_macro_name_test",
+    "not_an_abi_define_test",
+    "shared_library_name_test",
+)
+
+# The subject of the analysis tests below, each of which sets
+# //config:libcxx_abi_defines for it.
+libcxx_config_site(
+    name = "config_site",
+    out = "__config_site",
+    content = ["// content"],
+    footer = ["// footer"],
+)
+
+no_abi_defines_test(
+    name = "no_abi_defines_test",
+    target_under_test = ":config_site",
+)
+
+abi_defines_test(
+    name = "abi_defines_test",
+    target_under_test = ":config_site",
+)
+
+not_an_abi_define_test(
+    name = "not_an_abi_define_test",
+    target_under_test = ":config_site",
+)
+
+not_a_macro_name_test(
+    name = "not_a_macro_name_test",
+    target_under_test = ":config_site",
+)
+
+shared_library_name_test(
+    name = "shared_library_name_test",
+)
+
+# The setting reaches only the libc++ this module builds from source: macOS
+# targets use the SDK's headers and the system's libc++. The test also needs
+# POSIX fork().
+exec_test(
+    bounded_cc_binary,
+    name = "bounded_iterators_test",
+    srcs = ["bounded_iterators.cc"],
+    copts = ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"],
+    target_compatible_with = select({
+        "//runtimes/cxxstdlib:libcxx_linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+# bounded_iterators_test's program, linked to libc++ dynamically.
+bounded_cc_binary(
+    name = "bounded_iterators_shared",
+    testonly = True,
+    srcs = ["bounded_iterators.cc"],
+    copts = ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"],
+    linkstatic = False,
+    target_compatible_with = select({
+        "//runtimes/cxxstdlib:libcxx_linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+# The same check of std::string's layout with the default ABI and with another
+# ABI macro, each linked to libc++ dynamically.
+default_abi_cc_binary(
+    name = "default_string_layout_shared",
+    testonly = True,
+    srcs = ["string_layout.cc"],
+    copts = ["-DALTERNATE_STRING_LAYOUT=false"],
+    linkstatic = False,
+    target_compatible_with = select({
+        "//runtimes/cxxstdlib:libcxx_linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+alternate_string_cc_binary(
+    name = "alternate_string_layout_shared",
+    testonly = True,
+    srcs = ["string_layout.cc"],
+    copts = ["-DALTERNATE_STRING_LAYOUT=true"],
+    linkstatic = False,
+    target_compatible_with = select({
+        "//runtimes/cxxstdlib:libcxx_linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+# Runs the three programs above that link to libc++ dynamically from the
+# runfiles tree they share. They are execution tools, so the test runs on the
+# execution platform; target binaries built with different lists meet the same
+# way. The paths are those of the with_cfg wrappers' executables and of the
+# binaries they wrap.
+exec_test(
+    cc_binary,
+    name = "shared_libcxx_test",
+    srcs = ["run_program.cc"],
+    env = {"PROGRAMS": " ".join([
+        "$(rootpaths :alternate_string_layout_shared)",
+        "$(rootpaths :bounded_iterators_shared)",
+        "$(rootpaths :default_string_layout_shared)",
+    ])},
+    target_compatible_with = select({
+        "//runtimes/cxxstdlib:libcxx_linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    tools = [
+        ":alternate_string_layout_shared",
+        ":bounded_iterators_shared",
+        ":default_string_layout_shared",
+    ],
+)
+
+distinct_libcxx_runfiles_test(
+    name = "distinct_libcxx_runfiles_test",
+    target_compatible_with = select({
+        "//runtimes/cxxstdlib:libcxx_linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    target_under_test = ":shared_libcxx_test",
+)

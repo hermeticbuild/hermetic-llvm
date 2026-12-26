@@ -1,4 +1,4 @@
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo", "bool_flag", "bool_setting", "string_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo", "bool_flag", "bool_setting", "string_flag", "string_list_flag")
 
 OPTIMIZATION_MODES = [
     "debug",
@@ -70,6 +70,19 @@ _selected_sanitizer_bool_flag = rule(
     attrs = {
         "host_setting": attr.label(mandatory = True),
         "target_setting": attr.label(mandatory = True),
+    },
+)
+
+def _non_empty_list_flag_impl(ctx):
+    value = "true" if ctx.attr.setting[BuildSettingInfo].value else "false"
+    return [config_common.FeatureFlagInfo(value = value)]
+
+# "true" when a list setting has an entry, else "false". config_setting cannot
+# match an empty list itself.
+_non_empty_list_flag = rule(
+    implementation = _non_empty_list_flag_impl,
+    attrs = {
+        "setting": attr.label(mandatory = True, providers = [BuildSettingInfo]),
     },
 )
 
@@ -190,6 +203,34 @@ def config_settings():
                 ":runtimes_optimization_mode": optimization_mode,
             },
         )
+
+    # libc++ ABI macros to define in libc++'s generated __config_site, the
+    # counterpart of libc++'s LIBCXX_ABI_DEFINES CMake option. Each entry must
+    # be a macro name starting with _LIBCPP_ABI_, for example
+    # _LIBCPP_ABI_BOUNDED_ITERATORS. These macros change the layout of standard
+    # library types, so libc++ and every C++ target of a configuration see the
+    # same list. The list reaches only the libc++ built from source: macOS
+    # targets use the SDK's. On Bazel 9+, execution tools keep the default, an
+    # empty list.
+    # Bazel 8 passes the list to them too, unless
+    # --experimental_exclude_starlark_flags_from_exec_config resets all
+    # Starlark flags.
+    string_list_flag(
+        name = "libcxx_abi_defines",
+        build_setting_default = [],
+        scope = "target",
+    )
+
+    # Matches when libcxx_abi_defines lists a macro. The shared libc++ then
+    # takes a name that depends on the macros, as its ABI does.
+    _non_empty_list_flag(
+        name = "libcxx_abi_defines_non_empty_flag",
+        setting = ":libcxx_abi_defines",
+    )
+    native.config_setting(
+        name = "libcxx_abi_defines_non_empty",
+        flag_values = {":libcxx_abi_defines_non_empty_flag": "true"},
+    )
 
     # This flag controls the optimization level used when compiling in fastbuild
     # mode (-c fastbuild).
