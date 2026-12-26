@@ -1,43 +1,25 @@
-# Works around rules_cc's runtime_library_search_directories feature, which
-# gives cc_test links a Google-internal $EXEC_ORIGIN rpath when
-# static_link_cpp_runtimes is enabled. That variable doesn't exist for the rest
-# of us, so this feature adds the $ORIGIN (@loader_path on macOS) rpath in
-# exactly that case. Every other link already gets it from rules_cc.
+# Replaces rules_cc's runtime_library_search_directories feature, which gives
+# cc_test links a $EXEC_ORIGIN rpath when static_link_cpp_runtimes is enabled.
+# Only Google's dynamic loader expands $EXEC_ORIGIN, so every link gets the
+# $ORIGIN (@loader_path on macOS) rpath instead.
+# TODO: Use upstream version after https://github.com/bazelbuild/rules_cc/pull/1016
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
-load("@rules_cc//cc/toolchains:args_list.bzl", "cc_args_list")
 load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
-load("@rules_cc//cc/toolchains:feature_constraint.bzl", "cc_feature_constraint")
 load("@rules_cc//cc/toolchains:nested_args.bzl", "cc_nested_args")
 
 package(default_visibility = ["//visibility:private"])
 
 cc_feature(
     name = "feature",
-    args = [":runtime_library_search_directories"],
-    feature_name = "runtime_library_search_directories_workaround",
+    args = [":runtime_library_search_directories_args"],
+    overrides = "@rules_cc//cc/toolchains/features/legacy:runtime_library_search_directories",
     visibility = ["//visibility:public"],
 )
 
-cc_args_list(
-    name = "runtime_library_search_directories",
-    args = [
-        ":runtime_library_search_directories_args",
-    ],
-    visibility = ["//visibility:public"],
-)
-
-cc_feature_constraint(
-    name = "static_link_cpp_runtimes_enabled",
-    all_of = ["//toolchain/features:static_link_cpp_runtimes"],
-)
-
-# Mirrors the condition under which rules_cc emits $EXEC_ORIGIN, so that no
-# link gets the same rpath twice (ld64.lld warns about duplicates on macOS).
 cc_args(
     name = "runtime_library_search_directories_args",
     actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
     nested = [":search_dir_args"],
-    requires_any_of = [":static_link_cpp_runtimes_enabled"],
     requires_not_none = "@rules_cc//cc/toolchains/variables:runtime_library_search_directories",
 )
 
@@ -55,7 +37,4 @@ cc_nested_args(
         "search_path": "@rules_cc//cc/toolchains/variables:runtime_library_search_directories",
     },
     iterate_over = "@rules_cc//cc/toolchains/variables:runtime_library_search_directories",
-    # cc_args can't combine requires_true with requires_not_none, so the
-    # cc_test condition lives here.
-    requires_true = "@rules_cc//cc/toolchains/variables:is_cc_test",
 )
