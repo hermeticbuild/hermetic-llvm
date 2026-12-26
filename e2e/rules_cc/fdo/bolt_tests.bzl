@@ -101,3 +101,16 @@ def bolt_tests(*, compatible):
         target_under_test = "bolt_wrong_program",
         target_compatible_with = compatible,
     )
+
+    llvm_bolt_profile(
+        name = "bolt_weighted",
+        program = "bolt_app",
+        workloads = ["heavy"],
+        tags = ["manual"],
+    )
+    failure_test(
+        name = "bolt_weight_test",
+        message = "BOLT does not support workload weights",
+        target_under_test = "bolt_weighted",
+        target_compatible_with = compatible,
+    )

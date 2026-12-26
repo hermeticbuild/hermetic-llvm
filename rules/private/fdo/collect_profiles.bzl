@@ -45,6 +45,7 @@ def _collect_profiles_impl(ctx):
     temporal = not ctx.attr.native_base_profile and ctx.attr._instrumentation[BuildSettingInfo].value == "ir_temporal"
     filename = "%m-%p.profraw" if temporal else "%m.profraw"
     directories = []
+    weights = []
     for target in sorted(ctx.attr.workloads, key = lambda t: str(t.label)):
         workload = target[WorkloadInfo]
 
@@ -54,6 +55,7 @@ def _collect_profiles_impl(ctx):
         if "%" in directory.path:
             fail("LLVM_PROFILE_FILE interprets '%' in the output path: " + directory.path)
         directories.append(directory)
+        weights.append(workload.weight)
         args = ctx.actions.args()
         args.add_all(workload.args, expand_directories = False)
         ctx.actions.run(
@@ -68,7 +70,7 @@ def _collect_profiles_impl(ctx):
             toolchain = _RUNNER,
         )
 
-    return [RawProfilesInfo(directories = directories)]
+    return [RawProfilesInfo(directories = directories, weights = weights)]
 
 collect_profiles = rule(
     implementation = _collect_profiles_impl,

@@ -95,7 +95,10 @@ def _bolt_profile_impl(ctx):
         # its own copy and keep paths unmapped across these two actions.
         # Each copy keeps the program's file name, which multi-call tools
         # read from argv[0].
-        key = target[WorkloadInfo].key
+        workload = target[WorkloadInfo]
+        if workload.weight != 1:
+            fail("BOLT does not support workload weights, but %s sets weight = %d" % (target.label, workload.weight))
+        key = workload.key
         copy = ctx.actions.declare_file("%s.instr/%s/%s" % (ctx.label.name, key, ctx.executable.program.basename))
         part = ctx.actions.declare_file("%s.parts/%s.fdata" % (ctx.label.name, key))
         _instrument(ctx, copy, part)
