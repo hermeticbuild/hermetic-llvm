@@ -1,8 +1,8 @@
 diff --git a/llvm/BUILD.bazel b/llvm/BUILD.bazel
-index c693169d5b35c7fd6e81f9d46cadd8167ebab86b..94eb9783f1df24a96d6929b96341159ed4ca49fa 100644
+index c693169d5b35c7fd6e81f9d46cadd8167ebab86b..c9f5ee864319a4a936e4b1e7c199d4950abf87ab 100644
 --- a/llvm/BUILD.bazel
 +++ b/llvm/BUILD.bazel
-@@ -6338,6 +6338,29 @@ llvm_driver_cc_binary(
+@@ -6338,6 +6338,28 @@ llvm_driver_cc_binary(
      deps = [":llvm-size-lib"],
  )
  
@@ -17,7 +17,6 @@ index c693169d5b35c7fd6e81f9d46cadd8167ebab86b..94eb9783f1df24a96d6929b96341159e
 +        ":BitReader",
 +        ":BitWriter",
 +        ":Core",
-+        ":IPO",
 +        ":Support",
 +        ":TransformUtils",
 +    ],
@@ -134,12 +133,32 @@ index 0000000000000000000000000000000000000000..4b72b023c38c3ce7bba11cd81867bf1e
 +target triple = "x86_64-unknown-linux-gnu"
 +module asm ".globl entry"
 +module asm "entry: ret"
+diff --git a/llvm/test/tools/llvm-split-stable/callback.ll b/llvm/test/tools/llvm-split-stable/callback.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..efd20ec4ea48302777b316bc67534b63819e1add
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/callback.ll
+@@ -0,0 +1,14 @@
++; RUN: opt -module-summary %s -o %t.before.bc
++; RUN: sed 's/ret i32 11/ret i32 12/' %s | opt -module-summary -o %t.after.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.before.bc -o %t.before
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.after.bc -o %t.after
++; RUN: llvm-dis %t.after0.bc -o - | FileCheck %s --check-prefix=BODY
++; RUN: llvm-dis %t.before1.bc -o - | FileCheck %s --check-prefix=REF
++; RUN: diff %t.before1.bc %t.after1.bc
++
++; BODY: ret i32 12
++; REF: @anon.c.{{[0-9a-f]+}} = internal unnamed_addr constant ptr @callback
++source_filename = "callback.c"
++@fp = internal unnamed_addr constant ptr @callback
++@getter = global ptr @fp
++define i32 @callback() { ret i32 11 }
 diff --git a/llvm/test/tools/llvm-split-stable/constants.ll b/llvm/test/tools/llvm-split-stable/constants.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..da0b5f5995db54fa2b51888e292c41dbefdca76c
+index 0000000000000000000000000000000000000000..e9d4b47ace85993e06d9238ddecaedbb0f9ac1e7
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/constants.ll
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,29 @@
 +; RUN: opt -module-summary %s -o %t.bc
 +; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t.bc -o %t.part
 +; RUN: llvm-dis %t.part0.bc -o - | FileCheck %s
@@ -149,9 +168,13 @@ index 0000000000000000000000000000000000000000..da0b5f5995db54fa2b51888e292c41db
 +; CHECK-DAG: @tls = internal thread_local unnamed_addr constant i32 42
 +; CHECK-DAG: @a = internal unnamed_addr constant i32 42, !type !{{[0-9]+}}, !type !{{[0-9]+}}
 +; CHECK-DAG: @b = internal unnamed_addr constant i32 42, !type
++; CHECK-DAG: @significant = internal constant i32 42
++; CHECK-DAG: @addresses = global [2 x ptr] [ptr @anon.c.{{[0-9a-f]+}}, ptr @significant]
 +; CHECK: call ptr @llvm.threadlocal.address.p0(ptr @tls)
 +
 +@normal = internal unnamed_addr constant i32 42
++@significant = internal constant i32 42
++@addresses = global [2 x ptr] [ptr @normal, ptr @significant]
 +@tls = internal thread_local unnamed_addr constant i32 42
 +@a = internal unnamed_addr constant i32 42, !type !0, !type !1
 +@b = internal unnamed_addr constant i32 42, !type !1
@@ -167,14 +190,14 @@ index 0000000000000000000000000000000000000000..da0b5f5995db54fa2b51888e292c41db
 +!1 = !{i64 0, !"B"}
 diff --git a/llvm/test/tools/llvm-split-stable/groups.ll b/llvm/test/tools/llvm-split-stable/groups.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..f26d59589bbbb56125eab87a6a2d24596837cd3e
+index 0000000000000000000000000000000000000000..6d288d5364fd87f5ee498877b40d82436810ebf5
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/groups.ll
 @@ -0,0 +1,29 @@
 +; RUN: opt -module-summary %s -o %t.bc
 +; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.bc -o %t.part
-+; RUN: llvm-dis %t.part0.bc -o - | FileCheck %s --check-prefix=DATA
-+; RUN: llvm-dis %t.part1.bc -o - | FileCheck %s --check-prefix=CODE
++; RUN: llvm-dis %t.part1.bc -o - | FileCheck %s --check-prefix=DATA
++; RUN: llvm-dis %t.part0.bc -o - | FileCheck %s --check-prefix=CODE
 +
 +; The offset alias and both ifuncs have non-function names as group
 +; representatives. Their definitions must stay together in the data bucket.
@@ -200,15 +223,101 @@ index 0000000000000000000000000000000000000000..f26d59589bbbb56125eab87a6a2d2459
 +dest:
 +  ret void
 +}
+diff --git a/llvm/test/tools/llvm-split-stable/inline-asm.ll b/llvm/test/tools/llvm-split-stable/inline-asm.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..b260ac4f334c07d316efee3f9ccc5b1939eafe25
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/inline-asm.ll
+@@ -0,0 +1,52 @@
++; REQUIRES: x86-registered-target
++; RUN: split-file %s %t
++; RUN: opt -module-summary %t/barrier.ll -o %t/barrier.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/barrier.bc -o %t/split
++; RUN: llvm-dis %t/split0.bc -o - | FileCheck %s --check-prefix=TINY --implicit-check-not=@data
++; RUN: llvm-dis %t/split1.bc -o - | FileCheck %s --check-prefix=DATA --implicit-check-not=@barrier
++; RUN: opt -module-summary %t/public.ll -o %t/public.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/public.bc -o %t/public
++; RUN: llvm-dis %t/public0.bc -o - | FileCheck %s --check-prefix=NOP --implicit-check-not=@data
++; RUN: llvm-dis %t/public1.bc -o - | FileCheck %s --check-prefix=DATA --implicit-check-not=@barrier
++; RUN: opt -module-summary %t/local.ll -o %t/local.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/local.bc -o %t/local
++; RUN: llvm-dis %t/local0.bc -o - | FileCheck %s --check-prefix=LOCAL
++; RUN: sed 's/llvm.used/llvm.compiler.used/' %t/local.ll | opt -module-summary -o %t/compiler.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/compiler.bc -o %t/compiler
++; RUN: llvm-dis %t/compiler0.bc -o - | FileCheck %s --check-prefix=LOCAL
++
++; A black_box-style memory barrier must not force a single output.
++; TINY: define void @barrier()
++; TINY: call void asm sideeffect "", "~{memory}"()
++; NOP: call void asm sideeffect "nop", ""()
++; DATA: @data = global i32 7
++; LOCAL: @slot = internal global i32 42
++; LOCAL: define i32 @read()
++; LOCAL: asm sideeffect "movl slot(%rip), $0"
++
++;--- barrier.ll
++target triple = "x86_64-unknown-linux-gnu"
++@data = global i32 7
++define void @barrier() {
++  call void asm sideeffect "", "~{memory}"()
++  ret void
++}
++
++; A used list containing only external definitions does not pin the module.
++;--- public.ll
++target triple = "x86_64-unknown-linux-gnu"
++@data = global i32 7
++@llvm.used = appending global [1 x ptr] [ptr @data], section "llvm.metadata"
++define void @barrier() {
++  call void asm sideeffect "nop", ""()
++  ret void
++}
++
++;--- local.ll
++target triple = "x86_64-unknown-linux-gnu"
++@slot = internal global i32 42
++@llvm.used = appending global [1 x ptr] [ptr @slot], section "llvm.metadata"
++define i32 @read() {
++  %v = call i32 asm sideeffect "movl slot(%rip), $0", "=r"()
++  ret i32 %v
++}
+diff --git a/llvm/test/tools/llvm-split-stable/linker-directives.ll b/llvm/test/tools/llvm-split-stable/linker-directives.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..df30ff7a991e995345ab8cde88c2dc5b369be2fc
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/linker-directives.ll
+@@ -0,0 +1,22 @@
++; RUN: split-file %s %t
++; RUN: llvm-as %t/lib.ll -o %t/lib.bc
++; RUN: echo untouched > %t/lib0.bc
++; RUN: llvm-split-stable --shard=1/2 --local-suffix=u %t/lib.bc -o %t/lib
++; RUN: FileCheck %s --check-prefix=EMPTY < %t/lib0.bc
++; RUN: llvm-split-stable --shard=0/2 --local-suffix=u %t/lib.bc -o %t/lib
++; RUN: llvm-dis %t/lib0.bc -o - | FileCheck %s
++; RUN: llvm-as %t/empty.ll -o %t/empty.bc
++; RUN: echo untouched > %t/empty0.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=u %t/empty.bc -o %t/empty
++; RUN: FileCheck %s --check-prefix=EMPTY < %t/empty0.bc
++
++; EMPTY: untouched
++; CHECK: !llvm.dependent-libraries = !{![[LIB:[0-9]+]]}
++; CHECK: ![[LIB]] = !{!"widget"}
++
++;--- lib.ll
++!llvm.dependent-libraries = !{!0}
++!0 = !{!"widget"}
++
++;--- empty.ll
++source_filename = "empty.c"
 diff --git a/llvm/test/tools/llvm-split-stable/metadata.ll b/llvm/test/tools/llvm-split-stable/metadata.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..ef9cb963665eba7abfae2efe51d9be1b057a6e1f
+index 0000000000000000000000000000000000000000..e27a6890eae2bb5d7f6a2d868f24987b8ad616bc
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/metadata.ll
 @@ -0,0 +1,33 @@
 +; RUN: opt -module-summary %s -o %t.bc
 +; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.bc -o %t.part
-+; RUN: llvm-dis %t.part1.bc -o - | FileCheck %s
++; RUN: llvm-dis %t.part0.bc -o - | FileCheck %s
 +
 +; The callee lives in the ordinary bucket. Its declaration in the tiny
 +; bucket is only referenced from metadata and must survive pruning.
@@ -241,14 +350,14 @@ index 0000000000000000000000000000000000000000..ef9cb963665eba7abfae2efe51d9be1b
 +!3 = !{i32 2, !"Debug Info Version", i32 3}
 diff --git a/llvm/test/tools/llvm-split-stable/registrations.ll b/llvm/test/tools/llvm-split-stable/registrations.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..a83d6e401d328cd7c40fe8ba1609ddc87b32853b
+index 0000000000000000000000000000000000000000..913939f49811feb8a48425790446a4eeff98d0c8
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/registrations.ll
 @@ -0,0 +1,31 @@
 +; RUN: opt -module-summary %s -o %t.bc
 +; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.bc -o %t.part
-+; RUN: llvm-dis %t.part0.bc -o - | FileCheck %s --check-prefix=DATA
-+; RUN: llvm-dis %t.part1.bc -o - | FileCheck %s --check-prefix=CODE
++; RUN: llvm-dis %t.part1.bc -o - | FileCheck %s --check-prefix=DATA
++; RUN: llvm-dis %t.part0.bc -o - | FileCheck %s --check-prefix=CODE
 +
 +; A ctor entry with associated data belongs to the data's object even
 +; when the ctor function lives elsewhere. An unassociated entry follows
@@ -278,18 +387,20 @@ index 0000000000000000000000000000000000000000..a83d6e401d328cd7c40fe8ba1609ddc8
 +define void @fini() { ret void }
 diff --git a/llvm/test/tools/llvm-split-stable/stability.ll b/llvm/test/tools/llvm-split-stable/stability.ll
 new file mode 100644
-index 0000000000000000000000000000000000000000..b8c8a764c21510ff08c7a54ed2b855fdbf806224
+index 0000000000000000000000000000000000000000..ddb68b7aab9478214e444033bbdf714a376f1677
 --- /dev/null
 +++ b/llvm/test/tools/llvm-split-stable/stability.ll
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,35 @@
 +; RUN: split-file %s %t
 +; RUN: opt -module-summary %t/before.ll -o %t/before.bc
 +; RUN: opt -module-summary %t/after.ll -o %t/after.bc
 +; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/before.bc -o %t/before
 +; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/after.bc -o %t/after
-+; RUN: diff %t/before1.bc %t/after1.bc
-+; RUN: llvm-dis %t/after1.bc -o - | FileCheck %s --implicit-check-not=llvm.bswap
-+; RUN: llvm-dis %t/after0.bc -o - | FileCheck %s --check-prefix=EDIT
++; RUN: diff %t/before0.bc %t/after0.bc
++; RUN: llvm-split-stable --pieces=2 --tiny-pieces=1 --local-suffix=u %t/after.bc -o %t/larger
++; RUN: diff %t/after0.bc %t/larger0.bc
++; RUN: llvm-dis %t/after0.bc -o - | FileCheck %s --implicit-check-not=llvm.bswap
++; RUN: llvm-dis %t/after1.bc -o - | FileCheck %s --check-prefix=EDIT
 +
 +; Introducing the first intrinsic call in an ordinary piece must not
 +; add an unused declaration to the tiny piece.
@@ -317,10 +428,10 @@ index 0000000000000000000000000000000000000000..b8c8a764c21510ff08c7a54ed2b855fd
 +}
 diff --git a/llvm/tools/llvm-split-stable/llvm-split-stable.cpp b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..e3f911cd80d524919a1da5bb9852df72f31c55bc
+index 0000000000000000000000000000000000000000..a71d7b8a5a44c89c7d6c733bc23a90b06cf12a87
 --- /dev/null
 +++ b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
-@@ -0,0 +1,416 @@
+@@ -0,0 +1,440 @@
 +//===- llvm-split-stable.cpp - Content-stable module splitter -------------===//
 +//
 +// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
@@ -330,8 +441,8 @@ index 0000000000000000000000000000000000000000..e3f911cd80d524919a1da5bb9852df72
 +//===----------------------------------------------------------------------===//
 +//
 +// Assign LLVM's indivisible groups to stable buckets. Keep locals with their
-+// users and frequently imported tiny functions in separate buckets. Re-emit
-+// modules containing assembly intact, since assembly can name local symbols.
++// users and frequently imported tiny functions in separate buckets. Keep
++// modules intact when assembly may refer to local symbols opaquely.
 +//
 +// Writes <prefix><i>.bc for every piece that defines something; i is not
 +// contiguous. With --pieces=0, re-emits the module unchanged (with this LLVM's
@@ -362,14 +473,17 @@ index 0000000000000000000000000000000000000000..e3f911cd80d524919a1da5bb9852df72
 +#include "llvm/IR/Verifier.h"
 +#include "llvm/Support/Error.h"
 +#include "llvm/Support/FileSystem.h"
++#if __has_include("llvm/Support/Driver.h")
++#include "llvm/Support/Driver.h"
++#else
 +#include "llvm/Support/LLVMDriver.h"
++#endif
 +#include "llvm/Support/MemoryBuffer.h"
 +#include "llvm/Support/Path.h"
 +#include "llvm/Support/SHA256.h"
 +#include "llvm/Support/TargetSelect.h"
 +#include "llvm/Support/raw_ostream.h"
 +#include "llvm/Support/xxhash.h"
-+#include "llvm/Transforms/IPO/ConstantMerge.h"
 +#include "llvm/Transforms/Utils/AssignGUID.h"
 +#include "llvm/Transforms/Utils/Cloning.h"
 +#include "llvm/Transforms/Utils/ModuleUtils.h"
@@ -403,7 +517,7 @@ index 0000000000000000000000000000000000000000..e3f911cd80d524919a1da5bb9852df72
 +
 +// Producers number anonymous constants in creation order (rustc's
 +// anon.<hash>.<n>, clang's .str.<n>), so one new constant renames the rest.
-+// Only LLVM decides what may merge. Digests are strictly naming hints.
++// Leave folding to ThinLTO. Equal contents do not imply equal addresses.
 +void nameConstantsByContent(Module &M) {
 +  DenseSet<GlobalVariable *> pending;
 +  for (auto &G : M.globals())
@@ -427,8 +541,8 @@ index 0000000000000000000000000000000000000000..e3f911cd80d524919a1da5bb9852df72
 +      raw_string_ostream os(text);
 +      G->getValueType()->print(os);
 +      os << " align " << G->getAlign().valueOrOne().value() << " ";
++      // For a function pointer, hash the reference, never the function body.
 +      G->getInitializer()->printAsOperand(os, false, &M);
-+      G->getInitializer()->print(os);
 +      SHA256 h;
 +      h.update(text);
 +      auto digest = h.final();
@@ -444,21 +558,42 @@ index 0000000000000000000000000000000000000000..e3f911cd80d524919a1da5bb9852df72
 +      progress = true;
 +      if (G->getName() != name) {
 +        G->setName(name);
-+        if (G->hasMetadata(LLVMContext::MD_unique_id))
++        if (G->getGUIDIfAssigned())
 +          G->reassignGUID();
 +      }
 +    }
 +  }
 +}
 +
-+bool hasAssembly(const Module &M) {
++// Match ModuleSummaryAnalysis's conservative treatment of opaque references.
++// Explicit asm operands are normal IR uses handled by SplitModule. Locals
++// referenced only by name must be retained by one of the used lists.
++bool mayReferenceLocalsInAsm(const Module &M) {
 +  if (!M.getModuleInlineAsm().empty())
 +    return true;
++
++  SmallVector<GlobalValue *, 4> Used;
++  collectUsedGlobalVariables(M, Used, /*CompilerUsed=*/false);
++  collectUsedGlobalVariables(M, Used, /*CompilerUsed=*/true);
++  if (llvm::none_of(
++          Used, [](const GlobalValue *GV) { return GV->hasLocalLinkage(); }))
++    return false;
++
 +  for (const Function &F : M)
 +    for (const BasicBlock &BB : F)
 +      for (const Instruction &I : BB)
 +        if (auto *Call = dyn_cast<CallBase>(&I); Call && Call->isInlineAsm())
 +          return true;
++  return false;
++}
++
++// Linker directives can pull in archive members even without an IR definition.
++bool hasStandaloneDirectives(const Module &M) {
++  for (StringRef Name : {"llvm.dependent-libraries", "llvm.linker.options"})
++    if (auto *N = M.getNamedMetadata(Name); N && N->getNumOperands())
++      return llvm::none_of(M.global_values(), [](const GlobalValue &GV) {
++        return !GV.isDeclaration();
++      });
 +  return false;
 +}
 +
@@ -569,8 +704,10 @@ index 0000000000000000000000000000000000000000..e3f911cd80d524919a1da5bb9852df72
 +    if (!Root || Rank(GV) < Rank(Root))
 +      Root = GV;
 +  }
++  // Growing the ordinary bucket count must not rename tiny pieces.
 +  if (!ComdatName.empty())
-+    return bucket(xxh3_64bits("comdat:" + ComdatName.str()), Pieces);
++    return TinyPieces +
++           bucket(xxh3_64bits("comdat:" + ComdatName.str()), Pieces);
 +  if (!Root)
 +    return 0;
 +  std::string Key = Root->getName().str();
@@ -578,8 +715,8 @@ index 0000000000000000000000000000000000000000..e3f911cd80d524919a1da5bb9852df72
 +    Key = (Twine(Suffix.size()) + ":" + Suffix + Key).str();
 +  if (auto *F = dyn_cast<Function>(Root);
 +      TinyPieces && F && F->getInstructionCount() <= kTinyInstructions)
-+    return Pieces + bucket(xxh3_64bits(Key), TinyPieces);
-+  return bucket(xxh3_64bits(Key), Pieces);
++    return bucket(xxh3_64bits(Key), TinyPieces);
++  return TinyPieces + bucket(xxh3_64bits(Key), Pieces);
 +}
 +
 +} // namespace
@@ -664,10 +801,10 @@ index 0000000000000000000000000000000000000000..e3f911cd80d524919a1da5bb9852df72
 +    return 1;
 +  }
 +  Module &M = **mod;
-+  bool Asm = hasAssembly(M);
++  bool Asm = mayReferenceLocalsInAsm(M);
 +  // Assembly may define symbols or refer to locals by their original names.
 +  // Give the intact module to a single shard, including in re-emit mode.
-+  if (pieces == 0 || Asm) {
++  if (pieces == 0 || Asm || hasStandaloneDirectives(M)) {
 +    if (shard != 0)
 +      return 0;
 +    if (Asm) {
@@ -677,8 +814,6 @@ index 0000000000000000000000000000000000000000..e3f911cd80d524919a1da5bb9852df72
 +    }
 +    return writePiece(M, prefix + "0.bc") ? 0 : 1;
 +  }
-+  ModuleAnalysisManager AM;
-+  ConstantMergePass().run(M, AM);
 +  nameConstantsByContent(M);
 +
 +  EquivalenceClasses<const GlobalValue *> Groups;
