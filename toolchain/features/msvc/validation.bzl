@@ -16,7 +16,8 @@ def validate_msvc_configuration(
         disabled_features,
         unsupported_features,
         is_msvcstl = False,
-        enabled_build_settings = []):
+        enabled_build_settings = [],
+        gcc_coverage_map_format = False):
     """Validates the frozen Layer 1 MSVC configuration.
 
     Returns:
@@ -33,6 +34,9 @@ def validate_msvc_configuration(
     disabled = {feature: True for feature in disabled_features}
     if "dynamic_link_msvcrt" in disabled and "static_link_msvcrt" not in enabled:
         return "MSVC ABI requires exactly one CRT linkage mode: enable dynamic_link_msvcrt or static_link_msvcrt"
+
+    if gcc_coverage_map_format:
+        return "MSVC ABI coverage requires --experimental_use_llvm_covmap; clang-cl does not support the gcov coverage format"
 
     for setting in enabled_build_settings:
         enabled[setting] = True
@@ -60,6 +64,7 @@ def _msvc_configuration_validation_impl(ctx):
             if setting[BuildSettingInfo].value
         ],
         unsupported_features = ctx.attr.unsupported_features,
+        gcc_coverage_map_format = ctx.attr.gcc_coverage_map_format,
     )
     if error:
         fail(error)
@@ -69,6 +74,7 @@ def _msvc_configuration_validation_impl(ctx):
 msvc_configuration_validation = rule(
     implementation = _msvc_configuration_validation_impl,
     attrs = {
+        "gcc_coverage_map_format": attr.bool(),
         "unsupported_build_settings": attr.label_list(providers = [BuildSettingInfo]),
         "unsupported_features": attr.string_list(),
         "_libcxx": attr.label(default = "//constraints/cxxstdlib:libcxx"),
