@@ -1,3 +1,33 @@
+diff --git a/lld/test/ELF/llvm-split-stable-gc.ll b/lld/test/ELF/llvm-split-stable-gc.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..55d907569fbb24d31237e5b64704ce7d41f40af5
+--- /dev/null
++++ b/lld/test/ELF/llvm-split-stable-gc.ll
+@@ -0,0 +1,24 @@
++; REQUIRES: x86
++; RUN: llvm-as %s -o %t.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t.bc -o %t.p
++; RUN: llc -filetype=obj %t.p0.bc -o %t.code.o
++; RUN: llc -filetype=obj %t.p1.bc -o %t.data.o
++; RUN: llvm-nm -j %t.code.o %t.data.o | FileCheck %s --check-prefix=INPUT
++; RUN: ld.lld --gc-sections %t.code.o %t.data.o -o %t.exe
++; RUN: llvm-nm -j %t.exe | FileCheck %s --implicit-check-not=discard
++
++; Both pieces contain unreferenced sections. Only llvm.used should
++; protect a definition from linker GC. llvm.compiler.used alone cannot.
++; INPUT-DAG: discard_code
++; INPUT-DAG: discard_data
++; CHECK: _start
++; CHECK: keep_code
++; CHECK: keep_data
++target triple = "x86_64-unknown-linux-gnu"
++define void @_start() { ret void }
++define void @keep_code() section ".text.keep" { ret void }
++define void @discard_code() section ".text.discard" { ret void }
++@keep_data = global i32 1, section ".data.keep"
++@discard_data = global i32 2, section ".data.discard"
++@llvm.used = appending global [2 x ptr] [ptr @keep_code, ptr @keep_data], section "llvm.metadata"
++@llvm.compiler.used = appending global [2 x ptr] [ptr @discard_code, ptr @discard_data], section "llvm.metadata"
 diff --git a/llvm/BUILD.bazel b/llvm/BUILD.bazel
 index c693169d5b35c7fd6e81f9d46cadd8167ebab86b..c9f5ee864319a4a936e4b1e7c199d4950abf87ab 100644
 --- a/llvm/BUILD.bazel
@@ -632,6 +662,47 @@ index 0000000000000000000000000000000000000000..b50137709eefc78190f714058cd61b30
 +  call void @use(ptr @init.data)
 +  ret void
 +}
+diff --git a/llvm/test/tools/llvm-split-stable/partition-growth.ll b/llvm/test/tools/llvm-split-stable/partition-growth.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..a7f853012de48e1b2fa98e8aeb81bcbf43398d9f
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/partition-growth.ll
+@@ -0,0 +1,35 @@
++; RUN: rm -rf %t && mkdir -p %t/a %t/b
++; RUN: opt -module-summary %s -o %t/input.bc
++; RUN: llvm-split-stable --pieces=16 --tiny-pieces=2 --local-suffix=u %t/input.bc -o %t/a/p
++; RUN: llvm-split-stable --pieces=17 --tiny-pieces=2 --local-suffix=u %t/input.bc -o %t/b/p
++; RUN: cmp %t/a/p0.bc %t/b/p0.bc
++; RUN: cmp %t/a/p1.bc %t/b/p1.bc
++; RUN: cmp %t/a/p10.bc %t/b/p10.bc
++; RUN: llvm-nm -j %t/a/p7.bc %t/a/p17.bc | FileCheck %s --check-prefix=BEFORE
++; RUN: llvm-nm -j %t/b/p7.bc %t/b/p17.bc %t/b/p18.bc | FileCheck %s --check-prefix=AFTER
++
++; g5 and g47 jump to the new bucket. Their former neighbors stay put.
++; Both tiny pieces and the untouched ordinary piece are byte-identical.
++; BEFORE: p7.bc:
++; BEFORE-NEXT: g43
++; BEFORE-NEXT: g5
++; BEFORE: p17.bc:
++; BEFORE-NEXT: g24
++; BEFORE-NEXT: g47
++; AFTER: p7.bc:
++; AFTER-NEXT: g43
++; AFTER-NOT: g5
++; AFTER: p17.bc:
++; AFTER-NEXT: g24
++; AFTER-NOT: g47
++; AFTER: p18.bc:
++; AFTER-NEXT: g47
++; AFTER-NEXT: g5
++
++define void @g0() { ret void }
++define void @g1() { ret void }
++@g6 = global i32 6
++@g43 = global i32 43
++@g5 = global i32 5
++@g24 = global i32 24
++@g47 = global i32 47
 diff --git a/llvm/test/tools/llvm-split-stable/registrations.ll b/llvm/test/tools/llvm-split-stable/registrations.ll
 new file mode 100644
 index 0000000000000000000000000000000000000000..6baa61c8fd219068d32f45a201cc7eb1343b2f5f
@@ -670,6 +741,42 @@ index 0000000000000000000000000000000000000000..6baa61c8fd219068d32f45a201cc7eb1
 +define void @init() { store i32 42, ptr @state ret void }
 +define internal void @other() { ret void }
 +define void @fini() { ret void }
+diff --git a/llvm/test/tools/llvm-split-stable/retention.ll b/llvm/test/tools/llvm-split-stable/retention.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..28ad55ebf79996e116f2d380aeb7c3fae2ea9d04
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/retention.ll
+@@ -0,0 +1,30 @@
++; REQUIRES: x86-registered-target
++; RUN: rm -rf %t && mkdir -p %t/a %t/b
++; RUN: sed -e '/^@extra/d' -e 's/3 x ptr/2 x ptr/' -e 's/, ptr @extra//' %s | opt -module-summary -o %t/a.bc
++; RUN: opt -module-summary %s -o %t/b.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/a.bc -o %t/a/p
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=1 --local-suffix=u %t/b.bc -o %t/b/p
++; RUN: cmp %t/a/p0.bc %t/b/p0.bc
++; RUN: llc -filetype=obj %t/b/p0.bc -o %t/code.o
++; RUN: llc -filetype=obj %t/b/p1.bc -o %t/data.o
++; RUN: llvm-readobj --sections %t/code.o | FileCheck %s --check-prefix=CODE
++; RUN: llvm-readobj --sections %t/data.o | FileCheck %s --check-prefix=DATA
++
++; Adding a retained global only changes the data piece. Each object must
++; carry SHF_GNU_RETAIN on the sections that define its used symbols.
++; CODE: Name: .text.keep
++; CODE-NOT: Name:
++; CODE: SHF_GNU_RETAIN
++; DATA: Name: .data.keep
++; DATA-NOT: Name:
++; DATA: SHF_GNU_RETAIN
++; DATA: Name: .data.extra
++; DATA-NOT: Name:
++; DATA: SHF_GNU_RETAIN
++
++source_filename = "retain.c"
++target triple = "x86_64-unknown-linux-gnu"
++define void @keep() section ".text.keep" { ret void }
++@data = global i32 1, section ".data.keep"
++@extra = global i32 2, section ".data.extra"
++@llvm.used = appending global [3 x ptr] [ptr @keep, ptr @data, ptr @extra], section "llvm.metadata"
 diff --git a/llvm/test/tools/llvm-split-stable/shard-atoms.ll b/llvm/test/tools/llvm-split-stable/shard-atoms.ll
 new file mode 100644
 index 0000000000000000000000000000000000000000..8caef5b79999e9a462abcb2e7b015534d73a66c2
@@ -801,6 +908,44 @@ index 0000000000000000000000000000000000000000..2faa2f296a0ece41a8d7809b7b38b55f
 +@.str.1 = private unnamed_addr constant [3 x i8] c"old"
 +@extra = global ptr @.str
 +define ptr @get() { ret ptr @.str.1 }
+diff --git a/llvm/test/tools/llvm-split-stable/tiny-threshold.ll b/llvm/test/tools/llvm-split-stable/tiny-threshold.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..3967b34abbddfd23f77bcc38d5eb00038f21ea9f
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/tiny-threshold.ll
+@@ -0,0 +1,32 @@
++; RUN: rm -rf %t && mkdir -p %t/a %t/b %t/c
++; RUN: sed '/^  %x7/d' %s | opt -module-summary -o %t/a.bc
++; RUN: opt -module-summary %s -o %t/b.bc
++; RUN: sed 's/^  ;EXTRA //' %s | opt -module-summary -o %t/c.bc
++; RUN: llvm-split-stable --pieces=2 --tiny-pieces=2 --local-suffix=u %t/a.bc -o %t/a/p
++; RUN: llvm-split-stable --pieces=2 --tiny-pieces=2 --local-suffix=u %t/b.bc -o %t/b/p
++; RUN: llvm-split-stable --pieces=2 --tiny-pieces=2 --local-suffix=u %t/c.bc -o %t/c/p
++; RUN: llvm-dis %t/a/p0.bc -o - | FileCheck %s
++; RUN: llvm-dis %t/b/p0.bc -o - | FileCheck %s
++; RUN: llvm-dis %t/c/p2.bc -o - | FileCheck %s
++; RUN: cmp %t/a/p1.bc %t/b/p1.bc
++; RUN: cmp %t/b/p1.bc %t/c/p1.bc
++; RUN: cmp %t/a/p3.bc %t/b/p3.bc
++; RUN: cmp %t/b/p3.bc %t/c/p3.bc
++
++; With seven or eight instructions g1 is tiny. At nine it moves to the
++; ordinary range. Neither edit should perturb the other two groups.
++; CHECK: define i32 @g1(
++source_filename = "threshold.c"
++define i32 @g1(i32 %x) {
++  %x1 = add i32 %x, 1
++  %x2 = add i32 %x1, 1
++  %x3 = add i32 %x2, 1
++  %x4 = add i32 %x3, 1
++  %x5 = add i32 %x4, 1
++  %x6 = add i32 %x5, 1
++  %x7 = add i32 %x6, 1
++  ;EXTRA %x8 = add i32 %x7, 1
++  ret i32 %x6
++}
++define void @g0() { ret void }
++@g2 = global i32 2
 diff --git a/llvm/tools/llvm-split-stable/llvm-split-stable.cpp b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..ddf1d3f7e06caeb32bb83631a7acc793a39df313
