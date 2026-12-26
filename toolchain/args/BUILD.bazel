@@ -1040,16 +1040,37 @@ cc_args(
     ],
 )
 
+_LLVM_COVERAGE_MAP_FORMAT_LINK_ARGS = ["-fprofile-instr-generate"] + select({
+    "@platforms//os:windows": [
+        "-Wl,-u,__llvm_profile_runtime",
+        "-Wl,/include:__llvm_profile_runtime",
+    ],
+    "//conditions:default": [],
+})
+
 cc_args(
+    name = "llvm_coverage_map_format_transitive_link_args",
+    actions = ["@rules_cc//cc/toolchains/actions:transitive_link_actions"],
+    args = _LLVM_COVERAGE_MAP_FORMAT_LINK_ARGS,
+)
+
+cc_args(
+    name = "llvm_coverage_map_format_nodeps_dynamic_library_link_args",
+    actions = ["@rules_cc//cc/toolchains/actions:nodeps_dynamic_library_link_actions"],
+    args = _LLVM_COVERAGE_MAP_FORMAT_LINK_ARGS,
+    requires_any_of = [
+        "//toolchain/features:coverage_instrumented",
+        "//toolchain/features:coverage_instrumentation_unknown",
+        "//toolchain/features:targets_windows",
+    ],
+)
+
+cc_args_list(
     name = "llvm_coverage_map_format_link_args",
-    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-    args = ["-fprofile-instr-generate"] + select({
-        "@platforms//os:windows": [
-            "-Wl,-u,__llvm_profile_runtime",
-            "-Wl,/include:__llvm_profile_runtime",
-        ],
-        "//conditions:default": [],
-    }),
+    args = [
+        ":llvm_coverage_map_format_transitive_link_args",
+        ":llvm_coverage_map_format_nodeps_dynamic_library_link_args",
+    ],
 )
 
 cc_args_list(
