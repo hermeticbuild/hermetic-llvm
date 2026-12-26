@@ -382,6 +382,7 @@ jobs:
             //:asan_output_test \
             //:ubsan_output_test \
             //:fuzzer_output_test \
+            //:fuzzer_custom_main_test \
             //:fuzzer_asan_output_test \
             //:fuzzer_ubsan_output_test
           bazel \
