@@ -11,6 +11,11 @@ local_path_override(
     path = "../../",
 )
 
+# The llvm-dwp test assembles big-endian input for s390x.
+llvm = use_extension("@llvm//extensions:llvm.bzl", "llvm")
+llvm.configure(targets = ["SystemZ"])
+use_repo(llvm, "llvm-project")
+
 qemu = use_extension("@rules_qemu//qemu/extension:qemu.bzl", "qemu")
 use_repo(
     qemu,
