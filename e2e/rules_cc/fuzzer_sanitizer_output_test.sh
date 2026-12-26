@@ -1,15 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BIN="$BINARY"
-if [[ ! -x "$BIN" && -n "${RUNFILES_DIR:-}" ]]; then
-  if [[ -x "${RUNFILES_DIR}/${BIN}" ]]; then
-    BIN="${RUNFILES_DIR}/${BIN}"
-  elif [[ -x "${RUNFILES_DIR}/_main/${BIN}" ]]; then
-    BIN="${RUNFILES_DIR}/_main/${BIN}"
-  fi
-fi
-
 echo "Using binary: ${BIN}"
 ls -l "${BIN}" 2>/dev/null || true
 
