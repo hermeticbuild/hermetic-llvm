@@ -946,12 +946,117 @@ index 0000000000000000000000000000000000000000..3967b34abbddfd23f77bcc38d5eb0003
 +}
 +define void @g0() { ret void }
 +@g2 = global i32 2
+diff --git a/llvm/test/tools/llvm-split-stable/import-slice.ll b/llvm/test/tools/llvm-split-stable/import-slice.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..29de590c9651d374b8fb6ab297f5233e16371e68
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/import-slice.ll
+@@ -0,0 +1,69 @@
++; A backend's slice of a module keeps only what its index imports, so editing
++; code that nothing imports leaves the slice byte-identical.
++; RUN: rm -rf %t && split-file %s %t && cd %t
++; RUN: opt -module-summary a.ll -o a.bc
++; RUN: opt -module-summary b.ll -o b.bc
++; RUN: llvm-lto2 run -thinlto-distributed-indexes a.bc b.bc -o out \
++; RUN:   -r a.bc,used,plx -r a.bc,unused,plx -r b.bc,used, -r b.bc,caller,plx
++; RUN: llvm-split-stable --import-slice=b.bc.thinlto.bc -o before a.bc
++; RUN: head -c 5 before | FileCheck %s --check-prefix=NAME
++; RUN: tail -n +2 before | llvm-dis -o - | FileCheck %s --implicit-check-not=unused
++; RUN: opt -module-summary a-edited.ll -o a.bc
++; RUN: llvm-lto2 run -thinlto-distributed-indexes a.bc b.bc -o out \
++; RUN:   -r a.bc,used,plx -r a.bc,unused,plx -r b.bc,used, -r b.bc,caller,plx
++; RUN: llvm-split-stable --import-slice=b.bc.thinlto.bc -o after a.bc
++; RUN: cmp before after
++
++; NAME: a.bc
++; CHECK: define internal i32 @helper({{.*}} !guid
++; CHECK-NEXT: unreachable
++; CHECK: define i32 @used(
++; CHECK: call i32 @helper(
++
++;--- a.ll
++source_filename = "a.ll"
++target triple = "x86_64-unknown-linux-gnu"
++
++define internal i32 @helper(i32 %x) noinline {
++  %y = mul i32 %x, 3
++  ret i32 %y
++}
++
++define i32 @used(i32 %x) {
++  %y = call i32 @helper(i32 %x)
++  ret i32 %y
++}
++
++define i32 @unused(i32 %x) {
++  %y = add i32 %x, 1
++  ret i32 %y
++}
++
++;--- a-edited.ll
++source_filename = "a.ll"
++target triple = "x86_64-unknown-linux-gnu"
++
++define internal i32 @helper(i32 %x) noinline {
++  %y = mul i32 %x, 3
++  ret i32 %y
++}
++
++define i32 @used(i32 %x) {
++  %y = call i32 @helper(i32 %x)
++  ret i32 %y
++}
++
++define i32 @unused(i32 %x) {
++  %y = add i32 %x, 2
++  ret i32 %y
++}
++
++;--- b.ll
++target triple = "x86_64-unknown-linux-gnu"
++
++declare i32 @used(i32)
++
++define i32 @caller() {
++  %y = call i32 @used(i32 1)
++  ret i32 %y
++}
+diff --git a/llvm/test/tools/llvm-split-stable/stable-ids.ll b/llvm/test/tools/llvm-split-stable/stable-ids.ll
+new file mode 100644
+index 0000000000000000000000000000000000000000..958f97bae14c37fbe82d1097d734d1de140fc983
+--- /dev/null
++++ b/llvm/test/tools/llvm-split-stable/stable-ids.ll
+@@ -0,0 +1,24 @@
++; --stable-ids names each piece's source file after its placement key, which
++; ThinLTO can use to name promoted locals, and writes no module hash.
++; RUN: llvm-as %s -o %t.bc
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=sfx \
++; RUN:   --stable-ids -o %t. %t.bc
++; RUN: llvm-dis %t.0.bc -o - | FileCheck %s
++; RUN: llvm-split-stable --pieces=1 --tiny-pieces=0 --local-suffix=sfx -o %t.h. %t.bc
++; RUN: llvm-dis %t.h.0.bc -o - | FileCheck %s --check-prefix=DEFAULT
++
++; CHECK: source_filename = "sfx.0"
++; CHECK: module: (path: "{{.*}}", hash: (0, 0, 0, 0, 0))
++; DEFAULT: source_filename = "input.c"
++; DEFAULT-NOT: hash: (0, 0, 0, 0, 0)
++
++source_filename = "input.c"
++
++define internal i32 @local() {
++  ret i32 1
++}
++
++define i32 @f() {
++  %x = call i32 @local()
++  ret i32 %x
++}
 diff --git a/llvm/tools/llvm-split-stable/llvm-split-stable.cpp b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..ddf1d3f7e06caeb32bb83631a7acc793a39df313
+index 0000000000000000000000000000000000000000..c02852b977100753b66dc6ea6a2cc141d9b07d42
 --- /dev/null
 +++ b/llvm/tools/llvm-split-stable/llvm-split-stable.cpp
-@@ -0,0 +1,547 @@
+@@ -0,0 +1,709 @@
 +//===- llvm-split-stable.cpp - Content-stable module splitter -------------===//
 +//
 +// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
@@ -974,6 +1079,7 @@ index 0000000000000000000000000000000000000000..ddf1d3f7e06caeb32bb83631a7acc793
 +#include <memory>
 +#include <set>
 +#include <string>
++#include <vector>
 +
 +#include "llvm/ADT/DenseMap.h"
 +#include "llvm/ADT/DenseSet.h"
@@ -991,6 +1097,7 @@ index 0000000000000000000000000000000000000000..ddf1d3f7e06caeb32bb83631a7acc793
 +#include "llvm/IR/DebugProgramInstruction.h"
 +#include "llvm/IR/GlobalValue.h"
 +#include "llvm/IR/InlineAsm.h"
++#include "llvm/IR/Instructions.h"
 +#include "llvm/IR/LLVMContext.h"
 +#include "llvm/IR/Module.h"
 +#include "llvm/IR/ModuleSummaryIndex.h"
@@ -1254,7 +1361,7 @@ index 0000000000000000000000000000000000000000..ddf1d3f7e06caeb32bb83631a7acc793
 +                      [](GlobalValue &GV) { return !GV.isDeclaration(); });
 +}
 +
-+bool writePiece(Module &M, StringRef Path) {
++bool writeModule(Module &M, raw_ostream &Out, bool Hash) {
 +  // Input bitcode may predate GUID metadata, and filtering appending lists
 +  // can introduce new globals. Preserve IDs already assigned by the producer.
 +  AssignGUIDPass::runOnModule(M);
@@ -1262,14 +1369,18 @@ index 0000000000000000000000000000000000000000..ddf1d3f7e06caeb32bb83631a7acc793
 +    return false;
 +  ProfileSummaryInfo PSI(M);
 +  ModuleSummaryIndex Summary = buildModuleSummaryIndex(M, nullptr, &PSI);
++  WriteBitcodeToFile(M, Out, false, &Summary, Hash);
++  return true;
++}
++
++bool writePiece(Module &M, StringRef Path, bool Hash = true) {
 +  std::error_code EC;
 +  raw_fd_ostream Out(Path, EC, sys::fs::OF_None);
 +  if (EC) {
 +    errs() << Path << ": " << EC.message() << "\n";
 +    return false;
 +  }
-+  WriteBitcodeToFile(M, Out, false, &Summary, /*GenerateHash=*/true);
-+  return true;
++  return writeModule(M, Out, Hash);
 +}
 +
 +// Tiny functions (allocator shims, accessors, thunks) are what other modules
@@ -1323,6 +1434,119 @@ index 0000000000000000000000000000000000000000..ddf1d3f7e06caeb32bb83631a7acc793
 +  return TinyPieces + bucket(xxh3_64bits(Key), Pieces);
 +}
 +
++// The backend reads only the definitions its index imports from each module,
++// so give it just those: an edit elsewhere in the module then leaves the slice,
++// and the backend's cache key, unchanged. Locals the imported code refers to
++// stay local, as bodiless stubs, so the importer promotes them as usual.
++bool writeSlice(const ModuleSummaryIndex &Index, StringRef Input,
++                raw_ostream &Bundle) {
++  DenseSet<GlobalValue::GUID> Wanted;
++  StringRef Name = sys::path::filename(Input);
++  for (const auto &[GUID, Info] : Index)
++    for (const auto &S : Info.getSummaryList())
++      if (S->importType() == GlobalValueSummary::Definition &&
++          sys::path::filename(S->modulePath()) == Name)
++        Wanted.insert(GUID);
++  LLVMContext Ctx;
++  auto Buf = MemoryBuffer::getFile(Input);
++  if (!Buf) {
++    errs() << Input << ": " << Buf.getError().message() << "\n";
++    return false;
++  }
++  auto Lazy = getLazyBitcodeModule((*Buf)->getMemBufferRef(), Ctx);
++  if (!Lazy) {
++    errs() << Input << ": " << toString(Lazy.takeError()) << "\n";
++    return false;
++  }
++  Module &M = **Lazy;
++  auto fail = [&](Error Err) {
++    errs() << Input << ": " << toString(std::move(Err)) << "\n";
++    return false;
++  };
++  if (auto Err = M.materializeMetadata())
++    return fail(std::move(Err));
++  DenseSet<GlobalValue *> Keep;
++  DenseMap<GlobalValue *, std::pair<GlobalValue::LinkageTypes, uint64_t>>
++      Locals;
++  for (auto &GV : M.global_values()) {
++    if (GV.hasLocalLinkage())
++      Locals[&GV] = {GV.getLinkage(), GV.getGUIDOrFallback()};
++    if (GV.isDeclaration() || !Wanted.contains(GV.getGUIDOrFallback()))
++      continue;
++    Keep.insert(&GV);
++    if (auto *GA = dyn_cast<GlobalAlias>(&GV))
++      Keep.insert(const_cast<GlobalObject *>(GA->getAliaseeObject()));
++  }
++  // Only kept bodies are read; the rest are dropped unparsed.
++  for (auto *GV : Keep)
++    if (auto Err = GV->materialize())
++      return fail(std::move(Err));
++  for (auto &Var : M.globals()) {
++    if (!Var.isDeclaration() && !Var.hasAppendingLinkage() &&
++        !Keep.contains(&Var)) {
++      Var.setInitializer(nullptr);
++      Var.setComdat(nullptr);
++      Var.setLinkage(GlobalValue::ExternalLinkage);
++    }
++  }
++  for (auto &F : M)
++    if (!F.isDeclaration() && !Keep.contains(&F)) {
++      F.deleteBody();
++      F.setComdat(nullptr);
++    }
++  // Finish reading before erasing anything: the reader's last step maps its
++  // value list to GUIDs, and erased values would leave holes in it.
++  if (auto Err = M.materializeAll())
++    return fail(std::move(Err));
++  for (auto &Var : make_early_inc_range(M.globals()))
++    if (Var.hasAppendingLinkage())
++      Var.eraseFromParent();
++  for (auto &GA : make_early_inc_range(M.aliases())) {
++    if (Keep.contains(&GA))
++      continue;
++    GlobalValue *Decl;
++    if (auto *FTy = dyn_cast<FunctionType>(GA.getValueType()))
++      Decl = Function::Create(FTy, GlobalValue::ExternalLinkage,
++                              GA.getAddressSpace(), "", &M);
++    else
++      Decl = new GlobalVariable(M, GA.getValueType(), false,
++                                GlobalValue::ExternalLinkage, nullptr, "");
++    Decl->takeName(&GA);
++    if (GA.hasLocalLinkage())
++      Locals[Decl] = Locals.lookup(&GA);
++    Locals.erase(&GA);
++    GA.replaceAllUsesWith(Decl);
++    GA.eraseFromParent();
++  }
++  hasDefinitions(M);
++  Type *I64 = Type::getInt64Ty(Ctx);
++  for (auto &GV : M.global_values()) {
++    auto It = Locals.find(&GV);
++    if (!GV.isDeclaration() || It == Locals.end())
++      continue;
++    GV.setLinkage(It->second.first);
++    GV.setVisibility(GlobalValue::DefaultVisibility);
++    if (auto *F = dyn_cast<Function>(&GV)) {
++      F->setPersonalityFn(nullptr);
++      new UnreachableInst(Ctx, BasicBlock::Create(Ctx, "", F));
++    } else if (auto *Var = dyn_cast<GlobalVariable>(&GV)) {
++      Var->setInitializer(Constant::getNullValue(Var->getValueType()));
++    } else {
++      continue;
++    }
++    cast<GlobalObject>(GV).setMetadata(
++        "guid",
++        MDNode::get(Ctx, {ConstantAsMetadata::get(
++                             ConstantInt::get(I64, It->second.second))}));
++  }
++  SmallVector<char, 0> Bitcode;
++  raw_svector_ostream Out(Bitcode);
++  if (!writeModule(M, Out, /*Hash=*/false))
++    return false;
++  Bundle << Name << ' ' << Bitcode.size() << '\n' << Out.str();
++  return true;
++}
++
 +} // namespace
 +
 +static void usage(StringRef Tool) {
@@ -1340,7 +1564,12 @@ index 0000000000000000000000000000000000000000..ddf1d3f7e06caeb32bb83631a7acc793
 +         "must be unique per input module (required with --pieces > 0)\n"
 +         "  --shard=<i>/<n>        write only pieces with index % n == i\n"
 +         "  --drop-file-checksums  omit source checksums from split pieces\n"
-+         "  --drop-asm-srcloc      omit inline asm !srcloc from split pieces\n";
++         "  --drop-asm-srcloc      omit inline asm !srcloc from split pieces\n"
++         "  --stable-ids           name each piece's source file after its\n"
++         "                         placement key and omit module hashes\n"
++         "  --import-slice=<index> write to <prefix> a bundle of every input,\n"
++         "                         each as \"<name> <size>\\n<bitcode>\" and\n"
++         "                         keeping only what <index> imports from it\n";
 +}
 +
 +static bool parseUnsigned(StringRef Tool, StringRef Flag, StringRef Value,
@@ -1356,8 +1585,9 @@ index 0000000000000000000000000000000000000000..ddf1d3f7e06caeb32bb83631a7acc793
 +  unsigned pieces = 16, tinyPieces = 64;
 +  // Several processes can split one module, each writing every shards-th piece.
 +  unsigned shard = 0, shards = 1;
-+  std::string suffix, prefix, input;
-+  bool dropChecksums = false, dropSrcLoc = false;
++  std::string suffix, prefix, input, sliceIndex;
++  std::vector<std::string> sliceInputs;
++  bool dropChecksums = false, dropSrcLoc = false, stableIds = false;
 +  for (int i = 1; i < argc; ++i) {
 +    StringRef arg = argv[i];
 +    if (arg == "-h" || arg == "--help") {
@@ -1378,6 +1608,10 @@ index 0000000000000000000000000000000000000000..ddf1d3f7e06caeb32bb83631a7acc793
 +      dropChecksums = true;
 +    } else if (arg == "--drop-asm-srcloc") {
 +      dropSrcLoc = true;
++    } else if (arg == "--stable-ids") {
++      stableIds = true;
++    } else if (arg.consume_front("--import-slice=")) {
++      sliceIndex = arg.str();
 +    } else if (arg.consume_front("--shard=")) {
 +      auto [a, b] = arg.split('/');
 +      if (!parseUnsigned(Tool, "--shard", a, shard) ||
@@ -1388,12 +1622,39 @@ index 0000000000000000000000000000000000000000..ddf1d3f7e06caeb32bb83631a7acc793
 +      errs() << Tool << ": unknown argument '" << arg << "'\n";
 +      usage(Tool);
 +      return 2;
++    } else if (!sliceIndex.empty()) {
++      sliceInputs.push_back(arg.str());
 +    } else if (input.empty()) {
 +      input = arg.str();
 +    } else {
 +      errs() << Tool << ": more than one input\n";
 +      return 2;
 +    }
++  }
++  if (!sliceIndex.empty()) {
++    if (prefix.empty()) {
++      usage(Tool);
++      return 2;
++    }
++    auto Index = getModuleSummaryIndexForFile(sliceIndex);
++    if (!Index) {
++      errs() << sliceIndex << ": " << toString(Index.takeError()) << "\n";
++      return 1;
++    }
++    // Sorted by name so the bundle doesn't depend on argument order.
++    llvm::sort(sliceInputs, [](const std::string &A, const std::string &B) {
++      return sys::path::filename(A) < sys::path::filename(B);
++    });
++    std::error_code EC;
++    raw_fd_ostream Bundle(prefix, EC, sys::fs::OF_None);
++    if (EC) {
++      errs() << prefix << ": " << EC.message() << "\n";
++      return 1;
++    }
++    for (const std::string &In : sliceInputs)
++      if (!writeSlice(**Index, In, Bundle))
++        return 1;
++    return 0;
 +  }
 +  if (input.empty() || prefix.empty() || (pieces && suffix.empty()) ||
 +      (pieces && tinyPieces > UINT_MAX - pieces)) {
@@ -1424,7 +1685,7 @@ index 0000000000000000000000000000000000000000..ddf1d3f7e06caeb32bb83631a7acc793
 +      InitializeAllTargetMCs();
 +      InitializeAllAsmParsers();
 +    }
-+    return writePiece(M, prefix + "0.bc") ? 0 : 1;
++    return writePiece(M, prefix + "0.bc", !stableIds) ? 0 : 1;
 +  }
 +  // Verification can lazily register these kinds. The bitcode writer
 +  // serializes every kind in the context, so a data-only piece would otherwise
@@ -1494,7 +1755,13 @@ index 0000000000000000000000000000000000000000..ddf1d3f7e06caeb32bb83631a7acc793
 +        normalizeAtoms(F);
 +    std::string name = prefix + std::to_string(i) + ".bc";
 +    part->setModuleIdentifier(sys::path::filename(name));
-+    if (!writePiece(*part, name))
++    if (stableIds) {
++      // ThinLTO names promoted locals after the source file, so it must be
++      // unique; GUIDs keep the original name.
++      AssignGUIDPass::runOnModule(*part);
++      part->setSourceFileName((suffix + "." + Twine(i)).str());
++    }
++    if (!writePiece(*part, name, !stableIds))
 +      status = 1;
 +  }
 +  return status;
