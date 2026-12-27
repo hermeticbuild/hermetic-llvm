@@ -8,7 +8,7 @@ _DEFAULT_LLVM_VERSIONS_INDEX_FILE = "//:llvm_versions.json"
 
 # The lists below determine which releases use each patch. Keep labels stable
 # because llvm.from_archive callers can name them in exclude_default_patches.
-# Version notes cover supported releases. See _LLVM_PATCHES_BY_MAJOR for the 24 preview.
+# Version notes cover supported releases.
 #
 # PR numbers refer to llvm/llvm-project as of 2026-12-27. Backports can differ
 # from upstream. Local means we found no matching LLVM PR for that change.
@@ -22,7 +22,7 @@ _DEFAULT_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:llvm-mimalloc.patch",
     # Merged in llvm/llvm-project#223989.
     "//3rd_party/llvm-project/x.x/patches:llvm-musl-stack-size.patch",
-    # Open PR #182202. LLVM 24 handles reinvocation in merged PR #249113.
+    # Open PR #182202. See also merged PR #249113 for reinvocation.
     "//3rd_party/llvm-project/x.x/patches:clang-prepend-arg-reexec.patch",
     # Local. Package builtin headers separately from frontend runfiles.
     "//3rd_party/llvm-project/x.x/patches:no_frontend_builtin_headers.patch",
@@ -34,11 +34,11 @@ _DEFAULT_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:lit_test_stub.patch",
     # Open PR llvm/llvm-project#203365.
     "//3rd_party/llvm-project/x.x/patches:lld-macho-thinlto-obj-path.patch",
-    # Merged in llvm/llvm-project#234322. Included in LLVM 24.
+    # Merged in llvm/llvm-project#234322.
     "//3rd_party/llvm-project/x.x/patches:thinlto-deterministic-index-value-ids.patch",
     # Merged in llvm/llvm-project#218051.
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-msvc-trapping-math.patch",
-    # Merged in llvm/llvm-project#240594. Included in LLVM 24.
+    # Merged in llvm/llvm-project#240594.
     "//3rd_party/llvm-project/x.x/patches:clang-modules-codegen-exclude-from-explicit-instantiation.patch",
     # Merged in llvm/llvm-project#251337.
     "//3rd_party/llvm-project/x.x/patches:llvm-enable-threads-flag.patch",
@@ -91,7 +91,7 @@ _LLVM_21_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/21.x/patches:no_rules_python.patch",
     # Merged in llvm/llvm-project#182998.
     "//3rd_party/llvm-project/21.x/patches:llvm-windows-stack-size.patch",
-    # Local Bazel setting. Merged PR #239750 removed CLANG_BUILD_STATIC in LLVM 24.
+    # Local Bazel setting. Merged PR #239750 removed CLANG_BUILD_STATIC upstream.
     "//3rd_party/llvm-project/21.x/patches:clang-bazel-static-windows.patch",
     # Merged in PRs #156547 and #157610.
     "//3rd_party/llvm-project/21.x/patches:libcxx-lgamma_r.patch",
@@ -130,7 +130,7 @@ _LLVM_22_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/22.x/patches:no_rules_python.patch",
     # Merged in llvm/llvm-project#182998.
     "//3rd_party/llvm-project/22.x/patches:llvm-windows-stack-size.patch",
-    # Local Bazel setting. Merged PR #239750 removed CLANG_BUILD_STATIC in LLVM 24.
+    # Local Bazel setting. Merged PR #239750 removed CLANG_BUILD_STATIC upstream.
     "//3rd_party/llvm-project/22.x/patches:clang-bazel-static-windows.patch",
     # Merged in PRs #156547 and #157610.
     "//3rd_party/llvm-project/22.x/patches:libcxx-lgamma_r.patch",
@@ -140,7 +140,7 @@ _LLVM_22_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/22.x/patches:llvm-bazel-blake3-windows-gnu.patch",
     # Merged in llvm/llvm-project#217557.
     "//3rd_party/llvm-project/22.x/patches:llvm-bazel-windows-arm64-config.patch",
-    # LLVM 22 and 23. Open PR #224917. LLVM 24 uses the wrapper from merged PR #225158.
+    # LLVM 22 and 23. Open PR #224917. Merged PR #225158 adds a different wrapper upstream.
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
 ] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
 
@@ -150,15 +150,15 @@ _LLVM_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/23.x/patches:llvm-support-private-headers.patch",
     # Merged in llvm/llvm-project#226911.
     "//3rd_party/llvm-project/23.x/patches:llvm-macho-thinlto-guid.patch",
-    # Merged in llvm/llvm-project#242742. Included in LLVM 24.
+    # Merged in llvm/llvm-project#242742.
     "//3rd_party/llvm-project/23.x/patches:dwarflinker-inlined-function-statics.patch",
-    # Merged in llvm/llvm-project#240432. Included in LLVM 24.
+    # Merged in llvm/llvm-project#240432.
     "//3rd_party/llvm-project/23.x/patches:dwarflinker-str-offsets-recloned-unit.patch",
-    # Merged in llvm/llvm-project#220109. Included in LLVM 24.
+    # Merged in llvm/llvm-project#220109.
     "//3rd_party/llvm-project/23.x/patches:acceltable-colliding-hash-order.patch",
     # LLVM 22 and LLVM 23 before 23.1.3. Merged in llvm/llvm-project#222721.
     "//3rd_party/llvm-project/x.x/patches:llvm-macho-arm64e-x1.patch",
-    # Local Bazel setting. Merged PR #239750 removed CLANG_BUILD_STATIC in LLVM 24.
+    # Local Bazel setting. Merged PR #239750 removed CLANG_BUILD_STATIC upstream.
     "//3rd_party/llvm-project/x.x/patches:clang-bazel-static-windows.patch",
     # LLVM 21–23. Merged in llvm/llvm-project#217694.
     "//3rd_party/llvm-project/x.x/patches:libcxx-vcruntime-nothrow.patch",
@@ -186,7 +186,7 @@ _LLVM_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/22.x/patches:bundle_resources_no_python.patch",
     # Local. Remove unused Python targets from the bootstrap build.
     "//3rd_party/llvm-project/x.x/patches:no_rules_python.patch",
-    # Merged in llvm/llvm-project#238034. Included in LLVM 24.
+    # Merged in llvm/llvm-project#238034.
     "//3rd_party/llvm-project/23.x/patches:instrumentor-template.patch",
     # Local. Keep the host shell environment out of TableGen actions.
     "//3rd_party/llvm-project/x.x/patches:llvm-extra.patch",
@@ -194,7 +194,7 @@ _LLVM_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:llvm-cov-multicall.patch",
     # Local. Reparse optimized ThinLTO bitcode in a fresh context before code generation.
     "//3rd_party/llvm-project/x.x/patches:thinlto-roundtrip-before-codegen.patch",
-    # LLVM 22 and 23. Open PR #224917. LLVM 24 uses the wrapper from merged PR #225158.
+    # LLVM 22 and 23. Open PR #224917. Merged PR #225158 adds a different wrapper upstream.
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
 ] + _DEFAULT_SOURCE_PATCHES
 
@@ -206,8 +206,10 @@ _LLVM_PATCHES_BY_MAJOR = {
     21: _LLVM_21_SOURCE_PATCHES,
     22: _LLVM_22_SOURCE_PATCHES,
     23: _LLVM_23_SOURCE_PATCHES,
-    # LLVM 24 already includes the fixes excluded below. Other entries are inherited
-    # from LLVM 23 and can still need changes to apply to LLVM main.
+    # So that anyone can test with the next LLVM major easily.
+    # LLVM 24 includes arm64e.x1 support, the instrumentor template rule, the
+    # fix for homing functions excluded from explicit instantiation, the
+    # dsymutil determinism fixes and GUID-ordered distributed ThinLTO indexes.
     24: [
         patch
         for patch in _LLVM_23_SOURCE_PATCHES
