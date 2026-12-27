@@ -254,30 +254,51 @@ _LLVM_23_SOURCE_PATCHES = [
 # Merged llvm/llvm-project#243799, llvm/llvm-project#243800 + local changes.
 _FLANG_RUNTIME_23_SOURCE_PATCH = "flang-runtime-build.patch"
 
+# LLVM 24 preview.
+_LLVM_24_SOURCE_PATCHES = [
+    # Open PR #254502. Use the new libc/shared label for APFloat.
+    "llvm-support-private-headers.patch",
+    # Local. Expose the libc include root after the package split in merged PR #243145.
+    "libcxx-shared-headers.patch",
+    # Open PR llvm/llvm-project#203321.
+    "lld-coff-thinlto-lazy-index.patch",
+    # Independent fix. Open PR #234375 addresses the same weak alias ownership bug.
+    "lld-coff-lto-weak-alias-prevailing.patch",
+    # Open PR #178425. The argv[0] and joined option fixes are local.
+    "llvm-link-multicall.patch",
+    # Open PR #177868. Bazel registration and the joined option fixes are local.
+    "llvm-profdata-multicall.patch",
+    # Open PR llvm/llvm-project#201730.
+    "clang-format-multicall.patch",
+    # Open PR llvm/llvm-project#201743.
+    "clang-tidy-multicall.patch",
+    # Experimental. Open PRs #75867 and #76767 cover CLI changes. Registration is local.
+    "clangd-multicall.patch",
+    # Open PR llvm/llvm-project#178294.
+    "llvm-cov-multicall.patch",
+    # Local C++ resource bundler to avoid a Python dependency.
+    "bundle_resources_no_python.patch",
+    # Local. Keep the host shell environment out of TableGen actions.
+    "llvm-extra.patch",
+    # Local. Reparse optimized ThinLTO bitcode in a fresh context before code generation.
+    "thinlto-roundtrip-before-codegen.patch",
+    # Local. Select @llvm_libxml2 in the wrapper from merged PR #225158.
+    "llvm-bazel-libxml2.patch",
+    # Local. Use mimalloc for the Linux and macOS multicall binary.
+    "llvm-mimalloc.patch",
+    # Local. Package builtin headers separately from frontend runfiles.
+    "no_frontend_builtin_headers.patch",
+    # Local. Allow the internal symbolizer to omit its __cxa_atexit override.
+    "compiler-rt-symbolizer_skip_cxa_atexit.patch",
+    # Open PR llvm/llvm-project#203365.
+    "lld-macho-thinlto-obj-path.patch",
+]
+
 _LLVM_PATCHES_BY_MAJOR = {
     21: _LLVM_21_SOURCE_PATCHES,
     22: _LLVM_22_SOURCE_PATCHES,
     23: _LLVM_23_SOURCE_PATCHES,
-    24: [
-        "llvm-support-private-headers.patch",
-        "libcxx-shared-headers.patch",
-        "lld-coff-thinlto-lazy-index.patch",
-        "lld-coff-lto-weak-alias-prevailing.patch",
-        "llvm-link-multicall.patch",
-        "llvm-profdata-multicall.patch",
-        "clang-format-multicall.patch",
-        "clang-tidy-multicall.patch",
-        "clangd-multicall.patch",
-        "llvm-cov-multicall.patch",
-        "bundle_resources_no_python.patch",
-        "llvm-extra.patch",
-        "thinlto-roundtrip-before-codegen.patch",
-        "llvm-bazel-libxml2.patch",
-        "llvm-mimalloc.patch",
-        "no_frontend_builtin_headers.patch",
-        "compiler-rt-symbolizer_skip_cxa_atexit.patch",
-        "lld-macho-thinlto-obj-path.patch",
-    ],
+    24: _LLVM_24_SOURCE_PATCHES,
 }
 
 def _archive_override_attrs(tag, llvm_version, include_flang):
