@@ -65,7 +65,7 @@ diff --git a/llvm/tools/llvm-link/LinkOpts.td b/llvm/tools/llvm-link/LinkOpts.td
 new file mode 100644
 --- /dev/null
 +++ b/llvm/tools/llvm-link/LinkOpts.td
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,59 @@
 +include "llvm/Option/OptParser.td"
 +
 +class F<string letter, string help> : Flag<["-"], letter>, HelpText<help>;
@@ -117,6 +117,14 @@ new file mode 100644
 +    : FB<"ignore-non-bitcode",
 +         "Do not report an error for non-bitcode files in archives">,
 +      Flags<[HelpHidden]>;
++
++// JoinedOrSeparate keeps the equal sign in the value of --name=value.
++// Match that spelling explicitly while preserving --name value and -oFILE.
++foreach opt = !instances<JoinedOrSeparate>() in {
++  if !not(!initialized(opt.Alias)) then
++    def : Joined<opt.Prefixes, opt.Name # "=", opt.SubCommands>,
++          Alias<opt>, Flags<[HelpHidden]>;
++}
 diff --git a/llvm/tools/llvm-link/llvm-link.cpp b/llvm/tools/llvm-link/llvm-link.cpp
 --- a/llvm/tools/llvm-link/llvm-link.cpp
 +++ b/llvm/tools/llvm-link/llvm-link.cpp
