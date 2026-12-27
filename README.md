@@ -469,7 +469,9 @@ Requests from all modules are combined. Prebuilt compilers are unaffected.
 `llvm.from_archive` and `llvm.from_git` replace the release's source, such as
 with a fork. By default they apply only their own `patches`. To have
 `llvm.from_archive` first apply the patches the release's own source gets, set
-`default_patches`, and skip any that the source already contains. These apply
+`default_patches`, and skip any that the source already contains. Use the
+patch label for the selected LLVM major in `exclude_default_patches`, even
+when another major carries an identical patch. The default patches apply
 with `-p1` regardless of `patch_args`, which applies only to `patches`. A patch
 in `patches` that matches an applied default patch fails the fetch; a default
 patch that `remote_patches` also supplies is not detected, so exclude it:
@@ -482,7 +484,7 @@ llvm.from_archive(
     integrity = "sha256-...",
     default_patches = True,
     exclude_default_patches = [
-        "@llvm//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
+        "@llvm//3rd_party/llvm-project/23.x/patches:llvm-bazel-libxml2.patch",
     ],
     patches = ["//:my-fix.patch"],
 )
