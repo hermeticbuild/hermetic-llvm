@@ -258,22 +258,25 @@ _LLVM_PATCHES_BY_MAJOR = {
     21: _LLVM_21_SOURCE_PATCHES,
     22: _LLVM_22_SOURCE_PATCHES,
     23: _LLVM_23_SOURCE_PATCHES,
-    # So that anyone can test with the next LLVM major easily.
-    # LLVM 24 includes arm64e.x1 support, the instrumentor template rule, the
-    # fix for homing functions excluded from explicit instantiation, the
-    # dsymutil determinism fixes and GUID-ordered distributed ThinLTO indexes.
     24: [
-        patch
-        for patch in _LLVM_23_SOURCE_PATCHES
-        if patch not in (
-            "llvm-macho-arm64e-x1.patch",
-            "instrumentor-template.patch",
-            "clang-modules-codegen-exclude-from-explicit-instantiation.patch",
-            "dwarflinker-inlined-function-statics.patch",
-            "dwarflinker-str-offsets-recloned-unit.patch",
-            "acceltable-colliding-hash-order.patch",
-            "thinlto-deterministic-index-value-ids.patch",
-        )
+        "llvm-support-private-headers.patch",
+        "libcxx-shared-headers.patch",
+        "lld-coff-thinlto-lazy-index.patch",
+        "lld-coff-lto-weak-alias-prevailing.patch",
+        "llvm-link-multicall.patch",
+        "llvm-profdata-multicall.patch",
+        "clang-format-multicall.patch",
+        "clang-tidy-multicall.patch",
+        "clangd-multicall.patch",
+        "llvm-cov-multicall.patch",
+        "bundle_resources_no_python.patch",
+        "llvm-extra.patch",
+        "thinlto-roundtrip-before-codegen.patch",
+        "llvm-bazel-libxml2.patch",
+        "llvm-mimalloc.patch",
+        "no_frontend_builtin_headers.patch",
+        "compiler-rt-symbolizer_skip_cxa_atexit.patch",
+        "lld-macho-thinlto-obj-path.patch",
     ],
 }
 
@@ -354,9 +357,6 @@ def _default_source_patches(llvm_version, include_flang):
     if major == 23 and include_flang:
         patches = patches + [_FLANG_23_SOURCE_PATCH, _FLANG_RUNTIME_23_SOURCE_PATCH]
 
-    # The LLVM 24 preview still uses a subset of the LLVM 23 files.
-    if major == 24:
-        major = 23
     return ["//3rd_party/llvm-project/{}.x/patches:{}".format(major, name) for name in patches]
 
 def _source_archive_for_version(llvm_version, llvm_version_index, include_flang):

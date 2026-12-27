@@ -5,6 +5,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//3rd_party/llvm-project/21.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_21")
 load("@llvm//3rd_party/llvm-project/22.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_22")
 load("@llvm//3rd_party/llvm-project/23.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_23")
+load("@llvm//3rd_party/llvm-project/24.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_24")
 load("@llvm//runtimes/cxxstdlib:libcxx_headers.bzl", "split_libcxx_headers")
 load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_cxxstdlib_shared_library")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_cxxstdlib_static_library", "cc_runtime_stage0_static_library")
@@ -30,8 +31,14 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+filegroup(
+    name = "libcxx_24_headers_files",
+    srcs = LIBCXX_HEADERS_FILES_24,
+    visibility = ["//visibility:public"],
+)
+
 _LIBCXX_HEADERS_FILES = (
-    LIBCXX_HEADERS_FILES_23 if int(LLVM_VERSION_MAJOR) >= 23 else LIBCXX_HEADERS_FILES_22 if int(LLVM_VERSION_MAJOR) >= 22 else LIBCXX_HEADERS_FILES_21
+    LIBCXX_HEADERS_FILES_24 if int(LLVM_VERSION_MAJOR) >= 24 else LIBCXX_HEADERS_FILES_23 if int(LLVM_VERSION_MAJOR) >= 23 else LIBCXX_HEADERS_FILES_22 if int(LLVM_VERSION_MAJOR) >= 22 else LIBCXX_HEADERS_FILES_21
 )
 
 filegroup(
