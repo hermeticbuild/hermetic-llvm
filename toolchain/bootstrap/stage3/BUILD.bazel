@@ -40,12 +40,60 @@ bootstrap_binaries(
     for target_os, target_cpu in SUPPORTED_TARGETS
 ]
 
+# Real C++ that is already in the dependency graph.
+filegroup(
+    name = "fdo_cxx_srcs",
+    srcs = [
+        "@llvm-project//llvm:lib/Support/CommandLine.cpp",
+        "@llvm-project//llvm:lib/Support/JSON.cpp",
+        "@llvm-project//llvm:lib/Support/raw_ostream.cpp",
+    ],
+)
+
+_CXX_WORKLOADS = {
+    "%s_linux_%s" % (mode, target_cpu): (
+        copts,
+        "//platforms:linux_" + target_cpu,
+    )
+    for mode, copts in {
+        "debug": [
+            "-O0",
+            "-g",
+        ],
+        "opt": ["-O2"],
+    }.items()
+    for target_cpu in ("aarch64", "x86_64")
+}
+
+[
+    llvm_fdo_profile_workload(
+        name = "llvm_fdo_profile_workload_%s_cxx_%s" % (executor, workload),
+        srcs = ":fdo_cxx_srcs",
+        copts = copts,
+        exec_compatible_with = [
+            "@platforms//cpu:" + executor_config["cpu"],
+            "@platforms//os:linux",
+        ],
+        exec_properties = {
+            "Arch": executor_config["buildbuddy_arch"],
+        },
+        target_platform = target_platform,
+        workload_kind = "cxx",
+        deps = ["@llvm-project//llvm:Support"],
+    )
+    for executor, executor_config in _LLVM_FDO_EXECUTORS.items()
+    for workload, (copts, target_platform) in _CXX_WORKLOADS.items()
+]
+
 [
     llvm_fdo_profile_data(
         name = "llvm_fdo_profdata_linux_" + executor_cpu,
         profiles = [
             "llvm_fdo_profile_workload_linux_%s_to_%s_%s" % (executor_cpu, target_os, target_cpu)
             for target_os, target_cpu in SUPPORTED_TARGETS
+        ] + [
+            "llvm_fdo_profile_workload_linux_%s_cxx_%s" % (executor_cpu, workload)
+            for workload in _CXX_WORKLOADS
         ],
         visibility = ["//visibility:public"],
     )

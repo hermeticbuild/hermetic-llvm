@@ -3,6 +3,7 @@
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/private/rules_impl/fdo:fdo_profile.bzl", "FdoProfileInfo")  # buildifier: disable=bzl-visibility
 load(":transition_settings.bzl", "LLVM_TOOLS", "SANITIZER_FLAGS", "disable_sanitizers")
 
@@ -53,6 +54,10 @@ _FREESTANDING_COMPILE_FLAGS = [
     "-nostdinc",
 ]
 
+# Release features meant for LLVM itself. Most C++ keeps exceptions and RTTI, and
+# zstd already covers ThinLTO.
+_CXX_DISABLED_FEATURES = ["no_exceptions", "no_rtti", "thin_lto"]
+
 def _profile_generation_transition_impl(_settings, attr):
     transition_settings = {
         "//command_line_option:fdo_profile": None,
@@ -93,8 +98,8 @@ _profile_merge_transition = transition(
     ],
 )
 
-def _c_sources(files):
-    return [file for file in files if file.extension == "c"]
+def _sources(files):
+    return [file for file in files if file.extension in ("c", "cpp")]
 
 def _profile_environment(feature_configuration, action_name, variables, profraw):
     env = dict(cc_common.get_environment_variables(
@@ -111,8 +116,13 @@ def _profile_environment(feature_configuration, action_name, variables, profraw)
 
 def _llvm_fdo_profile_workload_impl(ctx):
     cc_toolchain = find_cc_toolchain(ctx)
+    is_cxx = ctx.attr.workload_kind == "cxx"
+    compile_action = ACTION_NAMES.cpp_compile if is_cxx else ACTION_NAMES.c_compile
 
-    if ctx.attr.workload_kind == "hosted":
+    if is_cxx:
+        compile_flags = ctx.attr.copts
+        link_flags = []
+    elif ctx.attr.workload_kind == "hosted":
         compile_flags = _COMMON_COMPILE_FLAGS + _HOSTED_COMPILE_FLAGS
         link_flags = list(_HOSTED_LINK_FLAGS)
         if ctx.attr.target_platform.label == Label("//platforms:wasi_wasm32"):
@@ -133,26 +143,32 @@ def _llvm_fdo_profile_workload_impl(ctx):
     include_dirs = {}
     for file in ctx.files.srcs:
         include_dirs[file.dirname] = None
+    headers = cc_common.merge_compilation_contexts(
+        compilation_contexts = [dep[CcInfo].compilation_context for dep in ctx.attr.deps],
+    )
 
     feature_configuration = cc_common.configure_features(
         ctx = ctx,
         cc_toolchain = cc_toolchain,
         requested_features = ctx.features,
-        unsupported_features = ctx.disabled_features,
+        unsupported_features = ctx.disabled_features + (_CXX_DISABLED_FEATURES if is_cxx else []),
     )
     compile_executable = cc_common.get_tool_for_action(
         feature_configuration = feature_configuration,
-        action_name = ACTION_NAMES.c_compile,
+        action_name = compile_action,
     )
     profraws = []
     objects = []
-    for index, source in enumerate(_c_sources(ctx.files.srcs)):
+    for index, source in enumerate(_sources(ctx.files.srcs)):
         object_file = ctx.actions.declare_file("%s.%s.o" % (ctx.label.name, index))
         profraw = ctx.actions.declare_file("%s.%s.profraw" % (ctx.label.name, index))
         compile_variables = cc_common.create_compile_variables(
             cc_toolchain = cc_toolchain,
             feature_configuration = feature_configuration,
-            include_directories = depset(sorted(include_dirs.keys())),
+            include_directories = depset(sorted(include_dirs.keys()), transitive = [headers.includes]),
+            quote_include_directories = headers.quote_includes,
+            system_include_directories = headers.system_includes,
+            preprocessor_defines = headers.defines,
             output_file = object_file.path,
             source_file = source.path,
             user_compile_flags = compile_flags,
@@ -165,13 +181,13 @@ def _llvm_fdo_profile_workload_impl(ctx):
             executable = compile_executable,
             arguments = cc_common.get_memory_inefficient_command_line(
                 feature_configuration = feature_configuration,
-                action_name = ACTION_NAMES.c_compile,
+                action_name = compile_action,
                 variables = compile_variables,
             ),
-            env = _profile_environment(feature_configuration, ACTION_NAMES.c_compile, compile_variables, profraw),
+            env = _profile_environment(feature_configuration, compile_action, compile_variables, profraw),
             inputs = depset(
                 [source],
-                transitive = [ctx.attr.srcs[DefaultInfo].files],
+                transitive = [ctx.attr.srcs[DefaultInfo].files, headers.headers],
             ),
             tools = cc_toolchain.all_files,
             outputs = [
@@ -186,7 +202,7 @@ def _llvm_fdo_profile_workload_impl(ctx):
         objects.append(object_file)
         profraws.append(profraw)
 
-    if ctx.attr.workload_kind == "freestanding":
+    if ctx.attr.workload_kind != "hosted":
         profraws_depset = depset(profraws)
         return [
             DefaultInfo(files = profraws_depset),
@@ -238,8 +254,15 @@ def _llvm_fdo_profile_workload_impl(ctx):
 llvm_fdo_profile_workload = rule(
     implementation = _llvm_fdo_profile_workload_impl,
     attrs = {
+        "copts": attr.string_list(
+            doc = "Compiler options of a cxx workload.",
+        ),
+        "deps": attr.label_list(
+            providers = [CcInfo],
+            doc = "Libraries whose headers the sources include. They are not linked.",
+        ),
         "srcs": attr.label(
-            allow_files = [".c", ".h"],
+            allow_files = [".c", ".cpp", ".h"],
             mandatory = True,
             doc = "Training sources compiled for target_platform.",
         ),
@@ -250,6 +273,7 @@ llvm_fdo_profile_workload = rule(
         "workload_kind": attr.string(
             mandatory = True,
             values = [
+                "cxx",
                 "freestanding",
                 "hosted",
             ],
