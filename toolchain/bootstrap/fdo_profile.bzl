@@ -156,6 +156,7 @@ def _llvm_fdo_profile_workload_impl(ctx):
         for file in dep[_SourcesInfo].srcs
         if file.basename in _CXX_SOURCES
     ]
+    src_inputs = ctx.attr.srcs[DefaultInfo].files if ctx.attr.srcs else depset()
     include_dirs = {}
     for file in files:
         include_dirs[file.dirname] = None
@@ -202,8 +203,8 @@ def _llvm_fdo_profile_workload_impl(ctx):
             ),
             env = _profile_environment(feature_configuration, compile_action, compile_variables, profraw),
             inputs = depset(
-                files,
-                transitive = [headers.headers],
+                [source],
+                transitive = [src_inputs, headers.headers],
             ),
             tools = cc_toolchain.all_files,
             outputs = [
