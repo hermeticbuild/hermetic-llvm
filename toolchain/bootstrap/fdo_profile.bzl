@@ -58,6 +58,16 @@ _FREESTANDING_COMPILE_FLAGS = [
 # zstd already covers ThinLTO.
 _CXX_DISABLED_FEATURES = ["no_exceptions", "no_rtti", "thin_lto"]
 
+# Real C++ from LLVM Support, which is already in the dependency graph.
+_CXX_SOURCES = ["CommandLine.cpp", "JSON.cpp", "raw_ostream.cpp"]
+
+_SourcesInfo = provider(doc = "Sources of a cc_library.", fields = ["srcs"])
+
+def _sources_aspect_impl(_target, ctx):
+    return [_SourcesInfo(srcs = ctx.rule.files.srcs)]
+
+_sources_aspect = aspect(implementation = _sources_aspect_impl)
+
 def _profile_generation_transition_impl(_settings, attr):
     transition_settings = {
         "//command_line_option:fdo_profile": None,
@@ -140,8 +150,14 @@ def _llvm_fdo_profile_workload_impl(ctx):
         compile_flags = _COMMON_COMPILE_FLAGS + _FREESTANDING_COMPILE_FLAGS
         link_flags = []
 
+    files = ctx.files.srcs + [
+        file
+        for dep in ctx.attr.deps
+        for file in dep[_SourcesInfo].srcs
+        if file.basename in _CXX_SOURCES
+    ]
     include_dirs = {}
-    for file in ctx.files.srcs:
+    for file in files:
         include_dirs[file.dirname] = None
     headers = cc_common.merge_compilation_contexts(
         compilation_contexts = [dep[CcInfo].compilation_context for dep in ctx.attr.deps],
@@ -159,7 +175,7 @@ def _llvm_fdo_profile_workload_impl(ctx):
     )
     profraws = []
     objects = []
-    for index, source in enumerate(_sources(ctx.files.srcs)):
+    for index, source in enumerate(_sources(files)):
         object_file = ctx.actions.declare_file("%s.%s.o" % (ctx.label.name, index))
         profraw = ctx.actions.declare_file("%s.%s.profraw" % (ctx.label.name, index))
         compile_variables = cc_common.create_compile_variables(
@@ -167,7 +183,7 @@ def _llvm_fdo_profile_workload_impl(ctx):
             feature_configuration = feature_configuration,
             include_directories = depset(sorted(include_dirs.keys()), transitive = [headers.includes]),
             quote_include_directories = headers.quote_includes,
-            system_include_directories = headers.system_includes,
+            system_include_directories = depset(transitive = [headers.system_includes, headers.external_includes]),
             preprocessor_defines = headers.defines,
             output_file = object_file.path,
             source_file = source.path,
@@ -186,8 +202,8 @@ def _llvm_fdo_profile_workload_impl(ctx):
             ),
             env = _profile_environment(feature_configuration, compile_action, compile_variables, profraw),
             inputs = depset(
-                [source],
-                transitive = [ctx.attr.srcs[DefaultInfo].files, headers.headers],
+                files,
+                transitive = [headers.headers],
             ),
             tools = cc_toolchain.all_files,
             outputs = [
@@ -258,12 +274,13 @@ llvm_fdo_profile_workload = rule(
             doc = "Compiler options of a cxx workload.",
         ),
         "deps": attr.label_list(
+            aspects = [_sources_aspect],
             providers = [CcInfo],
-            doc = "Libraries whose headers the sources include. They are not linked.",
+            doc = "Libraries whose headers the sources include and whose files named in " +
+                  "_CXX_SOURCES are compiled. They are not linked.",
         ),
         "srcs": attr.label(
-            allow_files = [".c", ".cpp", ".h"],
-            mandatory = True,
+            allow_files = [".c", ".h"],
             doc = "Training sources compiled for target_platform.",
         ),
         "target_platform": attr.label(

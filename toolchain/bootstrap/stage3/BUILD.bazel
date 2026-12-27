@@ -40,16 +40,6 @@ bootstrap_binaries(
     for target_os, target_cpu in SUPPORTED_TARGETS
 ]
 
-# Real C++ that is already in the dependency graph.
-filegroup(
-    name = "fdo_cxx_srcs",
-    srcs = [
-        "@llvm-project//llvm:lib/Support/CommandLine.cpp",
-        "@llvm-project//llvm:lib/Support/JSON.cpp",
-        "@llvm-project//llvm:lib/Support/raw_ostream.cpp",
-    ],
-)
-
 _CXX_WORKLOADS = {
     "%s_linux_%s" % (mode, target_cpu): (
         copts,
@@ -59,6 +49,7 @@ _CXX_WORKLOADS = {
         "debug": [
             "-O0",
             "-g",
+            "-U_FORTIFY_SOURCE",
         ],
         "opt": ["-O2"],
     }.items()
@@ -68,7 +59,6 @@ _CXX_WORKLOADS = {
 [
     llvm_fdo_profile_workload(
         name = "llvm_fdo_profile_workload_%s_cxx_%s" % (executor, workload),
-        srcs = ":fdo_cxx_srcs",
         copts = copts,
         exec_compatible_with = [
             "@platforms//cpu:" + executor_config["cpu"],
