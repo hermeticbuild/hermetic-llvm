@@ -16,62 +16,6 @@ _DEFAULT_LLVM_VERSIONS_INDEX_FILE = "//:llvm_versions.json"
 # LLVM 23 with Flang. Merged in llvm/llvm-project#233251.
 _FLANG_23_SOURCE_PATCH = "//3rd_party/llvm-project/23.x/patches:flang-rtbuilder-windows-gnu.patch"
 
-# Shared by LLVM 21, 22 and 23.
-_DEFAULT_SOURCE_PATCHES = [
-    # Local. Use mimalloc for the Linux and macOS multicall binary.
-    "//3rd_party/llvm-project/x.x/patches:llvm-mimalloc.patch",
-    # Merged in llvm/llvm-project#223989.
-    "//3rd_party/llvm-project/x.x/patches:llvm-musl-stack-size.patch",
-    # Open PR #182202. See also merged PR #249113 for reinvocation.
-    "//3rd_party/llvm-project/x.x/patches:clang-prepend-arg-reexec.patch",
-    # Local. Package builtin headers separately from frontend runfiles.
-    "//3rd_party/llvm-project/x.x/patches:no_frontend_builtin_headers.patch",
-    # Local. Rank matches at runtime. Merged PR #180607 only sorts the Bazel tool list.
-    "//3rd_party/llvm-project/x.x/patches:llvm-driver-best-tool-match.patch",
-    # Local. Allow the internal symbolizer to omit its __cxa_atexit override.
-    "//3rd_party/llvm-project/x.x/patches:compiler-rt-symbolizer_skip_cxa_atexit.patch",
-    # Local. Keep lit labels loadable without rules_python.
-    "//3rd_party/llvm-project/x.x/patches:lit_test_stub.patch",
-    # Open PR llvm/llvm-project#203365.
-    "//3rd_party/llvm-project/x.x/patches:lld-macho-thinlto-obj-path.patch",
-    # Merged in llvm/llvm-project#234322.
-    "//3rd_party/llvm-project/x.x/patches:thinlto-deterministic-index-value-ids.patch",
-    # Merged in llvm/llvm-project#218051.
-    "//3rd_party/llvm-project/x.x/patches:llvm-bazel-msvc-trapping-math.patch",
-    # Merged in llvm/llvm-project#240594.
-    "//3rd_party/llvm-project/x.x/patches:clang-modules-codegen-exclude-from-explicit-instantiation.patch",
-    # Merged in llvm/llvm-project#251337.
-    "//3rd_party/llvm-project/x.x/patches:llvm-enable-threads-flag.patch",
-]
-
-# Shared by LLVM 21 and 22.
-_BEFORE_23_SOURCE_PATCHES = [
-    # Merged in llvm/llvm-project#187023.
-    "//3rd_party/llvm-project/before23.x/patches:llvm-loop-invariant-dependence.patch",
-    # Merged PRs #67757 and #207295 cover headers and musl. The TableGen change is local.
-    "//3rd_party/llvm-project/before23.x/patches:llvm-extra.patch",
-    # Merged in llvm/llvm-project#181582.
-    "//3rd_party/llvm-project/before23.x/patches:llvm-bzl-library.patch",
-    # Open PR llvm/llvm-project#178294.
-    "//3rd_party/llvm-project/before23.x/patches:llvm-cov-multicall.patch",
-    # Merged in llvm/llvm-project#194763.
-    "//3rd_party/llvm-project/before23.x/patches:llvm-readtapi-multicall.patch",
-    # Merged in llvm/llvm-project#189495.
-    "//3rd_party/llvm-project/before23.x/patches:llvm-install-name-tool-output.patch",
-    # Merged in llvm/llvm-project#205846.
-    "//3rd_party/llvm-project/before23.x/patches:llvm-driver-tool-order.patch",
-    # Merged in llvm/llvm-project#177394.
-    "//3rd_party/llvm-project/before23.x/patches:llvm-dsymutil-corefoundation.patch",
-    # Merged in llvm/llvm-project#177042.
-    "//3rd_party/llvm-project/before23.x/patches:pfm-rules-cc-load.patch",
-    # Merged in llvm/llvm-project#189475.
-    "//3rd_party/llvm-project/before23.x/patches:clang-hardlink-filenames.patch",
-    # Local. Reparse optimized ThinLTO bitcode in a fresh context before code generation.
-    "//3rd_party/llvm-project/before23.x/patches:thinlto-roundtrip-before-codegen.patch",
-    # Merged in llvm/llvm-project#203739.
-    "//3rd_party/llvm-project/before23.x/patches:llvm-abi-breaking-checks.patch",
-]
-
 _LLVM_21_SOURCE_PATCHES = [
     # Open PR llvm/llvm-project#203321.
     "//3rd_party/llvm-project/21.x/patches:lld-coff-thinlto-lazy-index.patch",
@@ -103,7 +47,55 @@ _LLVM_21_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/21.x/patches:llvm-bazel-windows-arm64-config.patch",
     # Adapted from merged PRs #169146 and #169450.
     "//3rd_party/llvm-project/21.x/patches:llvm-compression-defines.patch",
-] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
+    # Merged in llvm/llvm-project#187023.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-loop-invariant-dependence.patch",
+    # Merged PRs #67757 and #207295 cover headers and musl. The TableGen change is local.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-extra.patch",
+    # Merged in llvm/llvm-project#181582.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-bzl-library.patch",
+    # Open PR llvm/llvm-project#178294.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-cov-multicall.patch",
+    # Merged in llvm/llvm-project#194763.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-readtapi-multicall.patch",
+    # Merged in llvm/llvm-project#189495.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-install-name-tool-output.patch",
+    # Merged in llvm/llvm-project#205846.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-driver-tool-order.patch",
+    # Merged in llvm/llvm-project#177394.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-dsymutil-corefoundation.patch",
+    # Merged in llvm/llvm-project#177042.
+    "//3rd_party/llvm-project/before23.x/patches:pfm-rules-cc-load.patch",
+    # Merged in llvm/llvm-project#189475.
+    "//3rd_party/llvm-project/before23.x/patches:clang-hardlink-filenames.patch",
+    # Local. Reparse optimized ThinLTO bitcode in a fresh context before code generation.
+    "//3rd_party/llvm-project/before23.x/patches:thinlto-roundtrip-before-codegen.patch",
+    # Merged in llvm/llvm-project#203739.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-abi-breaking-checks.patch",
+    # LLVM 21–23. Local. Use mimalloc for the Linux and macOS multicall binary.
+    "//3rd_party/llvm-project/x.x/patches:llvm-mimalloc.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#223989.
+    "//3rd_party/llvm-project/x.x/patches:llvm-musl-stack-size.patch",
+    # LLVM 21–23. Open PR #182202. See also merged PR #249113 for reinvocation.
+    "//3rd_party/llvm-project/x.x/patches:clang-prepend-arg-reexec.patch",
+    # LLVM 21–23. Local. Package builtin headers separately from frontend runfiles.
+    "//3rd_party/llvm-project/x.x/patches:no_frontend_builtin_headers.patch",
+    # LLVM 21–23. Local. Rank matches at runtime. Merged PR #180607 only sorts the Bazel tool list.
+    "//3rd_party/llvm-project/x.x/patches:llvm-driver-best-tool-match.patch",
+    # LLVM 21–23. Local. Allow the internal symbolizer to omit its __cxa_atexit override.
+    "//3rd_party/llvm-project/x.x/patches:compiler-rt-symbolizer_skip_cxa_atexit.patch",
+    # LLVM 21–23. Local. Keep lit labels loadable without rules_python.
+    "//3rd_party/llvm-project/x.x/patches:lit_test_stub.patch",
+    # LLVM 21–23. Open PR llvm/llvm-project#203365.
+    "//3rd_party/llvm-project/x.x/patches:lld-macho-thinlto-obj-path.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#234322.
+    "//3rd_party/llvm-project/x.x/patches:thinlto-deterministic-index-value-ids.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#218051.
+    "//3rd_party/llvm-project/x.x/patches:llvm-bazel-msvc-trapping-math.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#240594.
+    "//3rd_party/llvm-project/x.x/patches:clang-modules-codegen-exclude-from-explicit-instantiation.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#251337.
+    "//3rd_party/llvm-project/x.x/patches:llvm-enable-threads-flag.patch",
+]
 
 _LLVM_22_SOURCE_PATCHES = [
     # LLVM 22 and LLVM 23 before 23.1.3. Merged in llvm/llvm-project#222721.
@@ -142,7 +134,55 @@ _LLVM_22_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/22.x/patches:llvm-bazel-windows-arm64-config.patch",
     # LLVM 22 and 23. Open PR #224917. Merged PR #225158 adds a different wrapper upstream.
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
-] + _BEFORE_23_SOURCE_PATCHES + _DEFAULT_SOURCE_PATCHES
+    # Merged in llvm/llvm-project#187023.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-loop-invariant-dependence.patch",
+    # Merged PRs #67757 and #207295 cover headers and musl. The TableGen change is local.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-extra.patch",
+    # Merged in llvm/llvm-project#181582.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-bzl-library.patch",
+    # Open PR llvm/llvm-project#178294.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-cov-multicall.patch",
+    # Merged in llvm/llvm-project#194763.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-readtapi-multicall.patch",
+    # Merged in llvm/llvm-project#189495.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-install-name-tool-output.patch",
+    # Merged in llvm/llvm-project#205846.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-driver-tool-order.patch",
+    # Merged in llvm/llvm-project#177394.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-dsymutil-corefoundation.patch",
+    # Merged in llvm/llvm-project#177042.
+    "//3rd_party/llvm-project/before23.x/patches:pfm-rules-cc-load.patch",
+    # Merged in llvm/llvm-project#189475.
+    "//3rd_party/llvm-project/before23.x/patches:clang-hardlink-filenames.patch",
+    # Local. Reparse optimized ThinLTO bitcode in a fresh context before code generation.
+    "//3rd_party/llvm-project/before23.x/patches:thinlto-roundtrip-before-codegen.patch",
+    # Merged in llvm/llvm-project#203739.
+    "//3rd_party/llvm-project/before23.x/patches:llvm-abi-breaking-checks.patch",
+    # LLVM 21–23. Local. Use mimalloc for the Linux and macOS multicall binary.
+    "//3rd_party/llvm-project/x.x/patches:llvm-mimalloc.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#223989.
+    "//3rd_party/llvm-project/x.x/patches:llvm-musl-stack-size.patch",
+    # LLVM 21–23. Open PR #182202. See also merged PR #249113 for reinvocation.
+    "//3rd_party/llvm-project/x.x/patches:clang-prepend-arg-reexec.patch",
+    # LLVM 21–23. Local. Package builtin headers separately from frontend runfiles.
+    "//3rd_party/llvm-project/x.x/patches:no_frontend_builtin_headers.patch",
+    # LLVM 21–23. Local. Rank matches at runtime. Merged PR #180607 only sorts the Bazel tool list.
+    "//3rd_party/llvm-project/x.x/patches:llvm-driver-best-tool-match.patch",
+    # LLVM 21–23. Local. Allow the internal symbolizer to omit its __cxa_atexit override.
+    "//3rd_party/llvm-project/x.x/patches:compiler-rt-symbolizer_skip_cxa_atexit.patch",
+    # LLVM 21–23. Local. Keep lit labels loadable without rules_python.
+    "//3rd_party/llvm-project/x.x/patches:lit_test_stub.patch",
+    # LLVM 21–23. Open PR llvm/llvm-project#203365.
+    "//3rd_party/llvm-project/x.x/patches:lld-macho-thinlto-obj-path.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#234322.
+    "//3rd_party/llvm-project/x.x/patches:thinlto-deterministic-index-value-ids.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#218051.
+    "//3rd_party/llvm-project/x.x/patches:llvm-bazel-msvc-trapping-math.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#240594.
+    "//3rd_party/llvm-project/x.x/patches:clang-modules-codegen-exclude-from-explicit-instantiation.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#251337.
+    "//3rd_party/llvm-project/x.x/patches:llvm-enable-threads-flag.patch",
+]
 
 # Among supported releases, only LLVM 23 uses these x.x files unless noted.
 _LLVM_23_SOURCE_PATCHES = [
@@ -196,7 +236,31 @@ _LLVM_23_SOURCE_PATCHES = [
     "//3rd_party/llvm-project/x.x/patches:thinlto-roundtrip-before-codegen.patch",
     # LLVM 22 and 23. Open PR #224917. Merged PR #225158 adds a different wrapper upstream.
     "//3rd_party/llvm-project/x.x/patches:llvm-bazel-libxml2.patch",
-] + _DEFAULT_SOURCE_PATCHES
+    # LLVM 21–23. Local. Use mimalloc for the Linux and macOS multicall binary.
+    "//3rd_party/llvm-project/x.x/patches:llvm-mimalloc.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#223989.
+    "//3rd_party/llvm-project/x.x/patches:llvm-musl-stack-size.patch",
+    # LLVM 21–23. Open PR #182202. See also merged PR #249113 for reinvocation.
+    "//3rd_party/llvm-project/x.x/patches:clang-prepend-arg-reexec.patch",
+    # LLVM 21–23. Local. Package builtin headers separately from frontend runfiles.
+    "//3rd_party/llvm-project/x.x/patches:no_frontend_builtin_headers.patch",
+    # LLVM 21–23. Local. Rank matches at runtime. Merged PR #180607 only sorts the Bazel tool list.
+    "//3rd_party/llvm-project/x.x/patches:llvm-driver-best-tool-match.patch",
+    # LLVM 21–23. Local. Allow the internal symbolizer to omit its __cxa_atexit override.
+    "//3rd_party/llvm-project/x.x/patches:compiler-rt-symbolizer_skip_cxa_atexit.patch",
+    # LLVM 21–23. Local. Keep lit labels loadable without rules_python.
+    "//3rd_party/llvm-project/x.x/patches:lit_test_stub.patch",
+    # LLVM 21–23. Open PR llvm/llvm-project#203365.
+    "//3rd_party/llvm-project/x.x/patches:lld-macho-thinlto-obj-path.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#234322.
+    "//3rd_party/llvm-project/x.x/patches:thinlto-deterministic-index-value-ids.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#218051.
+    "//3rd_party/llvm-project/x.x/patches:llvm-bazel-msvc-trapping-math.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#240594.
+    "//3rd_party/llvm-project/x.x/patches:clang-modules-codegen-exclude-from-explicit-instantiation.patch",
+    # LLVM 21–23. Merged in llvm/llvm-project#251337.
+    "//3rd_party/llvm-project/x.x/patches:llvm-enable-threads-flag.patch",
+]
 
 # LLVM 23 with Flang. Merged PRs #243799 and #243800 cover runtime configuration.
 # The source exports and visibility for @llvm//runtimes/flang are local.
