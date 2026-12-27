@@ -121,9 +121,9 @@ new file mode 100644
 +// JoinedOrSeparate keeps the equal sign in the value of --name=value.
 +// Match that spelling explicitly while preserving --name value and -oFILE.
 +foreach opt = !instances<JoinedOrSeparate>() in {
-+  if !not(!initialized(opt.Alias)) then
-+    def : Joined<opt.Prefixes, opt.Name # "=", opt.SubCommands>,
-+          Alias<opt>, Flags<[HelpHidden]>;
++  defvar target = !if(!initialized(opt.Alias), opt.Alias, opt);
++  def : Joined<opt.Prefixes, opt.Name # "=", opt.SubCommands>,
++        Alias<target>, Flags<[HelpHidden]>;
 +}
 diff --git a/llvm/tools/llvm-link/llvm-link.cpp b/llvm/tools/llvm-link/llvm-link.cpp
 --- a/llvm/tools/llvm-link/llvm-link.cpp

@@ -41,7 +41,7 @@ diff --git a/llvm/tools/llvm-profdata/Opts.td b/llvm/tools/llvm-profdata/Opts.td
 new file mode 100644
 --- /dev/null
 +++ b/llvm/tools/llvm-profdata/Opts.td
-@@ -0,0 +1,334 @@
+@@ -0,0 +1,332 @@
 +include "llvm/Option/OptParser.td"
 +
 +def Show : SubCommand<"show",
@@ -286,8 +286,6 @@ new file mode 100644
 +      HelpText<"Seed for random hotness and temporal profile reservoir sampling">,
 +      Flags<[HelpHidden]>, MetaVarName<"<n>">;
 +
-+def : Joined<["-","--"], "memprof-random-hotness-seed=", [Merge]>,
-+    Alias<random_seed>, Flags<[HelpHidden]>;
 +def : JoinedOrSeparate<["-","--"], "memprof-random-hotness-seed", [Merge]>,
 +    Alias<random_seed>, Flags<[HelpHidden]>;
 +
@@ -372,9 +370,9 @@ new file mode 100644
 +// JoinedOrSeparate keeps the equal sign in the value of --name=value.
 +// Match that spelling explicitly while preserving --name value and -oFILE.
 +foreach opt = !instances<JoinedOrSeparate>() in {
-+  if !not(!initialized(opt.Alias)) then
-+    def : Joined<opt.Prefixes, opt.Name # "=", opt.SubCommands>,
-+          Alias<opt>, Flags<[HelpHidden]>;
++  defvar target = !if(!initialized(opt.Alias), opt.Alias, opt);
++  def : Joined<opt.Prefixes, opt.Name # "=", opt.SubCommands>,
++        Alias<target>, Flags<[HelpHidden]>;
 +}
 diff --git a/llvm/tools/llvm-profdata/llvm-profdata.cpp b/llvm/tools/llvm-profdata/llvm-profdata.cpp
 --- a/llvm/tools/llvm-profdata/llvm-profdata.cpp
