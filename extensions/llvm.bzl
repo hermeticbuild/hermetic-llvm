@@ -256,41 +256,41 @@ _FLANG_RUNTIME_23_SOURCE_PATCH = "flang-runtime-build.patch"
 
 # LLVM 24 preview.
 _LLVM_24_SOURCE_PATCHES = [
-    # Open PR #254502. Use the new libc/shared label for APFloat.
+    # Open #254502.
     "llvm-support-private-headers.patch",
-    # Local. Expose the libc include root after the package split in merged PR #243145.
+    # Local.
     "libcxx-shared-headers.patch",
-    # Open PR llvm/llvm-project#203321.
+    # Open #203321.
     "lld-coff-thinlto-lazy-index.patch",
-    # Independent fix. Open PR #234375 addresses the same weak alias ownership bug.
+    # Local.
     "lld-coff-lto-weak-alias-prevailing.patch",
-    # Open PR #178425. The argv[0] and joined option fixes are local.
+    # Open #178425 + local changes.
     "llvm-link-multicall.patch",
-    # Open PR #177868. Bazel registration and the joined option fixes are local.
+    # Open #177868 + local changes.
     "llvm-profdata-multicall.patch",
-    # Open PR llvm/llvm-project#201730.
+    # Open #201730.
     "clang-format-multicall.patch",
-    # Open PR llvm/llvm-project#201743.
+    # Open #201743.
     "clang-tidy-multicall.patch",
-    # Experimental. Open PRs #75867 and #76767 cover CLI changes. Registration is local.
+    # Open #75867, #76767 + local changes.
     "clangd-multicall.patch",
-    # Open PR llvm/llvm-project#178294.
+    # Open #178294.
     "llvm-cov-multicall.patch",
-    # Local C++ resource bundler to avoid a Python dependency.
+    # Local.
     "bundle_resources_no_python.patch",
-    # Local. Keep the host shell environment out of TableGen actions.
+    # Local.
     "llvm-extra.patch",
-    # Local. Reparse optimized ThinLTO bitcode in a fresh context before code generation.
+    # Local.
     "thinlto-roundtrip-before-codegen.patch",
-    # Local. Select @llvm_libxml2 in the wrapper from merged PR #225158.
+    # Local.
     "llvm-bazel-libxml2.patch",
-    # Local. Use mimalloc for the Linux and macOS multicall binary.
+    # Local.
     "llvm-mimalloc.patch",
-    # Local. Package builtin headers separately from frontend runfiles.
+    # Local.
     "no_frontend_builtin_headers.patch",
-    # Local. Allow the internal symbolizer to omit its __cxa_atexit override.
+    # Local.
     "compiler-rt-symbolizer_skip_cxa_atexit.patch",
-    # Open PR llvm/llvm-project#203365.
+    # Open #203365.
     "lld-macho-thinlto-obj-path.patch",
 ]
 
