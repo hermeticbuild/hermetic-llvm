@@ -621,5 +621,5 @@ jobs:
           test "$(od -An -tx1 -j18 -N2 "$bin/main_default" | tr -d '[:space:]')" = 3e00
           trap 'find -L bazel-testlogs -name "test.log" -exec tail -15 {} \; || true' EXIT
           bazel test "${flags[@]}" --platforms="@llvm//platforms:linux_$target" \
-            --noexperimental_split_xml_generation --test_output=all --verbose_failures --keep_going --nocache_test_results \
+            --test_output=all --verbose_failures --keep_going --nocache_test_results \
             //:coverage_lib_test //:ubsan_output_test 2>&1 | tee "$RUNNER_TEMP/tests.txt"
