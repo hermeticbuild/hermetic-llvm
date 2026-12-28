@@ -224,9 +224,9 @@ jobs:
         run: |
           extra_args=()
           test_targets=(//...)
-          if [[ "${{ matrix.folder }}" == *"cross_compilation"* ]]; then
+          if [[ "${{ matrix.folder }}" == "e2e/cross_compilation" ]]; then
             extra_args+=(--//:test_glibc_versions=none)
-          else
+          elif [[ "${{ matrix.folder }}" == "e2e/rules_cc" ]]; then
             extra_args+=(
               --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1
               --repo_env=BAZEL_WINDOWS_SDK_EULA=1
