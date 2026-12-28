@@ -94,6 +94,42 @@ threaded code, and `linkopts = ["-ldl"]` for `dlopen`. On glibc before 2.34,
 relying on a C++ runtime to pull these libraries in can break when switching
 between static and shared runtimes.
 
+### libc++ ABI macros
+
+`--@llvm//config:libcxx_abi_defines` lists libc++ ABI macros to define in the
+`__config_site` header that libc++ is built from and that every C++ target
+includes, like libc++'s `LIBCXX_ABI_DEFINES` CMake option. Each entry must be a
+macro name starting with `_LIBCPP_ABI_`. The list defaults to empty and
+declares `scope = "target"`, so on Bazel 9 and later execution tools keep the
+default ABI. Bazel 8 applies the list to execution tools as well, unless
+`--experimental_exclude_starlark_flags_from_exec_config` resets all Starlark
+flags.
+
+The list applies wherever the toolchain builds libc++ from source. macOS
+targets compile against the SDK's libc++ headers and link the system's libc++,
+so the list does not change them.
+
+For example, libc++'s [hardening modes](https://libcxx.llvm.org/Hardening.html#abi)
+check iterators only when its bounded-iterator ABI macros are defined:
+
+```
+build --@llvm//config:libcxx_abi_defines=_LIBCPP_ABI_BOUNDED_ITERATORS,_LIBCPP_ABI_BOUNDED_ITERATORS_IN_STRING,_LIBCPP_ABI_BOUNDED_ITERATORS_IN_VECTOR
+build --copt=-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST
+```
+
+These macros change the layout of standard-library types, which is why they
+belong in `__config_site` rather than in `--copt`: the runtime libraries are
+built with the user's compile options reset. Every C++ object linked into a
+binary must see the same list, so do not link code compiled against a
+`__config_site` with a different list, such as a prebuilt C++ library.
+
+When the list is not empty, the shared libc++ is named
+`libc++_abi_defines-<hash>.so.1` rather than `libc++.so.1`, where the hash
+depends on the set of macros but not on their order. Bazel stages the shared
+libraries of every configuration at one runfiles path per name, so under one
+name a test that stages binaries built with different lists, each linked to
+libc++ dynamically, would load the same libc++ for all of them.
+
 ### Header checks and modules
 
 The toolchain supports the following opt-in features. Set `features` on a target or package to enable them selectively, or use the command-line flags below. Pass each feature as a separate `--features` flag.

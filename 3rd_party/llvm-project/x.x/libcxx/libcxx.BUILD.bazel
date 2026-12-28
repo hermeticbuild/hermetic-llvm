@@ -1,11 +1,12 @@
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//3rd_party/llvm-project/21.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_21")
 load("@llvm//3rd_party/llvm-project/22.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_22")
 load("@llvm//3rd_party/llvm-project/23.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_23")
 load("@llvm//runtimes/cxxstdlib:libcxx_headers.bzl", "split_libcxx_headers")
+load("@llvm//runtimes/libcxx:config_site.bzl", "libcxx_config_site")
+load("@llvm//runtimes/libcxx:shared_library.bzl", "libcxx_named_shared_library", "libcxx_soname_flags")
 load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_cxxstdlib_shared_library")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_cxxstdlib_static_library", "cc_runtime_stage0_static_library")
 load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
@@ -211,7 +212,9 @@ selects.config_setting_group(
     ],
 )
 
-write_file(
+# The ABI defines of @llvm//config:libcxx_abi_defines go after `content`, as
+# @_LIBCPP_ABI_DEFINES@ comes last in libcxx/include/__config_site.in.
+libcxx_config_site(
     name = "__config_site",
     out = "include/__config_site",
     content = _CONFIG_SITE_PREAMBLE_LINES +
@@ -236,8 +239,8 @@ write_file(
               select({
                   "@platforms//os:windows": _CONFIG_SITE_THREAD_API_WIN32_LINES,
                   "//conditions:default": _CONFIG_SITE_THREAD_API_PTHREAD_LINES,
-              }) +
-              _CONFIG_SITE_POSTAMBLE_LINES,
+              }),
+    footer = _CONFIG_SITE_POSTAMBLE_LINES,
     visibility = ["//visibility:public"],
 )
 
@@ -664,16 +667,44 @@ copy_file(
     visibility = ["//visibility:public"],
 )
 
+# A libc++ built with @llvm//config:libcxx_abi_defines has a different ABI from
+# one built without, or with other macros, so its file name and SONAME depend on
+# the macros. Bazel stages the dynamic runtime libraries of every configuration
+# at one runfiles path, _solib_<toolchain>/ followed by the name, so under one
+# name a test that stages binaries built with different lists would load one
+# libc++ for all of them.
+libcxx_soname_flags(
+    name = "libcxx.shared.soname_flags",
+)
+
 cc_runtime_stage1_cxxstdlib_shared_library(
     name = "libcxx.shared.default",
+    additional_linker_inputs = select({
+        "@llvm//config:libcxx_abi_defines_non_empty": [":libcxx.shared.soname_flags"],
+        "//conditions:default": [],
+    }),
     shared_lib_name = "libc++.so.1",
-    user_link_flags = [
-        "-Wl,-soname,libc++.so.1",
-    ],
+    user_link_flags = select({
+        "@llvm//config:libcxx_abi_defines_non_empty": ["-Wl,@$(execpath :libcxx.shared.soname_flags)"],
+        "//conditions:default": ["-Wl,-soname,libc++.so.1"],
+    }),
     visibility = ["//visibility:public"],
     deps = [
         ":libcxx",
     ],
+)
+
+libcxx_named_shared_library(
+    name = "libcxx.shared.abi_defines",
+    src = ":libcxx.shared.default",
+)
+
+alias(
+    name = "libcxx.shared.named",
+    actual = select({
+        "@llvm//config:libcxx_abi_defines_non_empty": ":libcxx.shared.abi_defines",
+        "//conditions:default": ":libcxx.shared.default",
+    }),
 )
 
 filegroup(
@@ -696,7 +727,7 @@ alias(
     name = "libcxx.shared",
     actual = select({
         ":windows_msvc": ":libcxx.shared.msvc.unsupported",
-        "//conditions:default": ":libcxx.shared.default",
+        "//conditions:default": ":libcxx.shared.named",
     }),
     visibility = ["//visibility:public"],
 )
