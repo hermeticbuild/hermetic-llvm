@@ -65,6 +65,8 @@ jobs:
 
     # Configure a human readable name for each job
     name: Test ${{ matrix.folder }} with Bazel ${{ matrix.bazel_version }} on ${{ matrix.os }}
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
 
     steps:
       - uses: actions/checkout@v6
@@ -90,8 +92,6 @@ jobs:
             bazel-cache-${{ matrix.os }}-${{ matrix.bazel_version }}-${{ matrix.folder }}-
 
       - name: bazel test //...
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         working-directory: ${{ matrix.folder }}
         shell: bash
         run: |
@@ -127,8 +127,6 @@ jobs:
       # the toolchain module map must keep the paths the compiles use.
       - name: bazel build //... with path mapping, C++ actions not opted in
         if: matrix.folder == 'e2e/rules_cc' && matrix.bazel_version != '8.x'
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         working-directory: ${{ matrix.folder }}
         shell: bash
         run: |
@@ -141,8 +139,6 @@ jobs:
 
       - name: Check header search order
         if: matrix.folder == 'e2e/rules_cc'
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         working-directory: e2e/rules_cc
         shell: bash
         run: |
@@ -159,16 +155,12 @@ jobs:
 
       - name: bazel coverage e2e (lcov)
         if: matrix.folder == 'e2e/rules_cc' && matrix.bazel_version != '8.x'
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         working-directory: ${{ matrix.folder }}
         shell: bash
         run: ./coverage_lcov_test.sh
 
       - name: Stop Bazel before saving repository cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.folder != 'e2e/cross_compilation' && steps.bazel-repository-cache.outputs.cache-hit != 'true'
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         working-directory: ${{ matrix.folder }}
         shell: bash
         run: bazel --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc --bazelrc=.bazelrc shutdown
@@ -198,6 +190,8 @@ jobs:
 
     # Configure a human readable name for each job
     name: Test ${{ matrix.folder }} with Bazel ${{ matrix.bazel_version }} on ${{ matrix.os }}
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
 
     steps:
       - uses: actions/checkout@v6
@@ -221,7 +215,6 @@ jobs:
       - name: bazel test //...
         id: bazel_test
         env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
           MSYS2_ARG_CONV_EXCL: "*"
         working-directory: ${{ matrix.folder }}
         shell: bash
@@ -281,8 +274,6 @@ jobs:
 
       - name: Check native Windows MSVC actions
         if: matrix.folder == 'e2e/rules_cc'
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         working-directory: e2e/rules_cc
         shell: bash
         run: ./windows_msvc_native_exec_validation.sh
@@ -292,7 +283,6 @@ jobs:
       - name: bazel test //tests/header_modules/...
         if: matrix.folder == 'e2e/rules_cc'
         env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
           MSYS2_ARG_CONV_EXCL: "*"
         shell: bash
         run: |
@@ -324,6 +314,8 @@ jobs:
 
     # Configure a human readable name for each job
     name: Test smoke ${{ matrix.folder }} with Bazel ${{ matrix.bazel_version }} on ${{ matrix.os }}
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
 
     steps:
       - uses: actions/checkout@v6
@@ -332,8 +324,6 @@ jobs:
 
       - name: bazel test native macOS headers
         id: bazel_test
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         working-directory: ${{ matrix.folder }}
         shell: bash
         run: |
@@ -350,8 +340,6 @@ jobs:
       # and links the system libc++ dylib. Check that nostdincxx and
       # nostdlibxx remove them as they do on Linux.
       - name: bazel build C++ standard library settings contract
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         working-directory: ${{ matrix.folder }}
         shell: bash
         run: |
@@ -370,8 +358,6 @@ jobs:
       # is a follow-up, so we only validate that their instrumented binaries
       # build (the runtime e2e tests stay Linux-only).
       - name: bazel test macOS sanitizers
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         working-directory: ${{ matrix.folder }}
         shell: bash
         run: |
@@ -390,16 +376,12 @@ jobs:
             //:lsan_fail
 
       - name: bazel coverage macOS e2e (lcov)
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         working-directory: ${{ matrix.folder }}
         shell: bash
         run: ./coverage_lcov_test.sh
 
       - name: Test with host macOS SDK
         if: runner.arch == 'ARM64'
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         working-directory: ${{ matrix.folder }}
         shell: bash
         run: |
@@ -487,6 +469,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
     name: Test //tests/... with Bazel ${{ matrix.bazel_version }} on ${{ matrix.os }}
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
 
     steps:
       - uses: actions/checkout@v6
@@ -505,14 +489,10 @@ jobs:
             bazel-cache-tests-${{ matrix.os }}-${{ matrix.bazel_version }}-
 
       - name: Verify toolchain registration without LLVM sources
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         working-directory: e2e/toolchain_registration
         run: bazel --bazelrc=/dev/null build //:smoke --lockfile_mode=off
 
       - name: bazel query kernel headers and test root targets
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         shell: bash
         run: |
           bazel \
@@ -549,8 +529,6 @@ jobs:
 
       - name: Stop Bazel before saving repository cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bazel-repository-cache.outputs.cache-hit != 'true'
-        env:
-          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
         shell: bash
         run: bazel --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc --bazelrc=.bazelrc shutdown
 
