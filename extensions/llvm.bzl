@@ -288,8 +288,6 @@ _LLVM_24_SOURCE_PATCHES = [
     "llvm-mimalloc.patch",
     # Local.
     "no_frontend_builtin_headers.patch",
-    # Local.
-    "compiler-rt-symbolizer_skip_cxa_atexit.patch",
     # Open llvm/llvm-project#203365.
     "lld-macho-thinlto-obj-path.patch",
 ]
