@@ -45,6 +45,15 @@ jobs:
           LLVM_COMMIT: ${{ steps.llvm.outputs.commit }}
         run: bash .github/workflows/llvm-head.sh "$LLVM_COMMIT"
 
+      - name: Upload LLVM HEAD prebuilts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: llvm-head-${{ steps.llvm.outputs.commit }}
+          path: artifacts/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
   notify:
     if: github.event_name == 'schedule' && failure()
     needs: verify

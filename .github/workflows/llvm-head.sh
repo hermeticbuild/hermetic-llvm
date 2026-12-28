@@ -49,6 +49,26 @@ bazel \
   --discard_analysis_cache \
   --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1 \
   --repo_env=BAZEL_WINDOWS_SDK_EULA=1 \
+  --remote_download_outputs=toplevel \
   --distdir="$distdir" \
   --lockfile_mode=off \
   //prebuilt/llvm:all
+
+# Use the release archive names with the LLVM commit in place of a version.
+mkdir artifacts
+collect_archive() {
+  cp "bazel-out/$1-opt/bin/prebuilt/llvm/$2.tar.zst" \
+    "artifacts/llvm-toolchain-minimal-$commit-$3.tar.zst"
+}
+
+collect_archive linux_amd64_musl llvm_release linux-amd64-musl
+collect_archive linux_arm64_musl llvm_release linux-arm64-musl
+collect_archive macos_arm64 llvm_release darwin-arm64
+collect_archive macos_amd64 llvm_release darwin-amd64
+collect_archive windows_amd64 windows_llvm_release windows-amd64
+collect_archive windows_arm64 windows_llvm_release windows-arm64
+collect_archive windows_x86_64_msvc windows_msvc_llvm_release windows-amd64-msvc
+collect_archive windows_aarch64_msvc windows_msvc_llvm_release windows-arm64-msvc
+collect_archive linux_amd64_musl resource_dir_release resource-dir
+
+(cd artifacts && sha256sum llvm-*.tar.zst > SHA256.txt)
