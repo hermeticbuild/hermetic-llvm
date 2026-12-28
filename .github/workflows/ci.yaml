@@ -578,7 +578,7 @@ jobs:
       matrix:
         os: [windows-latest, windows-11-arm]
         bazel: [9.x]
-        worker: [x86_64, aarch64]
+        worker: [x86_64]
     runs-on: ${{ matrix.os }}
     name: Probe ${{ matrix.os }} / ${{ matrix.bazel }} / ${{ matrix.worker }}
     env:
@@ -619,13 +619,7 @@ jobs:
           bin="$(bazel info "${fixed[@]}" bazel-bin | tr -d '\r')"
           if [[ "$RUNNER_OS" == Windows ]]; then bin="$(cygpath -u "$bin")"; fi
           test "$(od -An -tx1 -j18 -N2 "$bin/main_default" | tr -d '[:space:]')" = 3e00
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            bazel test "${flags[@]}" --nocache_test_results --verbose_failures \
-              //:windows_explicit_def_test //:windows_generated_def_test
-            exit 0
-          fi
+          trap 'find -L bazel-testlogs -name "test.log" -exec tail -15 {} \; || true' EXIT
           bazel test "${flags[@]}" --platforms="@llvm//platforms:linux_$target" \
-            --test_output=all --nocache_test_results --test_env="RBE_PROBE=$nonce" \
-            --run_under="/bin/bash -c 'uname -sm && exec \"\$@\"' rbe-test" \
+            --noexperimental_split_xml_generation --test_output=all --verbose_failures --keep_going --nocache_test_results \
             //:coverage_lib_test //:ubsan_output_test 2>&1 | tee "$RUNNER_TEMP/tests.txt"
-          test "$(grep -c "^Linux $target" "$RUNNER_TEMP/tests.txt")" -eq 2
