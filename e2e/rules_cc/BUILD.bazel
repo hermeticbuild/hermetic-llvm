@@ -427,8 +427,7 @@ _DEFAULT_LIBSTDCXX_CONSTRAINT = "@llvm//constraints/cxxstdlib:" + libstdcxx_cons
 ]
 
 [
-    exec_test(
-        sh_test,
+    sh_test(
         name = "libstdcxx_runtime_{}_test".format(linkage),
         srcs = ["libstdcxx_runtime_test.sh"],
         data = [
@@ -496,8 +495,7 @@ platform_transition_filegroup(
     for platform_name, _, _ in LIBSTDCXX_PLATFORMS
 ]
 
-exec_test(
-    sh_test,
+sh_test(
     name = "libstdcxx_main_dynamic_output_test",
     srcs = ["libstdcxx_main_dynamic_output_test.sh"],
     data = [":libstdcxx_main_dynamic_linux_x86_64"],
@@ -511,8 +509,7 @@ exec_test(
     }),
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "libstdcxx_main_dynamic_with_linkopts_output_test",
     srcs = ["libstdcxx_main_dynamic_output_test.sh"],
     data = [":libstdcxx_main_dynamic_with_linkopts_linux_x86_64"],
