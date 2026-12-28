@@ -256,25 +256,25 @@ _FLANG_RUNTIME_23_SOURCE_PATCH = "flang-runtime-build.patch"
 
 # LLVM 24 preview.
 _LLVM_24_SOURCE_PATCHES = [
-    # Open #254502.
+    # Open llvm/llvm-project#254502.
     "llvm-support-private-headers.patch",
     # Local.
     "libcxx-shared-headers.patch",
-    # Open #203321.
+    # Open llvm/llvm-project#203321.
     "lld-coff-thinlto-lazy-index.patch",
     # Local.
     "lld-coff-lto-weak-alias-prevailing.patch",
-    # Open #178425 + local changes.
+    # Open llvm/llvm-project#178425 + local changes.
     "llvm-link-multicall.patch",
-    # Open #177868 + local changes.
+    # Open llvm/llvm-project#177868 + local changes.
     "llvm-profdata-multicall.patch",
-    # Open #201730.
+    # Open llvm/llvm-project#201730.
     "clang-format-multicall.patch",
-    # Open #201743.
+    # Open llvm/llvm-project#201743.
     "clang-tidy-multicall.patch",
-    # Open #75867, #76767 + local changes.
+    # Open llvm/llvm-project#75867, llvm/llvm-project#76767 + local changes.
     "clangd-multicall.patch",
-    # Open #178294.
+    # Open llvm/llvm-project#178294.
     "llvm-cov-multicall.patch",
     # Local.
     "bundle_resources_no_python.patch",
@@ -290,7 +290,7 @@ _LLVM_24_SOURCE_PATCHES = [
     "no_frontend_builtin_headers.patch",
     # Local.
     "compiler-rt-symbolizer_skip_cxa_atexit.patch",
-    # Open #203365.
+    # Open llvm/llvm-project#203365.
     "lld-macho-thinlto-obj-path.patch",
 ]
 
