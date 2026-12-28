@@ -1,8 +1,24 @@
 def exec_test(rule, *, name, tags = [], args = [], env = {}, data = [], inner_data = [], tools = [], **kwargs):
-    # The inner executable is built in the exec configuration. Keep target
-    # artifacts on the outer test unless an inner rule attribute itself uses a
-    # location expansion for one of them (for example go_test.x_defs), in which
-    # case the caller must also declare it in inner_data.
+    """Builds and runs a test on the execution platform.
+
+    Use this for tests of build tools or tests that inspect target artifacts.
+    For example, llvm-readelf can inspect an ARM64 binary on an x86_64 worker.
+    If the test launches the target binary directly, use a regular sh_test or
+    cc_test so Bazel can choose a runner compatible with the target platform.
+
+    Args:
+        rule: Rule that produces the test executable, such as sh_test.
+        name: Name of the test target.
+        tags: Tags applied to both the test and its inner executable.
+        args: Arguments passed to the test.
+        env: Environment variables for the test, with location expansion.
+        data: Runfiles built in the target configuration.
+        inner_data: Runfiles needed by the inner rule in the exec configuration,
+            for example for location expansion in go_test.x_defs.
+        tools: Runfiles built in the exec configuration, such as llvm-readelf.
+        **kwargs: Attributes forwarded to the inner rule. target_compatible_with
+            also applies to the outer test.
+    """
     rule(
         name = name + "_",
         data = inner_data,
@@ -60,16 +76,16 @@ _exec_test = rule(
             mandatory = True,
         ),
         "data": attr.label_list(
-            doc = "The service manager will merge these variables into the environment when spawning the underlying binary.",
+            doc = "Target artifacts available to the test.",
             allow_files = True,
         ),
         "tools": attr.label_list(
-            doc = "The service manager will merge these variables into the environment when spawning the underlying binary.",
+            doc = "Tools built for the execution platform.",
             cfg = "exec",
             allow_files = True,
         ),
         "env": attr.string_dict(
-            doc = "The service manager will merge these variables into the environment when spawning the underlying binary.",
+            doc = "Test environment with locations expanded against data and tools.",
         ),
     },
     # The executable is built in the rule's exec configuration. Override
