@@ -31,12 +31,6 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-filegroup(
-    name = "libcxx_24_headers_files",
-    srcs = LIBCXX_HEADERS_FILES_24,
-    visibility = ["//visibility:public"],
-)
-
 _LIBCXX_HEADERS_FILES = (
     LIBCXX_HEADERS_FILES_24 if int(LLVM_VERSION_MAJOR) >= 24 else LIBCXX_HEADERS_FILES_23 if int(LLVM_VERSION_MAJOR) >= 23 else LIBCXX_HEADERS_FILES_22 if int(LLVM_VERSION_MAJOR) >= 22 else LIBCXX_HEADERS_FILES_21
 )
