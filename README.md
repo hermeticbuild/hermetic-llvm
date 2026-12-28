@@ -466,6 +466,9 @@ Requests from all modules are combined. Prebuilt compilers are unaffected.
 
 ### Building another LLVM source
 
+See [Bring your own LLVM](docs/llvm-head.md) to build your project with
+the latest upstream commit, a specific revision, a fork or a local checkout.
+
 `llvm.from_archive` and `llvm.from_git` replace the release's source, such as
 with a fork. By default they apply only their own `patches`. To have
 `llvm.from_archive` first apply the patches the release's own source gets, set
