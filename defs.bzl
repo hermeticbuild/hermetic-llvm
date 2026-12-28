@@ -4,7 +4,8 @@ def exec_test(rule, *, name, tags = [], args = [], env = {}, data = [], inner_da
     Use this for tests of build tools or tests that inspect target artifacts.
     For example, llvm-readelf can inspect an ARM64 binary on an x86_64 worker.
     If the test launches the target binary directly, use a regular sh_test or
-    cc_test so Bazel can choose a runner compatible with the target platform.
+    cc_test. Bazel 9 selects a runner compatible with the target platform by
+    default. With Bazel 8, put a compatible execution platform first.
 
     Args:
         rule: Rule that produces the test executable, such as sh_test.
