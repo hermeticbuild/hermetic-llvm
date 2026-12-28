@@ -397,20 +397,11 @@ jobs:
         shell: bash
         run: ./coverage_lcov_test.sh
 
-  test_macos_host_sdk:
-    if: *run_ci
-    runs-on: macos-26
-    environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
-    name: Test host macOS SDK
-    steps:
-      - uses: actions/checkout@v6
-
-      - *buildbuddy
-
       - name: Test with host macOS SDK
+        if: runner.arch == 'ARM64'
         env:
-          USE_BAZEL_VERSION: 9.x
-        working-directory: e2e/rules_cc
+          USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
+        working-directory: ${{ matrix.folder }}
         shell: bash
         run: |
           bazel \
