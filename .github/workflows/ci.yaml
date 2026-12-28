@@ -171,6 +171,17 @@ jobs:
         shell: bash
         run: ./coverage_lcov_test.sh
 
+      # The shell test runs the target binary, so it must follow the target CPU.
+      - name: Run an x86-64 UBSan test with an ARM64 compiler worker
+        if: matrix.os == 'ubuntu-latest' && matrix.bazel_version == '9.x' && matrix.folder == 'e2e/rules_cc'
+        working-directory: ${{ matrix.folder }}
+        shell: bash
+        run: |
+          bazel \
+            --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
+            --bazelrc=.bazelrc \
+            test --config=remote_arm64 --nocache_test_results //:ubsan_output_test
+
       - name: Stop Bazel before saving repository cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.folder != 'e2e/cross_compilation' && steps.bazel-repository-cache.outputs.cache-hit != 'true'
         working-directory: ${{ matrix.folder }}
