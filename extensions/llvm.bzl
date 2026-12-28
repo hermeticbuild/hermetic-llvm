@@ -288,6 +288,8 @@ _LLVM_24_SOURCE_PATCHES = [
     "llvm-mimalloc.patch",
     # Local.
     "no_frontend_builtin_headers.patch",
+    # Local.
+    "llvm-driver-best-tool-match.patch",
     # Open llvm/llvm-project#203365.
     "lld-macho-thinlto-obj-path.patch",
 ]

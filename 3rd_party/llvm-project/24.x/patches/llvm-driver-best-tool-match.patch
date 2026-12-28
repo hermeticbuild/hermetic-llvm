@@ -1,0 +1,22 @@
+diff --git a/llvm/lib/Support/Driver.cpp b/llvm/lib/Support/Driver.cpp
+--- a/llvm/lib/Support/Driver.cpp
++++ b/llvm/lib/Support/Driver.cpp
+@@ -74,9 +74,15 @@
+         Filename.equals_insensitive(RegisteredName))
+       return CallableTool{RegisteredName, Main};
+ 
+-  for (const auto &[RegisteredName, Main] : PImpl->Tools)
+-    if (matchesToolName(RegisteredName, Name))
+-      return CallableTool{RegisteredName, Main};
++  // A target prefix can hide an exact match. Prefer lld-link over link
++  // regardless of the order in which the tools were registered.
++  auto Best = PImpl->Tools.end();
++  for (auto I = PImpl->Tools.begin(), E = PImpl->Tools.end(); I != E; ++I)
++    if ((Best == E || I->first.size() > Best->first.size()) &&
++        matchesToolName(I->first, Name))
++      Best = I;
++  if (Best != PImpl->Tools.end())
++    return CallableTool{Best->first, Best->second};
+   return make_error_code(std::errc::no_such_file_or_directory);
+ }
+ 
