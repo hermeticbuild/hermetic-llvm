@@ -208,7 +208,6 @@ jobs:
           fi
 
       - name: bazel test //...
-        id: bazel_test
         env:
           MSYS2_ARG_CONV_EXCL: "*"
         working-directory: ${{ matrix.folder }}
@@ -315,7 +314,6 @@ jobs:
       - *buildbuddy
 
       - name: bazel test native macOS headers
-        id: bazel_test
         working-directory: ${{ matrix.folder }}
         shell: bash
         run: |
