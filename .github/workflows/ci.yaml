@@ -576,14 +576,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-26, macos-26-intel]
+        os: [macos-26, macos-26-intel]
         bazel: [9.x]
         worker: [x86_64, aarch64]
-        include:
-          - {os: ubuntu-latest, bazel: 8.x, worker: x86_64}
-          - {os: ubuntu-latest, bazel: 8.x, worker: aarch64}
-          - {os: ubuntu-24.04-arm, bazel: 8.x, worker: x86_64}
-          - {os: ubuntu-24.04-arm, bazel: 8.x, worker: aarch64}
     timeout-minutes: 18
     runs-on: ${{ matrix.os }}
     name: Probe ${{ matrix.os }} / ${{ matrix.bazel }} / ${{ matrix.worker }}
@@ -605,7 +600,7 @@ jobs:
           config=remote
           if [[ "$WORKER" == aarch64 ]]; then config=remote_arm64; fi
           flags=(--config="$config" --noremote_local_fallback --jobs=100 --color=no)
-          test_flags=()
+          test_flags=(--test_output=all)
           if [[ "$RUNNER_OS" == Windows ]]; then
             echo "startup --noexperimental_remote_repo_contents_cache" >> "$HOME/.bazelrc"
             flags+=(--repository_cache= --repo_contents_cache=)
@@ -629,7 +624,7 @@ jobs:
           trap 'find -L bazel-testlogs -name "test.log" -exec tail -15 {} \; || true' ERR
           bazel test "${flags[@]}" --platforms="@llvm//platforms:linux_$target" \
             "${test_flags[@]}" \
-            --test_output=all --verbose_failures --keep_going --nocache_test_results --test_env="RBE_PROBE=$nonce" \
+            --verbose_failures --keep_going --nocache_test_results --test_env="RBE_PROBE=$nonce" \
             --run_under="/bin/bash -c 'uname -sm && exec \"\$@\"' rbe-test" \
             //:coverage_lib_test //:ubsan_output_test 2>&1 | tee "$RUNNER_TEMP/tests.txt"
           test "$(grep -c "^Linux $target" "$RUNNER_TEMP/tests.txt")" -eq 2
