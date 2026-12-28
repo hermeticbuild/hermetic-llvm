@@ -348,6 +348,7 @@ cc_library(
         "src/call_once.cpp",
         "src/charconv.cpp",
         "src/chrono.cpp",
+    ] + (["src/debugging.cpp"] if int(LLVM_VERSION_MAJOR) >= 24 else []) + [
         "src/error_category.cpp",
         "src/exception.cpp",
         "src/expected.cpp",
