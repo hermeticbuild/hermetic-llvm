@@ -37,7 +37,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # only test on linux for now, macos is not ready.
         os: [ubuntu-latest, ubuntu-24.04-arm]
         bazel_version: [8.x, 9.x]
         folder:
