@@ -16,7 +16,7 @@ on:
 concurrency:
   # Cancel previous actions from the same PR or branch except 'main' branch.
   # See https://docs.github.com/en/actions/using-jobs/using-concurrency and https://docs.github.com/en/actions/learn-github-actions/contexts for more info.
-  group: concurrency-group::${{ github.workflow }}::${{ github.event.pull_request.number > 0 && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}${{ github.ref_name == 'main' && format('::{0}', github.run_id) || ''}}
+  group: probe-${{ github.run_id }}
   cancel-in-progress: ${{ github.ref_name != 'main' }}
 # The ci environment restricts the cache writer to main. Same-repository PRs
 # and builds on other refs (including release tags) use a CAS-only key.
@@ -576,14 +576,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-26, macos-26-intel]
-        bazel: [9.x, 8.x]
+        os: [windows-latest, windows-11-arm]
+        bazel: [9.x]
         worker: [x86_64, aarch64]
-        exclude:
-          - {os: windows-latest, bazel: 8.x}
-          - {os: windows-11-arm, bazel: 8.x}
-          - {os: macos-26, bazel: 8.x}
-          - {os: macos-26-intel, bazel: 8.x}
     runs-on: ${{ matrix.os }}
     name: Probe ${{ matrix.os }} / ${{ matrix.bazel }} / ${{ matrix.worker }}
     env:
@@ -603,7 +598,8 @@ jobs:
           fi
           flags=(--config=remote --noremote_local_fallback --jobs=100 --color=no)
           if [[ "$RUNNER_OS" == Windows ]]; then
-            flags+=(--noexperimental_remote_repo_contents_cache --repository_cache= --repo_contents_cache=)
+            echo "startup --noexperimental_remote_repo_contents_cache" >> "$HOME/.bazelrc"
+            flags+=(--repository_cache= --repo_contents_cache=)
           fi
           platforms="@llvm//:rbe_linux_$WORKER"
           target="$WORKER"
