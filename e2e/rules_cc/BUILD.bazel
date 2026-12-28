@@ -35,6 +35,7 @@ load(
     "lsan_cc_binary",
     "lsan_cc_test",
     "msan_cc_binary",
+    "msan_cc_test",
     "musl_cc_test",
     "nsan_cc_binary",
     "opt_binary",
@@ -1139,8 +1140,7 @@ sh_test(
 )
 
 # Valid standard-library operations must not produce MSan false positives.
-exec_test(
-    msan_cc_binary,
+msan_cc_test(
     name = "msan_libcxx_test",
     srcs = ["msan_libcxx_test.cc"],
     copts = ["-O1"],
@@ -1319,12 +1319,12 @@ asan_cc_binary(
     }),
 )
 
-exec_test(
-    asan_cc_binary,
+asan_cc_test(
     name = "asan_libcxx_container_overflow_test",
     srcs = ["asan_libcxx_container_overflow.cc"],
     copts = ["-fno-exceptions"],
     linkopts = ["-Wl,--icf=none"],
+    linkstatic = True,
     target_compatible_with = _ASAN_LIBCXX_CONTAINER_OVERFLOW_TEST_COMPATIBLE,
 )
 
