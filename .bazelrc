@@ -72,13 +72,15 @@ common --remote_timeout=120
 common --noexperimental_throttle_remote_action_building
 common --experimental_remote_execution_keepalive
 
-# Prefer the first worker for compilation. Tests may require the other CPU.
-common:remote --remote_executor=grpcs://remote.buildbuddy.io
-common:remote --extra_execution_platforms=@llvm//:rbe_linux_x86_64,@llvm//:rbe_linux_aarch64
-common:remote --jobs=800
-common:remote --rewind_lost_inputs
+common:_remote --remote_executor=grpcs://remote.buildbuddy.io
+common:_remote --jobs=800
+common:_remote --rewind_lost_inputs
 
-common:remote_arm64 --config=remote
+# Prefer the first worker for compilation. Tests may require the other CPU.
+common:remote --config=_remote
+common:remote --extra_execution_platforms=@llvm//:rbe_linux_x86_64,@llvm//:rbe_linux_aarch64
+
+common:remote_arm64 --config=_remote
 common:remote_arm64 --extra_execution_platforms=@llvm//:rbe_linux_aarch64,@llvm//:rbe_linux_x86_64
 
 common --per_file_copt=external/.*llvm-project.*@-Xclang=-Wno-thread-safety-analysis
