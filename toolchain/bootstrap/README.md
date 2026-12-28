@@ -88,6 +88,9 @@ being compiled.
 `//toolchain/bootstrap/stage3:<tool>` builds the stage3 variant.
 `//prebuilt/llvm:all` packages `//toolchain/bootstrap/stage3:llvm`.
 
+See [Working at LLVM HEAD](../../docs/llvm-head.md) to build the Stage 1
+driver from a pinned LLVM archive or an editable source tree.
+
 ## Verify LLVM HEAD
 
 Run [Verify LLVM HEAD](https://github.com/hermeticbuild/hermetic-llvm/actions/workflows/llvm-head.yml)
@@ -106,9 +109,6 @@ after a successful build. It contains the platform archives, Clang's resource
 directory archive and `SHA256.txt`.
 
 The separate **LLVM Prebuilt Release** workflow can publish on manual runs.
-
-See [Working at LLVM HEAD](../../docs/llvm-head.md) to reproduce a run
-from an archive or use an editable LLVM source tree.
 
 A weekly failure opens an issue assigned to @cerisier. Further failures
 add run links to the open issue. Close it once the build is green again.

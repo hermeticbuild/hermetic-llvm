@@ -1,35 +1,28 @@
 # Working at LLVM HEAD
 
-[Verify LLVM HEAD](../.github/workflows/llvm-head.yml) builds the Stage 3
-packages every Monday at 04:17 UTC. Use the [manual run instructions](../toolchain/bootstrap/README.md#verify-llvm-head)
-to try another LLVM commit or download the archives. The workflow never
-creates a release.
+Build the Stage 1 driver from a single upstream commit to find compatibility
+problems while they are still small. Start in a disposable checkout of
+hermetic-llvm main and record its commit with `git rev-parse HEAD`.
 
-## Recover a build
+## Choose an LLVM revision
 
-Find the latest successful build on main. Add `--event schedule` to
-restrict the search to weekly builds.
-
-```sh
-gh run list -R hermeticbuild/hermetic-llvm -w llvm-head.yml \
-  --branch main --status success --limit 1 --json databaseId,attempt,headSha,url
-```
-
-Set `run` to the returned `databaseId` and `attempt` to the attempt number.
-For a specific failure, use its run ID and attempt instead.
-Check out `headSha` in a disposable hermetic-llvm checkout. The LLVM
-commit is in the run summary and the artifact name. The build log also
-records the numeric LLVM version and archive digest. A rerun of the same
-workflow can resolve a different LLVM commit, so use the matching attempt.
+For current HEAD, resolve the commit once. Download its archive, compute
+the digest and read the major, minor and patch numbers from CMake.
 
 ```sh
-gh run view "$run" -R hermeticbuild/hermetic-llvm --attempt "$attempt" --log |
-  grep -E 'LLVM [0-9.]+ at [0-9a-f]{40}, SHA256'
+rev=$(gh api repos/llvm/llvm-project/commits/main --jq .sha)
+distdir=$(mktemp -d)
+curl -fL "https://github.com/llvm/llvm-project/archive/$rev.tar.gz" -o "$distdir/$rev.tar.gz"
+shasum -a 256 "$distdir/$rev.tar.gz"
+tar -xOf "$distdir/$rev.tar.gz" "llvm-project-$rev/cmake/Modules/LLVMVersion.cmake"
 ```
+
+Use those values for `LLVM_COMMIT`, `sha256` and `LLVM_VERSION` below.
+Add `--distdir="$distdir"` to the build commands to reuse the download.
 
 ## Build from an archive
 
-This example built the Stage 1 driver for [macOS arm64](https://app.buildbuddy.io/invocation/96960a1d-c43e-47fb-b1ba-1575d3ae59de)
+The following verified example built the Stage 1 driver for [macOS arm64](https://app.buildbuddy.io/invocation/96960a1d-c43e-47fb-b1ba-1575d3ae59de)
 and [Linux x86_64](https://app.buildbuddy.io/invocation/b9b6e2f8-eb14-4c74-af75-2cdbab7c883b)
 using [hermetic-llvm cb83f47d](https://github.com/hermeticbuild/hermetic-llvm/commit/cb83f47dd650fd9ffbc24d8c0fa4830161575aa2)
 and [LLVM 24.0.0git at 3cb136f98fe5](https://github.com/llvm/llvm-project/commit/3cb136f98fe516e3162713bd952f6f2113af36bd).
@@ -51,20 +44,9 @@ llvm.from_archive(
 )
 ```
 
-To replay a different run, change the version, commit and SHA-256 together.
-For an untested commit, download its archive once, read the three version
-components and add `--distdir="$distdir"` to the build to reuse the download.
-
-```sh
-rev=$(gh api repos/llvm/llvm-project/commits/main --jq .sha)
-distdir=$(mktemp -d)
-curl -fL "https://github.com/llvm/llvm-project/archive/$rev.tar.gz" -o "$distdir/$rev.tar.gz"
-shasum -a 256 "$distdir/$rev.tar.gz"
-tar -xOf "$distdir/$rev.tar.gz" "llvm-project-$rev/cmake/Modules/LLVMVersion.cmake"
-```
-
-Build the driver for the host where you will run it. Pick one command.
-Omit `--config=remote` for local execution.
+Choose the target platform. Run or save each driver before switching
+platforms because `bazel-bin` follows the most recent build. Omit
+`--config=remote` for local execution.
 
 ```sh
 bazel build --config=remote --platforms=//platforms:macos_aarch64 //toolchain/bootstrap/stage1:llvm
@@ -153,13 +135,12 @@ and `lib/clang/24` in the resource directory. Change only `--platforms` to
 on its target platform. For local execution, omit the remote execution
 platform flag and check the corresponding host compiler path.
 
-## Weekly investigation
+## Repeat the investigation
 
-Give an agent with access to GitHub Actions and Bazel this instruction
-after the scheduled build, for example on Monday at 09:00 Europe/Paris.
+The [LLVM HEAD skill](../.agents/skills/llvm-head/SKILL.md) describes how
+to narrow a failure and check a fix against supported releases. To run it
+once or on a weekly schedule, give an agent this instruction.
 
-> Follow [.agents/skills/llvm-head/SKILL.md](../.agents/skills/llvm-head/SKILL.md)
-> for the latest scheduled Verify LLVM HEAD run. Report the result and
+> Follow `.agents/skills/llvm-head/SKILL.md` on hermetic-llvm main. Build
+> Stage 1 from the latest upstream LLVM commit, investigate failures and
 > keep proposed fixes local.
-
-The agent reuses CI results and reproduces failures at the recorded commits.
