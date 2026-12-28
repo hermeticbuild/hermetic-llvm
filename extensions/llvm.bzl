@@ -78,8 +78,6 @@ _LLVM_21_SOURCE_PATCHES = [
     # Local.
     "llvm-driver-best-tool-match.patch",
     # Local.
-    "compiler-rt-symbolizer_skip_cxa_atexit.patch",
-    # Local.
     "lit_test_stub.patch",
     # Open llvm/llvm-project#203365.
     "lld-macho-thinlto-obj-path.patch",
@@ -165,8 +163,6 @@ _LLVM_22_SOURCE_PATCHES = [
     # Local.
     "llvm-driver-best-tool-match.patch",
     # Local.
-    "compiler-rt-symbolizer_skip_cxa_atexit.patch",
-    # Local.
     "lit_test_stub.patch",
     # Open llvm/llvm-project#203365.
     "lld-macho-thinlto-obj-path.patch",
@@ -241,8 +237,6 @@ _LLVM_23_SOURCE_PATCHES = [
     "no_frontend_builtin_headers.patch",
     # Local.
     "llvm-driver-best-tool-match.patch",
-    # Local.
-    "compiler-rt-symbolizer_skip_cxa_atexit.patch",
     # Local.
     "lit_test_stub.patch",
     # Open llvm/llvm-project#203365.
