@@ -1,0 +1,9 @@
+load("@rules_python//python:defs.bzl", "py_binary")
+
+py_binary(
+    name = "update_osx_sdk",
+    srcs = ["//tools:update_osx_sdk.py"],
+    main = "//tools:update_osx_sdk.py",
+    python_version = "PY3",
+    tags = ["manual"],
+)
