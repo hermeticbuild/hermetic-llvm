@@ -576,9 +576,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, windows-11-arm]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-26, macos-26-intel]
         bazel: [9.x]
         worker: [x86_64, aarch64]
+        include:
+          - {os: ubuntu-latest, bazel: 8.x, worker: x86_64}
+          - {os: ubuntu-latest, bazel: 8.x, worker: aarch64}
+          - {os: ubuntu-24.04-arm, bazel: 8.x, worker: x86_64}
+          - {os: ubuntu-24.04-arm, bazel: 8.x, worker: aarch64}
+    timeout-minutes: 18
     runs-on: ${{ matrix.os }}
     name: Probe ${{ matrix.os }} / ${{ matrix.bazel }} / ${{ matrix.worker }}
     env:
@@ -596,18 +602,19 @@ jobs:
           if [[ -d /d/ && "$RUNNER_OS" == Windows ]]; then
             echo "startup --output_user_root=D:/_bazel" >> "$HOME/.bazelrc"
           fi
-          flags=(--config=remote --noremote_local_fallback --jobs=100 --color=no)
+          config=remote
+          if [[ "$WORKER" == aarch64 ]]; then config=remote_arm64; fi
+          flags=(--config="$config" --noremote_local_fallback --jobs=100 --color=no)
+          test_flags=()
           if [[ "$RUNNER_OS" == Windows ]]; then
             echo "startup --noexperimental_remote_repo_contents_cache" >> "$HOME/.bazelrc"
             flags+=(--repository_cache= --repo_contents_cache=)
+            test_flags+=(--test_env=PATH=/bin:/usr/bin:/usr/local/bin)
           fi
-          platforms="@llvm//:rbe_linux_$WORKER"
           target="$WORKER"
           if [[ "$USE_BAZEL_VERSION" == 9.x ]]; then
             if [[ "$WORKER" == x86_64 ]]; then target=aarch64; else target=x86_64; fi
-            platforms+=",@llvm//:rbe_linux_$target"
           fi
-          flags+=("--extra_execution_platforms=$platforms")
           fixed=("${flags[@]}" --platforms=@llvm//platforms:linux_x86_64)
           nonce="${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_${RANDOM}"
           bazel build "${fixed[@]}" --strategy=CppCompile=remote --strategy=CppLink=remote \
@@ -619,9 +626,9 @@ jobs:
           bin="$(bazel info "${fixed[@]}" bazel-bin | tr -d '\r')"
           if [[ "$RUNNER_OS" == Windows ]]; then bin="$(cygpath -u "$bin")"; fi
           test "$(od -An -tx1 -j18 -N2 "$bin/main_default" | tr -d '[:space:]')" = 3e00
-          trap 'find -L bazel-testlogs -name "test.log" -exec tail -15 {} \; || true' EXIT
+          trap 'find -L bazel-testlogs -name "test.log" -exec tail -15 {} \; || true' ERR
           bazel test "${flags[@]}" --platforms="@llvm//platforms:linux_$target" \
-            --test_env=PATH=/bin:/usr/bin:/usr/local/bin \
+            "${test_flags[@]}" \
             --test_output=all --verbose_failures --keep_going --nocache_test_results --test_env="RBE_PROBE=$nonce" \
             --run_under="/bin/bash -c 'uname -sm && exec \"\$@\"' rbe-test" \
             //:coverage_lib_test //:ubsan_output_test 2>&1 | tee "$RUNNER_TEMP/tests.txt"
