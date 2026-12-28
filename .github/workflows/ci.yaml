@@ -33,7 +33,7 @@ jobs:
           exit 1
 
   test_linux_e2e:
-    if: &run_ci github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: &run_ci github.event_name != 'workflow_dispatch' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     strategy:
       fail-fast: false
       matrix:
@@ -570,3 +570,61 @@ jobs:
             run \
             --config=remote \
             //gazelle:gazelle -- -mode=diff
+
+  probe:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-26, macos-26-intel]
+        bazel: [9.x, 8.x]
+        worker: [x86_64, aarch64]
+        exclude:
+          - {os: windows-latest, bazel: 8.x}
+          - {os: windows-11-arm, bazel: 8.x}
+          - {os: macos-26, bazel: 8.x}
+          - {os: macos-26-intel, bazel: 8.x}
+    runs-on: ${{ matrix.os }}
+    name: Probe ${{ matrix.os }} / ${{ matrix.bazel }} / ${{ matrix.worker }}
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      WORKER: ${{ matrix.worker }}
+      MSYS2_ARG_CONV_EXCL: '*'
+    steps:
+      - uses: actions/checkout@v6
+      - *buildbuddy
+      - name: Check compilation and runtime placement
+        shell: bash
+        working-directory: e2e/rules_cc
+        run: |
+          set -euo pipefail
+          if [[ -d /d/ && "$RUNNER_OS" == Windows ]]; then
+            echo "startup --output_user_root=D:/_bazel" >> "$HOME/.bazelrc"
+          fi
+          flags=(--config=remote --noremote_local_fallback --jobs=100 --color=no)
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            flags+=(--noexperimental_remote_repo_contents_cache --repository_cache= --repo_contents_cache=)
+          fi
+          platforms="@llvm//:rbe_linux_$WORKER"
+          target="$WORKER"
+          if [[ "$USE_BAZEL_VERSION" == 9.x ]]; then
+            if [[ "$WORKER" == x86_64 ]]; then target=aarch64; else target=x86_64; fi
+            platforms+=",@llvm//:rbe_linux_$target"
+          fi
+          flags+=("--extra_execution_platforms=$platforms")
+          fixed=("${flags[@]}" --platforms=@llvm//platforms:linux_x86_64)
+          nonce="${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_${RANDOM}"
+          bazel build "${fixed[@]}" --strategy=CppCompile=remote --strategy=CppLink=remote \
+            --per_file_copt='^main\.cc$@-frecord-command-line,-DPROBE_'"$nonce" //:main_default
+          bazel aquery "${fixed[@]}" --noinclude_artifacts --noinclude_commandline \
+            'mnemonic("CppCompile|CppLink", //:main_default)' > "$RUNNER_TEMP/compile.txt"
+          grep 'Execution platform:' "$RUNNER_TEMP/compile.txt"
+          test "$(grep -c "Execution platform: .*:rbe_linux_$WORKER" "$RUNNER_TEMP/compile.txt")" -eq 2
+          bin="$(bazel info "${fixed[@]}" bazel-bin | tr -d '\r')"
+          if [[ "$RUNNER_OS" == Windows ]]; then bin="$(cygpath -u "$bin")"; fi
+          test "$(od -An -tx1 -j18 -N2 "$bin/main_default" | tr -d '[:space:]')" = 3e00
+          bazel test "${flags[@]}" --platforms="@llvm//platforms:linux_$target" \
+            --test_output=all --nocache_test_results --test_env="RBE_PROBE=$nonce" \
+            --run_under="/bin/bash -c 'uname -sm && exec \"\$@\"' rbe-test" \
+            //:coverage_lib_test //:ubsan_output_test 2>&1 | tee "$RUNNER_TEMP/tests.txt"
+          test "$(grep -c "^Linux $target" "$RUNNER_TEMP/tests.txt")" -eq 2
