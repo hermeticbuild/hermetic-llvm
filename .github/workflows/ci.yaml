@@ -48,9 +48,14 @@ jobs:
           - "e2e/uefi"
           - "examples/custom_targets"
         include:
+          # Bazel 8 shell tests need the target CPU first in the worker list.
+          - os: ubuntu-24.04-arm
+            rbe: remote_arm64
           # Path mapping requires Bazel 9+.
           - bazel_version: 9.x
             folder: "e2e/rules_cc"
+            # Compile on x86_64 even for ARM64. Tests must run on their target CPU.
+            rbe: remote
             extra_flags: "--experimental_output_paths=strip --config=cpp_path_mapping"
           # Keep prerelease coverage focused on Linux x86_64.
           - os: ubuntu-latest
@@ -65,6 +70,7 @@ jobs:
     name: Test ${{ matrix.folder }} with Bazel ${{ matrix.bazel_version }} on ${{ matrix.os }}
     env:
       USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
+      RBE_CONFIG: ${{ matrix.rbe || 'remote' }}
 
     steps:
       - uses: actions/checkout@v6
@@ -125,6 +131,7 @@ jobs:
             --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
             --bazelrc=.bazelrc \
             test \
+            --config="$RBE_CONFIG" \
             "${repository_cache_flags[@]}" \
             "${msvc_flags[@]}" \
             ${{ matrix.extra_flags }} \
@@ -141,6 +148,7 @@ jobs:
             --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
             --bazelrc=.bazelrc \
             build \
+            --config="$RBE_CONFIG" \
             --experimental_output_paths=strip \
             //...
 
@@ -153,6 +161,7 @@ jobs:
             --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
             --bazelrc=.bazelrc \
             test \
+            --config="$RBE_CONFIG" \
             --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1 \
             --repo_env=BAZEL_WINDOWS_SDK_EULA=1 \
             //header_order:all_precedence \
@@ -250,6 +259,7 @@ jobs:
             --bazelrc=.bazelrc \
             --noexperimental_remote_repo_contents_cache \
             test \
+            --config=remote \
             --repository_cache= \
             --repo_contents_cache= \
             --jobs=100 \
@@ -263,6 +273,7 @@ jobs:
               --bazelrc=.bazelrc \
               --noexperimental_remote_repo_contents_cache \
               build \
+              --config=remote \
               --repository_cache= \
               --repo_contents_cache= \
               --jobs=100 \
@@ -295,6 +306,7 @@ jobs:
             --bazelrc=.bazelrc \
             --noexperimental_remote_repo_contents_cache \
             test \
+            --config=remote \
             --repository_cache= \
             --repo_contents_cache= \
             --jobs=100 \
@@ -465,6 +477,8 @@ jobs:
         os: [ubuntu-latest, ubuntu-24.04-arm]
         bazel_version: [8.x, 9.x]
         include:
+          - os: ubuntu-24.04-arm
+            rbe: remote_arm64
           - os: ubuntu-latest
             bazel_version: last_rc
     runs-on: ${{ matrix.os }}
@@ -472,6 +486,7 @@ jobs:
     name: Test //tests/... with Bazel ${{ matrix.bazel_version }} on ${{ matrix.os }}
     env:
       USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
+      RBE_CONFIG: ${{ matrix.rbe || 'remote' }}
 
     steps:
       - uses: actions/checkout@v6
@@ -520,6 +535,7 @@ jobs:
             --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
             --bazelrc=.bazelrc \
             test \
+            --config="$RBE_CONFIG" \
             "${test_flags[@]}" \
             -- \
             //tests/... \
