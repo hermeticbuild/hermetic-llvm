@@ -106,6 +106,10 @@ def _extract_source_and_overlay(rctx, archive):
 
 def _copy_files(rctx):
     files = dict(rctx.attr.overlay_files)
+
+    # LLVM 24 splits libc into subpackages that depend on the upstream root.
+    if rctx.path("libc/shared/BUILD.bazel").exists:
+        files.pop("libc/BUILD.bazel", None)
     files.update(rctx.attr.files)
     for path, label in files.items():
         source = rctx.path(label)

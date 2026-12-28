@@ -254,27 +254,49 @@ _LLVM_23_SOURCE_PATCHES = [
 # Merged llvm/llvm-project#243799, llvm/llvm-project#243800 + local changes.
 _FLANG_RUNTIME_23_SOURCE_PATCH = "flang-runtime-build.patch"
 
+# LLVM 24 preview.
+_LLVM_24_SOURCE_PATCHES = [
+    # Open llvm/llvm-project#254502.
+    "llvm-support-private-headers.patch",
+    # Open llvm/llvm-project#203321.
+    "lld-coff-thinlto-lazy-index.patch",
+    # Local.
+    "lld-coff-lto-weak-alias-prevailing.patch",
+    # Open llvm/llvm-project#178425 + local changes.
+    "llvm-link-multicall.patch",
+    # Open llvm/llvm-project#177868 + local changes.
+    "llvm-profdata-multicall.patch",
+    # Open llvm/llvm-project#201730.
+    "clang-format-multicall.patch",
+    # Open llvm/llvm-project#201743.
+    "clang-tidy-multicall.patch",
+    # Open llvm/llvm-project#75867, llvm/llvm-project#76767 + local changes.
+    "clangd-multicall.patch",
+    # Open llvm/llvm-project#178294.
+    "llvm-cov-multicall.patch",
+    # Local.
+    "bundle_resources_no_python.patch",
+    # Local.
+    "llvm-extra.patch",
+    # Local.
+    "thinlto-roundtrip-before-codegen.patch",
+    # Local.
+    "llvm-bazel-libxml2.patch",
+    # Local.
+    "llvm-mimalloc.patch",
+    # Local.
+    "no_frontend_builtin_headers.patch",
+    # Local.
+    "llvm-driver-best-tool-match.patch",
+    # Open llvm/llvm-project#203365.
+    "lld-macho-thinlto-obj-path.patch",
+]
+
 _LLVM_PATCHES_BY_MAJOR = {
     21: _LLVM_21_SOURCE_PATCHES,
     22: _LLVM_22_SOURCE_PATCHES,
     23: _LLVM_23_SOURCE_PATCHES,
-    # So that anyone can test with the next LLVM major easily.
-    # LLVM 24 includes arm64e.x1 support, the instrumentor template rule, the
-    # fix for homing functions excluded from explicit instantiation, the
-    # dsymutil determinism fixes and GUID-ordered distributed ThinLTO indexes.
-    24: [
-        patch
-        for patch in _LLVM_23_SOURCE_PATCHES
-        if patch not in (
-            "llvm-macho-arm64e-x1.patch",
-            "instrumentor-template.patch",
-            "clang-modules-codegen-exclude-from-explicit-instantiation.patch",
-            "dwarflinker-inlined-function-statics.patch",
-            "dwarflinker-str-offsets-recloned-unit.patch",
-            "acceltable-colliding-hash-order.patch",
-            "thinlto-deterministic-index-value-ids.patch",
-        )
-    ],
+    24: _LLVM_24_SOURCE_PATCHES,
 }
 
 def _archive_override_attrs(tag, llvm_version, include_flang):
@@ -354,9 +376,6 @@ def _default_source_patches(llvm_version, include_flang):
     if major == 23 and include_flang:
         patches = patches + [_FLANG_23_SOURCE_PATCH, _FLANG_RUNTIME_23_SOURCE_PATCH]
 
-    # The LLVM 24 preview still uses a subset of the LLVM 23 files.
-    if major == 24:
-        major = 23
     return ["//3rd_party/llvm-project/{}.x/patches:{}".format(major, name) for name in patches]
 
 def _source_archive_for_version(llvm_version, llvm_version_index, include_flang):

@@ -5,6 +5,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//3rd_party/llvm-project/21.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_21")
 load("@llvm//3rd_party/llvm-project/22.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_22")
 load("@llvm//3rd_party/llvm-project/23.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_23")
+load("@llvm//3rd_party/llvm-project/24.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_24")
 load("@llvm//runtimes/cxxstdlib:libcxx_headers.bzl", "split_libcxx_headers")
 load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_cxxstdlib_shared_library")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_cxxstdlib_static_library", "cc_runtime_stage0_static_library")
@@ -31,7 +32,7 @@ filegroup(
 )
 
 _LIBCXX_HEADERS_FILES = (
-    LIBCXX_HEADERS_FILES_23 if int(LLVM_VERSION_MAJOR) >= 23 else LIBCXX_HEADERS_FILES_22 if int(LLVM_VERSION_MAJOR) >= 22 else LIBCXX_HEADERS_FILES_21
+    LIBCXX_HEADERS_FILES_24 if int(LLVM_VERSION_MAJOR) >= 24 else LIBCXX_HEADERS_FILES_23 if int(LLVM_VERSION_MAJOR) >= 23 else LIBCXX_HEADERS_FILES_22 if int(LLVM_VERSION_MAJOR) >= 22 else LIBCXX_HEADERS_FILES_21
 )
 
 filegroup(
@@ -323,6 +324,18 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+_HAS_LIBCXX_SHARED_HEADERS = int(LLVM_VERSION_MAJOR) >= 24
+
+# Export the shared headers directly for layering_check. charconv.cpp needs
+# libc's include root for shared/ and the nested src/__support/ includes.
+cc_library(
+    name = "libc_shared_headers",
+    hdrs = ["//libc:libcxx_shared_headers_hdrs"] if _HAS_LIBCXX_SHARED_HEADERS else [],
+    includes = ["../libc"],
+    # libc's bit.h pulls in the compiler-rt interfaces under ASan and MSan.
+    deps = ["//compiler-rt:sanitizers_interface_headers"] if _HAS_LIBCXX_SHARED_HEADERS else [],
+)
+
 cc_library(
     name = "libcxx",
     srcs = [
@@ -333,17 +346,19 @@ cc_library(
         "src/call_once.cpp",
         "src/charconv.cpp",
         "src/chrono.cpp",
+    ] + (["src/debugging.cpp"] if int(LLVM_VERSION_MAJOR) >= 24 else []) + [
         "src/error_category.cpp",
         "src/exception.cpp",
         "src/expected.cpp",
         "src/filesystem/filesystem_clock.cpp",
         "src/filesystem/filesystem_error.cpp",
-        "src/filesystem/path_parser.h",
         "src/filesystem/path.cpp",
+        "src/filesystem/path_parser.h",
         "src/functional.cpp",
         "src/hash.cpp",
         "src/include/atomic_support.h",
         "src/include/config_elast.h",
+        "src/include/from_chars_floating_point.h",
         "src/include/refstring.h",
         "src/include/ryu/common.h",
         "src/include/ryu/d2fixed.h",
@@ -355,7 +370,6 @@ cc_library(
         "src/include/ryu/f2s.h",
         "src/include/ryu/ryu.h",
         "src/include/to_chars_floating_point.h",
-        "src/include/from_chars_floating_point.h",
         "src/memory.cpp",
         "src/memory_resource.cpp",
         "src/new_handler.cpp",
@@ -552,7 +566,7 @@ cc_library(
         # libcxx depends on a set of internal llvm-libc headers. (libc/shared)
         # See project hand-in-hand.
         # https://discourse.llvm.org/t/rfc-project-hand-in-hand-llvm-libc-libc-code-sharing/77701
-        "@llvm-project//libc:libc_headers",
+        ":libc_shared_headers" if _HAS_LIBCXX_SHARED_HEADERS else "@llvm-project//libc:libc_headers",
     ] + select({
         "@llvm//platforms/config:musl": [
             "@musl_libc//:musl_libc_headers",
