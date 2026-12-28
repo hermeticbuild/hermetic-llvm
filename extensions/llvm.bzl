@@ -258,8 +258,6 @@ _FLANG_RUNTIME_23_SOURCE_PATCH = "flang-runtime-build.patch"
 _LLVM_24_SOURCE_PATCHES = [
     # Open llvm/llvm-project#254502.
     "llvm-support-private-headers.patch",
-    # Local.
-    "libcxx-shared-headers.patch",
     # Open llvm/llvm-project#203321.
     "lld-coff-thinlto-lazy-index.patch",
     # Local.

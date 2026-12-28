@@ -141,10 +141,8 @@ cc_library(
             "@kernel_headers",
         ],
     }) + [
-        # libcxx depends on a set of internal llvm-libc headers. (libc/shared)
-        # See project hand-in-hand.
-        # https://discourse.llvm.org/t/rfc-project-hand-in-hand-llvm-libc-libc-code-sharing/77701
-        "@llvm-project//libc:libc_headers",
+        # cxa_exception.cpp includes sanitizer/asan_interface.h under ASan.
+        "@llvm-project//compiler-rt:sanitizers_interface_headers" if int(LLVM_VERSION_MAJOR) >= 24 else "@llvm-project//libc:libc_headers",
     ] + select({
         "@llvm//platforms/config:musl": [
             "@musl_libc//:musl_libc_headers",
