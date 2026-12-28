@@ -1107,8 +1107,7 @@ ubsan_cc_binary(
     }),
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "ubsan_output_test",
     srcs = ["ubsan_output_test.sh"],
     data = [":ubsan_fail"],
@@ -1128,8 +1127,7 @@ cfi_cc_binary(
     }),
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "cfi_output_test",
     srcs = ["cfi_output_test.sh"],
     data = [":cfi_fail"],
@@ -1162,8 +1160,7 @@ msan_cc_binary(
     }),
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "msan_output_test",
     srcs = ["msan_output_test.sh"],
     data = [":msan_fail"],
@@ -1183,8 +1180,7 @@ dfsan_cc_binary(
     }),
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "dfsan_output_test",
     srcs = ["dfsan_output_test.sh"],
     data = [":dfsan_fail"],
@@ -1208,8 +1204,7 @@ nsan_cc_binary(
     }),
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "nsan_output_test",
     srcs = ["nsan_output_test.sh"],
     data = [":nsan_fail"],
@@ -1233,8 +1228,7 @@ safestack_cc_binary(
     }),
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "safestack_output_test",
     srcs = ["safestack_output_test.sh"],
     data = [":safestack_fail"],
@@ -1254,8 +1248,7 @@ rtsan_cc_binary(
     }),
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "rtsan_output_test",
     srcs = ["rtsan_output_test.sh"],
     data = [":rtsan_fail"],
@@ -1275,8 +1268,7 @@ tysan_cc_binary(
     }),
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "tysan_output_test",
     srcs = ["tysan_output_test.sh"],
     data = [":tysan_fail"],
@@ -1297,8 +1289,7 @@ tsan_cc_binary(
     }),
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "tsan_output_test",
     srcs = ["tsan_output_test.sh"],
     data = [":tsan_fail"],
@@ -1337,8 +1328,7 @@ exec_test(
     target_compatible_with = _ASAN_LIBCXX_CONTAINER_OVERFLOW_TEST_COMPATIBLE,
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "asan_output_test",
     srcs = ["asan_output_test.sh"],
     data = [":asan_fail"] + select({
@@ -1403,8 +1393,7 @@ lsan_cc_binary(
     }),
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "lsan_output_test",
     srcs = ["lsan_output_test.sh"],
     data = [":lsan_fail"],
