@@ -326,16 +326,14 @@ filegroup(
 
 _HAS_LIBCXX_SHARED_HEADERS = int(LLVM_VERSION_MAJOR) >= 24
 
-# Upstream sets the libc include root in its own copts. charconv.cpp also
-# needs it for shared/ and the nested src/__support/ includes.
+# Export the shared headers directly for layering_check. charconv.cpp needs
+# libc's include root for shared/ and the nested src/__support/ includes.
 cc_library(
     name = "libc_shared_headers",
+    hdrs = ["//libc:libcxx_shared_headers_hdrs"] if _HAS_LIBCXX_SHARED_HEADERS else [],
     includes = ["../libc"],
-    deps = [
-        "//libc:libcxx_shared_headers",
-        # libc's bit.h pulls in the compiler-rt interfaces under ASan and MSan.
-        "//compiler-rt:sanitizers_interface_headers",
-    ] if _HAS_LIBCXX_SHARED_HEADERS else [],
+    # libc's bit.h pulls in the compiler-rt interfaces under ASan and MSan.
+    deps = ["//compiler-rt:sanitizers_interface_headers"] if _HAS_LIBCXX_SHARED_HEADERS else [],
 )
 
 cc_library(
