@@ -87,3 +87,25 @@ being compiled.
 `//toolchain/bootstrap/stage2:<tool>` builds the stage2 variant.
 `//toolchain/bootstrap/stage3:<tool>` builds the stage3 variant.
 `//prebuilt/llvm:all` packages `//toolchain/bootstrap/stage3:llvm`.
+
+## Verify LLVM HEAD
+
+Run [Verify LLVM HEAD](https://github.com/hermeticbuild/hermetic-llvm/actions/workflows/llvm-head.yml)
+on `main` to build the latest upstream LLVM commit without creating a release.
+To reproduce a failure, pass the full LLVM commit SHA from the run summary.
+
+```sh
+gh workflow run llvm-head.yml --ref main
+gh workflow run llvm-head.yml --ref main -f llvm_commit=e019e7d7e5bcc7280b54cfc90c5f24501b9f80d6
+```
+
+This workflow also runs every Monday at 04:17 UTC. It uses `llvm.from_archive`
+with the default patches and builds `//prebuilt/llvm:all` through Stage 3.
+Download `llvm-head-<commit>` from the run's **Artifacts** section for 14 days
+after a successful build. It contains the platform archives, Clang's resource
+directory archive and `SHA256.txt`.
+
+The separate **LLVM Prebuilt Release** workflow can publish on manual runs.
+
+A weekly failure opens an issue assigned to @cerisier. Further failures
+add run links to the open issue. Close it once the build is green again.
