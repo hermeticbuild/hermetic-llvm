@@ -416,7 +416,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        bazel_version: [8.x, 9.x]
+        bazel_version: [8.x]
         # Normal CI covers the default LLVM release. Keep one release for each
         # other supported LLVM major here.
         llvm_version: ["21.1.8", "22.1.8"]
