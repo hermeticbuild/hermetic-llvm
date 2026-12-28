@@ -1670,15 +1670,13 @@ profile_cc_binary(
     }),
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "fuzzer_output_test",
     srcs = ["fuzzer_output_test.sh"],
     data = [":fuzzer_main"],
     env = {
         "BINARY": "$(rootpath :fuzzer_main)",
     },
-    tags = ["no-remote"],
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -1696,8 +1694,7 @@ fuzzer_asan_cc_binary(
     }),
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "fuzzer_asan_output_test",
     srcs = ["fuzzer_sanitizer_output_test.sh"],
     data = [":fuzzer_asan_main"],
@@ -1707,7 +1704,6 @@ exec_test(
         "EXPECT_NONZERO": "1",
         "INPUT_TEXT": "ASAN",
     },
-    tags = ["no-remote"],
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -1725,8 +1721,7 @@ fuzzer_cc_binary(
     }),
 )
 
-exec_test(
-    sh_test,
+sh_test(
     name = "fuzzer_ubsan_output_test",
     srcs = ["fuzzer_sanitizer_output_test.sh"],
     data = [":fuzzer_ubsan_main"],
@@ -1736,7 +1731,6 @@ exec_test(
         "EXPECT_NONZERO": "0",
         "INPUT_TEXT": "UBSAN",
     },
-    tags = ["no-remote"],
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
