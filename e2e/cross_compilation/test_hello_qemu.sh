@@ -23,17 +23,17 @@ trim() {
   echo "$1" | sed 's/[[:space:]]*$//'
 }
 
-if [[ "$(trim "$OUTPUT")" == "$(trim "$EXPECTED_OUTPUT")" ]]; then
+if [[ "$(trim "$OUTPUT")" == "$(trim "$EXPECTED_OUTPUT")" && ${STATUS} -eq 0 ]]; then
   echo "QEMU output matches expected string."
 else
-  echo "QEMU output does not match expected string."
+  echo "QEMU output does not match expected string, or the binary failed."
   echo
   echo "---- Expected ----"
   printf '%s\n' "$EXPECTED_OUTPUT"
-  echo "---- Got ----"
+  echo "---- Got (exit status ${STATUS}) ----"
   printf '%s\n' "$OUTPUT"
   echo "------------------"
-  if [[ ${STATUS:-1} -ne 0 ]]; then
+  if [[ ${STATUS} -ne 0 ]]; then
     exit "$STATUS"
   fi
   exit 1
