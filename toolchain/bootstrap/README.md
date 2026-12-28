@@ -107,5 +107,8 @@ directory archive and `SHA256.txt`.
 
 The separate **LLVM Prebuilt Release** workflow can publish on manual runs.
 
+See [Working at LLVM HEAD](../../docs/llvm-head.md) to reproduce a run
+from an archive or use an editable LLVM source tree.
+
 A weekly failure opens an issue assigned to @cerisier. Further failures
 add run links to the open issue. Close it once the build is green again.
