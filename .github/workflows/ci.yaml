@@ -32,7 +32,7 @@ jobs:
           echo "::error::This test suite requires BuildBuddy. GitHub withholds the API key from fork PRs."
           exit 1
 
-  test:
+  test_linux_e2e:
     if: &run_ci github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     strategy:
       fail-fast: false
@@ -455,7 +455,7 @@ jobs:
             exit 1
           fi
 
-  tests:
+  test_linux_root:
     if: *run_ci
     strategy:
       fail-fast: false
