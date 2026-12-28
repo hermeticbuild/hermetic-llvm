@@ -574,7 +574,7 @@ jobs:
 
   docs:
     if: *run_ci
-    runs-on: macos-26-intel
+    runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
     name: Verify public docs generation
     steps:
