@@ -1,8 +1,9 @@
 # Working at LLVM HEAD
 
-Build the Stage 1 driver from a single upstream commit to find compatibility
-problems while they are still small. Start in a disposable checkout of
-hermetic-llvm main and record its commit with `git rev-parse HEAD`.
+Use a disposable checkout of hermetic-llvm main and record its commit with
+`git rev-parse HEAD`. A Stage 1 build compiles LLVM from source using a
+released Stage 0 compiler. For an unreleased LLVM version, a warning about
+falling back to the default seed is expected.
 
 ## Choose an LLVM revision
 
@@ -135,12 +136,17 @@ and `lib/clang/24` in the resource directory. Change only `--platforms` to
 on its target platform. For local execution, omit the remote execution
 platform flag and check the corresponding host compiler path.
 
-## Repeat the investigation
+## When HEAD breaks
 
-The [LLVM HEAD skill](../.agents/skills/llvm-head/SKILL.md) describes how
-to narrow a failure and check a fix against supported releases. To run it
-once or on a weekly schedule, give an agent this instruction.
+Compare the failing files with the verified LLVM commit above. For missing
+Bazel targets, inspect the assembled package and its upstream BUILD file in
+`utils/bazel/llvm-project-overlay`. On a major version bump, check
+`_LLVM_PATCHES_BY_MAJOR` in `extensions/llvm.bzl`. An unknown major silently
+selects an empty patch list even with `default_patches = True`.
 
-> Follow `.agents/skills/llvm-head/SKILL.md` on hermetic-llvm main. Build
-> Stage 1 from the latest upstream LLVM commit, investigate failures and
-> keep proposed fixes local.
+Retest a fix against the same archive with the default patches. Follow the
+[patch policy](../3rd_party/llvm-project/README.d) for each affected release.
+Without source overrides, check the default version in `MODULE.bazel` and the
+other majors in `llvm_version_analysis` in `.github/workflows/ci.yaml`.
+For libc++ changes, build the Linux runtimes since macOS can use SDK headers.
+Refresh the verified example alongside a compatibility fix once it passes.
