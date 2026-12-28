@@ -77,6 +77,8 @@ common:_remote --jobs=800
 common:_remote --rewind_lost_inputs
 
 # Prefer the first worker for compilation. Tests may require the other CPU.
+# For Linux coverage, match the first worker to the test CPU (remote_arm64 on
+# ARM64). The test runs llvm-profdata and llvm-cov from the compiler toolchain.
 common:remote --config=_remote
 common:remote --extra_execution_platforms=@llvm//:rbe_linux_x86_64,@llvm//:rbe_linux_aarch64
 
