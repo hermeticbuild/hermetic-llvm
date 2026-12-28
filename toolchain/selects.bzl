@@ -73,7 +73,12 @@ def platform_extra_binary(binary):
     })
 
 def platform_module_map(exec_os, exec_cpu):
-    return Label(_tool_repo(exec_os, exec_cpu) + ":module_map")
+    # The staged toolchains don't support layering_check, so for them a module map
+    # is only an unused compile input that names the headers' output directory.
+    return select({
+        "@llvm//toolchain:runtimes_all": Label(_tool_repo(exec_os, exec_cpu) + ":module_map"),
+        "//conditions:default": None,
+    })
 
 def platform_resource_dir(exec_os, exec_cpu):
     return Label(_tool_repo(exec_os, exec_cpu) + ":builtin_resource_dir")
@@ -89,6 +94,12 @@ def platform_cc_tool_map(exec_os, exec_cpu):
     # point at further aliases that use `select`, those will resolve according to the exec platform.
     # See https://github.com/bazelbuild/bazel/issues/27623#issuecomment-3529439585 for more details.
     return select({
+        # Path mapping would leave the mapped path of the .dwo file in the
+        # object file, where debuggers and dwp can't find it. This has to be
+        # decided here since the exec transition resets --fission.
+        "@llvm//toolchain:linux_%s_without_fission" % stage: Label(tool_repo + ":path_mapped_staged_default_tools")
+        for stage in ["stage0", "stage1", "stage1_hosted"]
+    } | {
         "@llvm//platforms/config:wasi_components": Label(tool_repo + ":wasi_component_tools_for_runtime"),
         "@platforms//os:uefi": Label(tool_repo + ":uefi_tools"),
         "@llvm//platforms/config:windows_x86_64_msvc": Label(tool_repo + ":tools_for_msvc_for_runtime"),

@@ -99,6 +99,25 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
+[
+    config_setting(
+        name = "linux_%s_without_fission" % stage,
+        constraint_values = [
+            "@platforms//os:linux",
+        ],
+        flag_values = {
+            ":runtime_stage": stage,
+        },
+        values = {"fission": "no"},
+        visibility = ["//visibility:public"],
+    )
+    for stage in [
+        "stage0",
+        "stage1",
+        "stage1_hosted",
+    ]
+]
+
 config_setting(
     name = "macos_complete",
     constraint_values = [

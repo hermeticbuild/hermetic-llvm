@@ -1,9 +1,13 @@
-"""Checks that only the staged runtime toolchains opt compiles and their module map into path mapping."""
+"""Checks that only the staged runtime toolchains opt compiles into path mapping."""
 
+load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("@bazel_tools//tools/cpp:toolchain_utils.bzl", "find_cpp_toolchain", "use_cpp_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 
+_BOOTSTRAP_STAGE = "@llvm//toolchain:bootstrap_stage"
+_FISSION = "//command_line_option:fission"
+_PLATFORMS = "//command_line_option:platforms"
 _RUNTIME_STAGE = "@llvm//toolchain:runtime_stage"
 
 _MAPPED_ACTIONS = [
@@ -29,16 +33,21 @@ _UNMAPPED_ACTIONS = [
 
 _ToolchainRequirementsInfo = provider(
     doc = "Execution requirements of the cc toolchain, by action name.",
-    fields = ["stage", "requirements"],
+    fields = ["requirements", "windows_exec"],
 )
 
-def _stage_transition_impl(_settings, attr):
-    return {_RUNTIME_STAGE: attr.stage}
+def _toolchain_transition_impl(_settings, attr):
+    return {
+        _BOOTSTRAP_STAGE: "stage0_prebuilt_seed",
+        _FISSION: attr.fission,
+        _PLATFORMS: [attr.platform],
+        _RUNTIME_STAGE: attr.stage,
+    }
 
-_stage_transition = transition(
-    implementation = _stage_transition_impl,
+_toolchain_transition = transition(
+    implementation = _toolchain_transition_impl,
     inputs = [],
-    outputs = [_RUNTIME_STAGE],
+    outputs = [_BOOTSTRAP_STAGE, _FISSION, _PLATFORMS, _RUNTIME_STAGE],
 )
 
 def _toolchain_requirements_impl(ctx):
@@ -50,7 +59,6 @@ def _toolchain_requirements_impl(ctx):
         unsupported_features = ctx.disabled_features,
     )
     return [_ToolchainRequirementsInfo(
-        stage = ctx.attr.stage,
         requirements = {
             action: cc_common.get_execution_requirements(
                 feature_configuration = feature_configuration,
@@ -62,125 +70,85 @@ def _toolchain_requirements_impl(ctx):
                 action_name = action,
             )
         },
+        windows_exec = cc_common.get_tool_for_action(
+            feature_configuration = feature_configuration,
+            action_name = "c-compile",
+        ).endswith(".exe"),
     )]
 
-def _staged_musl_transition_impl(_settings, attr):
-    return {
-        _RUNTIME_STAGE: attr.stage,
-        "//command_line_option:platforms": ["@llvm//platforms:linux_x86_64_musl"],
-    }
-
-# The staged module maps for musl name generated headers, those for glibc don't.
-_staged_musl_transition = transition(
-    implementation = _staged_musl_transition_impl,
-    inputs = [],
-    outputs = [_RUNTIME_STAGE, "//command_line_option:platforms"],
-)
-
-_CompileInputsInfo = provider(
-    doc = "The inputs of the C++ compiles of a target.",
-    fields = ["files"],
-)
-
-def _compile_inputs_impl(target, _ctx):
-    return [_CompileInputsInfo(files = depset(transitive = [
-        action.inputs
-        for action in target.actions
-        if action.mnemonic == "CppCompile"
-    ]))]
-
-_compile_inputs = aspect(implementation = _compile_inputs_impl)
-
-def _staged_module_map_check_impl(ctx):
-    inputs = ctx.attr.library[0][_CompileInputsInfo].files.to_list()
-    module_maps = [file for file in inputs if file.extension == "modulemap"]
-    if len(module_maps) != 1:
-        fail("%s: expected one toolchain module map, got: %s" % (ctx.label, module_maps))
-
-    # Path mapped like the staged compiles, so the module map and the headers
-    # it names have to be below the same output directory.
-    checked = ctx.actions.declare_file(ctx.label.name + ".checked")
-    args = ctx.actions.args()
-    args.add(module_maps[0])
-    args.add(checked)
-    ctx.actions.run_shell(
-        inputs = module_maps,
-        outputs = [checked],
-        arguments = [args],
-        command = """
-set -euo pipefail
-output_root="${1%%/*}"
-bin_dir="${1%%/external/*}"
-headers=0
-while IFS='"' read -r declaration header _; do
-  [[ "$declaration" == *"textual header "* && "$header" == "$output_root"/* ]] || continue
-  if [[ "$header" != "$bin_dir"/* ]]; then
-    echo "$1 names $header, which is not in $bin_dir" >&2
-    exit 1
-  fi
-  headers=$((headers + 1))
-done < "$1"
-if (( headers == 0 )); then
-  echo "$1 names no generated headers" >&2
-  exit 1
-fi
-echo "$headers" > "$2"
-""",
-        execution_requirements = {"supports-path-mapping": ""},
-        mnemonic = "CheckStagedModuleMap",
-    )
-    return [DefaultInfo(files = depset([checked]))]
-
-staged_module_map_check = rule(
-    doc = "Fails to build if the toolchain module map of a staged compile names generated headers by a path other than the one the compile uses.",
-    implementation = _staged_module_map_check_impl,
+_toolchain_requirements = rule(
+    implementation = _toolchain_requirements_impl,
     attrs = {
-        "library": attr.label(
-            mandatory = True,
-            aspects = [_compile_inputs],
-            cfg = _staged_musl_transition,
-        ),
+        "fission": attr.string(default = "no"),
+        "platform": attr.string(mandatory = True),
         "stage": attr.string(mandatory = True),
     },
-)
-
-toolchain_requirements = rule(
-    implementation = _toolchain_requirements_impl,
-    attrs = {"stage": attr.string(mandatory = True)},
-    cfg = _stage_transition,
+    cfg = _toolchain_transition,
     fragments = ["cpp"],
     toolchains = use_cpp_toolchain(),
 )
 
+def _check_requirements(targets, staged):
+    for target in targets:
+        info = target[_ToolchainRequirementsInfo]
+        mapped = staged and bazel_features.cc.supports_path_variable_patterns and not info.windows_exec
+        for action, requirements in info.requirements.items():
+            expected = mapped and action in _MAPPED_ACTIONS
+            if ("supports-path-mapping" in requirements) != expected:
+                fail("%s: %s should %sbe path mapped, got: %s" % (
+                    target.label,
+                    action,
+                    "" if expected else "not ",
+                    requirements,
+                ))
+        if "c-compile" not in info.requirements:
+            fail("%s: c-compile is not enabled" % target.label)
+
 def _runtime_path_mapping_test_impl(ctx):
     env = analysistest.begin(ctx)
-    for target in ctx.attr.stages:
-        info = target[_ToolchainRequirementsInfo]
-        staged = info.stage != "complete"
-        for action in _MAPPED_ACTIONS:
-            requirements = info.requirements.get(action, [])
-            if ("supports-path-mapping" in requirements) != staged:
-                fail("%s: with runtime_stage=%s, %s should %sbe path mapped, got: %s" % (
-                    ctx.label,
-                    info.stage,
-                    action,
-                    "" if staged else "not ",
-                    requirements,
-                ))
-        for action in _UNMAPPED_ACTIONS:
-            requirements = info.requirements.get(action, [])
-            if "supports-path-mapping" in requirements:
-                fail("%s: with runtime_stage=%s, %s should not be path mapped, got: %s" % (
-                    ctx.label,
-                    info.stage,
-                    action,
-                    requirements,
-                ))
+    _check_requirements(ctx.attr.mapped, True)
+    _check_requirements(ctx.attr.unmapped, False)
     return analysistest.end(env)
 
-runtime_path_mapping_test = rule(
+_runtime_path_mapping_test = rule(
     implementation = _runtime_path_mapping_test_impl,
     analysis_test = True,
-    attrs = {"stages": attr.label_list(providers = [_ToolchainRequirementsInfo])},
+    attrs = {
+        "mapped": attr.label_list(providers = [_ToolchainRequirementsInfo]),
+        "unmapped": attr.label_list(providers = [_ToolchainRequirementsInfo]),
+    },
     test = True,
 )
+
+_LINUX = str(Label("@llvm//platforms:linux_x86_64"))
+_UEFI = str(Label("@llvm//platforms:uefi_x86_64"))
+
+def runtime_path_mapping_test(name, tags = []):
+    """Checks which prebuilt toolchains path map their compiles.
+
+    Args:
+        name: Name of the test.
+        tags: Tags of the test.
+    """
+    mapped = {
+        "linux_" + stage: dict(platform = _LINUX, stage = stage)
+        for stage in ["stage0", "stage1", "stage1_hosted"]
+    }
+    unmapped = {
+        "linux_complete": dict(platform = _LINUX, stage = "complete"),
+        "linux_stage0_fission": dict(fission = "yes", platform = _LINUX, stage = "stage0"),
+        "linux_stage0_fission_dbg": dict(fission = "dbg", platform = _LINUX, stage = "stage0"),
+        "uefi_stage0": dict(platform = _UEFI, stage = "stage0"),
+    }
+    for case, attrs in (mapped | unmapped).items():
+        _toolchain_requirements(
+            name = name + "_" + case,
+            tags = ["manual"],
+            **attrs
+        )
+    _runtime_path_mapping_test(
+        name = name,
+        mapped = [name + "_" + case for case in mapped],
+        tags = tags,
+        unmapped = [name + "_" + case for case in unmapped],
+    )

@@ -156,7 +156,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
     BASE_TOOLS = TOOLS_WITHOUT_LINKER | {
         "@rules_cc//cc/toolchains/actions:link_actions": ":lld",
     }
-    STAGED_TOOLS = {
+    PATH_MAPPED_STAGED_TOOLS = {
         action: tool
         for action, tool in BASE_TOOLS.items()
         if action != "@llvm//toolchain:cpp_compile_actions_without_header_parsing"
@@ -267,7 +267,15 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
 
     cc_tool_map(
         name = "staged_default_tools",
-        tools = STAGED_TOOLS | {
+        tools = BASE_TOOLS | {
+            "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-ar",
+        },
+        visibility = ["//visibility:public"],
+    )
+
+    cc_tool_map(
+        name = "path_mapped_staged_default_tools",
+        tools = PATH_MAPPED_STAGED_TOOLS | {
             "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-ar",
         },
         visibility = ["//visibility:public"],
@@ -275,7 +283,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
 
     cc_tool_map(
         name = "staged_tools_with_libtool",
-        tools = STAGED_TOOLS | {
+        tools = PATH_MAPPED_STAGED_TOOLS | {
             "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-libtool-darwin",
         },
         visibility = ["//visibility:public"],
@@ -363,6 +371,15 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         allowlist_include_directories = builtin_resource_allowlist_directories,
     )
 
+    # Without path variable patterns, rules_cc passes include directories as
+    # unmapped strings. Compiles on Windows use a param file, which Bazel also
+    # passes by its unmapped path before
+    # https://github.com/bazelbuild/bazel/commit/682fe1bf167e0a4f2931a23c362b0cdc465e66ec.
+    if bazel_features.cc.supports_path_variable_patterns and exec_os != "windows":
+        path_mapping_tags = ["supports-path-mapping"]
+    else:
+        path_mapping_tags = []
+
     cc_tool(
         name = "path_mapped_clang",
         src = "bin/clang" + suffix,
@@ -371,7 +388,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         ],
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
         allowlist_include_directories = builtin_resource_allowlist_directories,
-        tags = ["supports-path-mapping"],
+        tags = path_mapping_tags,
     )
 
     cc_tool(
@@ -382,7 +399,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         ],
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
         allowlist_include_directories = builtin_resource_allowlist_directories,
-        tags = ["supports-path-mapping"],
+        tags = path_mapping_tags,
     )
 
     cc_tool(
@@ -660,16 +677,6 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         generator = select({
             "@llvm//toolchain:runtimes_all": "@llvm//tools/internal:module-map-generator",
             "//conditions:default": None,
-        }),
-        # This must match the toolchains whose tool map is one of the
-        # staged_* tool maps, see platform_cc_tool_map.
-        path_mapped = select({
-            "@llvm//toolchain:runtimes_all": False,
-            "@llvm//platforms/config:wasi_components": False,
-            "@llvm//platforms/config:windows_aarch64_msvc": False,
-            "@llvm//platforms/config:windows_x86_64_msvc": False,
-            "@platforms//os:uefi": False,
-            "//conditions:default": True,
         }),
         visibility = ["//visibility:public"],
     )
