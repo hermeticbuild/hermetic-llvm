@@ -575,14 +575,6 @@ jobs:
       - name: Verify buildifier formatting
         run: bazel run //internal_tools:buildifier.check
 
-      - name: Ensure Gazelle updated
-        shell: bash
-        run: |
-          bazel \
-            run \
-            --config=remote \
-            //gazelle:gazelle -- -mode=diff
-
       - name: Build release docs
         run: |
           docs="$(mktemp -d)"
@@ -591,3 +583,11 @@ jobs:
 
       - name: Check generated Markdown
         run: bazel test --config=remote //docs:update_tests
+
+      - name: Ensure Gazelle updated
+        shell: bash
+        run: |
+          bazel \
+            run \
+            --config=remote \
+            //gazelle:gazelle -- -mode=diff
