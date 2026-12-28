@@ -5,8 +5,7 @@ RUN adduser fakeuser
 USER fakeuser
 
 WORKDIR /repo/examples/rules_cc
-RUN echo "9.0.0" > .bazelversion
-#COPY .bazelversion .
+RUN echo "9.x" > .bazelversion
 RUN touch WORKSPACE && bazel help
 RUN echo "bazel test //:all" > ~/.bash_history
 

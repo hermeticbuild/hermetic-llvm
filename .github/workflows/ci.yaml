@@ -426,12 +426,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        bazel_version: [8.x, 9.x]
         # Normal CI covers the default LLVM release. Keep one release for each
         # other supported LLVM major here.
         llvm_version: ["21.1.8", "22.1.8"]
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
-    name: Analyze LLVM ${{ matrix.llvm_version }}
+    name: Analyze LLVM ${{ matrix.llvm_version }} with Bazel ${{ matrix.bazel_version }}
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
+      LLVM_VERSION: ${{ matrix.llvm_version }}
 
     steps:
       - uses: actions/checkout@v6
@@ -439,8 +443,6 @@ jobs:
       - *buildbuddy
 
       - name: Select LLVM ${{ matrix.llvm_version }}
-        env:
-          LLVM_VERSION: ${{ matrix.llvm_version }}
         shell: bash
         run: |
           python3 - <<'PY'
@@ -471,8 +473,6 @@ jobs:
           bazel build --nobuild //toolchain/bootstrap/stage1:llvm
 
       - name: Verify consumer prebuilt LLVM ${{ matrix.llvm_version }} selection
-        env:
-          LLVM_VERSION: ${{ matrix.llvm_version }}
         working-directory: e2e/llvm_version_selection
         shell: bash
         run: |
