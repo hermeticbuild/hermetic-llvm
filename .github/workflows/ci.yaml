@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+        target: [x86_64, aarch64]
         bazel_version: [8.x, 9.x]
         folder:
           - "e2e/rules_cc"
@@ -49,8 +49,15 @@ jobs:
           - "examples/custom_targets"
         include:
           # Bazel 8 shell tests need the target CPU first in the worker list.
-          - os: ubuntu-24.04-arm
+          - target: aarch64
             rbe: remote_arm64
+          # These suites run local binaries or derive a platform from the host.
+          - folder: "e2e/rules_cc"
+            native: true
+          - folder: "e2e/cross_compilation"
+            native: true
+          - folder: "e2e/rules_rs"
+            native: true
           # Path mapping requires Bazel 9+.
           - bazel_version: 9.x
             folder: "e2e/rules_cc"
@@ -58,16 +65,18 @@ jobs:
             rbe: remote
             extra_flags: "--experimental_output_paths=strip --config=cpp_path_mapping"
           # Keep prerelease coverage focused on Linux x86_64.
-          - os: ubuntu-latest
+          - target: x86_64
             bazel_version: last_rc
             folder: "e2e/rules_cc"
+            native: true
             extra_flags: "--experimental_output_paths=strip --config=cpp_path_mapping"
-          - os: ubuntu-latest
+          - target: x86_64
             bazel_version: last_rc
             folder: "e2e/cross_compilation"
-    runs-on: ${{ matrix.os }}
+            native: true
+    runs-on: ${{ matrix.native && matrix.target == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
-    name: Test ${{ matrix.folder }} with Bazel ${{ matrix.bazel_version }} on ${{ matrix.os }}
+    name: Test ${{ matrix.folder }} with Bazel ${{ matrix.bazel_version }} for Linux ${{ matrix.target }}
     env:
       USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
       RBE_CONFIG: ${{ matrix.rbe || 'remote' }}
@@ -90,15 +99,19 @@ jobs:
         with:
           path: |
             ~/.cache/bazel-repo
-          key: bazel-repository-v2-${{ matrix.os }}-${{ matrix.bazel_version }}-${{ matrix.folder }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', format('{0}/MODULE.bazel', matrix.folder), format('{0}/MODULE.bazel.lock', matrix.folder)) }}
+          key: bazel-repository-v2-linux-${{ matrix.target }}-${{ matrix.bazel_version }}-${{ matrix.folder }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', format('{0}/MODULE.bazel', matrix.folder), format('{0}/MODULE.bazel.lock', matrix.folder)) }}
           restore-keys: |
-            bazel-repository-v2-${{ matrix.os }}-${{ matrix.bazel_version }}-${{ matrix.folder }}-
-            bazel-cache-${{ matrix.os }}-${{ matrix.bazel_version }}-${{ matrix.folder }}-
+            bazel-repository-v2-linux-${{ matrix.target }}-${{ matrix.bazel_version }}-${{ matrix.folder }}-
 
       - name: bazel test //...
         working-directory: ${{ matrix.folder }}
         shell: bash
         run: |
+          platform_flags=()
+          if [[ "${{ matrix.native }}" != "true" ]]; then
+            platform_flags+=(--platforms=@llvm//platforms:linux_${{ matrix.target }})
+          fi
+
           repository_cache_flags=()
           if [[ "${{ matrix.folder }}" == "e2e/cross_compilation" ]]; then
             repository_cache_flags+=(--repository_cache= --repo_contents_cache=)
@@ -132,6 +145,7 @@ jobs:
             --bazelrc=.bazelrc \
             test \
             --config="$RBE_CONFIG" \
+            "${platform_flags[@]}" \
             "${repository_cache_flags[@]}" \
             "${msvc_flags[@]}" \
             ${{ matrix.extra_flags }} \
@@ -474,16 +488,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+        target: [x86_64, aarch64]
         bazel_version: [8.x, 9.x]
         include:
-          - os: ubuntu-24.04-arm
+          - target: aarch64
             rbe: remote_arm64
-          - os: ubuntu-latest
+          - target: x86_64
             bazel_version: last_rc
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
-    name: Test //tests/... with Bazel ${{ matrix.bazel_version }} on ${{ matrix.os }}
+    name: Test //tests/... with Bazel ${{ matrix.bazel_version }} for Linux ${{ matrix.target }}
     env:
       USE_BAZEL_VERSION: ${{ matrix.bazel_version }}
       RBE_CONFIG: ${{ matrix.rbe || 'remote' }}
@@ -499,16 +513,17 @@ jobs:
         with:
           path: |
             ~/.cache/bazel-repo
-          key: bazel-repository-v2-tests-${{ matrix.os }}-${{ matrix.bazel_version }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock') }}
+          key: bazel-repository-v2-tests-linux-${{ matrix.target }}-${{ matrix.bazel_version }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock') }}
           restore-keys: |
-            bazel-repository-v2-tests-${{ matrix.os }}-${{ matrix.bazel_version }}-
-            bazel-cache-tests-${{ matrix.os }}-${{ matrix.bazel_version }}-
+            bazel-repository-v2-tests-linux-${{ matrix.target }}-${{ matrix.bazel_version }}-
 
       - name: Verify toolchain registration without LLVM sources
+        if: matrix.target == 'x86_64'
         working-directory: e2e/toolchain_registration
         run: bazel --bazelrc=/dev/null build //:smoke --lockfile_mode=off
 
-      - name: bazel query kernel headers and test root targets
+      - name: Query kernel headers
+        if: matrix.target == 'x86_64'
         shell: bash
         run: |
           bazel \
@@ -518,6 +533,9 @@ jobs:
             --output=package \
             'deps(set(@kernel_headers//:3.6_kernel_headers @kernel_headers//:3.6_kernel_headers_directory @kernel_headers//:4.14_kernel_headers @kernel_headers//:4.14_kernel_headers_directory))'
 
+      - name: Test root targets
+        shell: bash
+        run: |
           # Header modules require the Starlark implementation of the C++
           # rules (Bazel 9+).
           excluded_tests=()
@@ -536,6 +554,7 @@ jobs:
             --bazelrc=.bazelrc \
             test \
             --config="$RBE_CONFIG" \
+            --platforms=@llvm//platforms:linux_${{ matrix.target }} \
             "${test_flags[@]}" \
             -- \
             //tests/... \
