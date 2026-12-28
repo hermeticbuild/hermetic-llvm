@@ -572,15 +572,18 @@ jobs:
             ~/.cache/bazel-repo
           key: ${{ steps.bazel-repository-cache.outputs.cache-primary-key }}
 
-  docs:
+  repository_checks:
     if: *run_ci
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
-    name: Verify public docs generation
+    name: Repository checks
     steps:
       - uses: actions/checkout@v6
 
       - *buildbuddy
+
+      - name: Verify buildifier formatting
+        run: bazel run //internal_tools:buildifier.check
 
       - name: Ensure Gazelle updated
         shell: bash
@@ -598,18 +601,3 @@ jobs:
 
       - name: Check generated Markdown
         run: bazel test --config=remote //docs:update_tests
-
-  buildifier:
-    if: *run_ci
-    runs-on: ubuntu-latest
-    environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
-    name: Verify buildifier formatting
-    steps:
-      - uses: actions/checkout@v6
-      - *buildbuddy
-      - name: Verify buildifier formatting
-        shell: bash
-        run: |
-          bazel \
-            run \
-            //internal_tools:buildifier.check
