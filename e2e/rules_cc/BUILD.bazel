@@ -1095,6 +1095,12 @@ sh_test(
     target_compatible_with = _EXTERNAL_INCLUDE_PATHS_TEST_COMPATIBLE,
 )
 
+# The Linux workers can build Mach-O binaries, but only the Mac can run them.
+_SANITIZER_TEST_EXEC_PROPERTIES = select({
+    "@platforms//os:macos": {"test.no-remote": "1"},
+    "//conditions:default": {},
+})
+
 # TODO(zbarsky): Turn more of this into a macro once we have more sanitizers?
 ubsan_cc_binary(
     name = "ubsan_fail",
@@ -1110,6 +1116,7 @@ sh_test(
     srcs = ["ubsan_output_test.sh"],
     data = [":ubsan_fail"],
     env = {"BINARY": "$(rootpath :ubsan_fail)"},
+    exec_properties = _SANITIZER_TEST_EXEC_PROPERTIES,
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
@@ -1346,6 +1353,7 @@ sh_test(
         },
         "//conditions:default": {"BINARY": "$(rootpath :asan_fail)"},
     }),
+    exec_properties = _SANITIZER_TEST_EXEC_PROPERTIES,
 )
 
 asan_filegroup(
@@ -1674,6 +1682,7 @@ sh_test(
     env = {
         "BINARY": "$(rootpath :fuzzer_main)",
     },
+    exec_properties = _SANITIZER_TEST_EXEC_PROPERTIES,
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -1701,6 +1710,7 @@ sh_test(
         "EXPECT_NONZERO": "1",
         "INPUT_TEXT": "ASAN",
     },
+    exec_properties = _SANITIZER_TEST_EXEC_PROPERTIES,
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -1728,6 +1738,7 @@ sh_test(
         "EXPECT_NONZERO": "0",
         "INPUT_TEXT": "UBSAN",
     },
+    exec_properties = _SANITIZER_TEST_EXEC_PROPERTIES,
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
