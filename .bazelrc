@@ -49,7 +49,7 @@ common:release  --extra_toolchains=//toolchain:all,//toolchain/bootstrap:all
 
 # Use musl execution platforms for release so Stage 2 and Stage 3 binaries
 # target the same libc and Stage 2 FDO profiles match the Stage 3 build.
-common:release --extra_execution_platforms=@rbe_platform//:rbe_linux_x86_64_musl,@rbe_platform//:rbe_linux_aarch64_musl
+common:release --extra_execution_platforms=@llvm//:rbe_linux_x86_64_musl,@llvm//:rbe_linux_aarch64_musl
 
 common:rust    --@rules_cc//cc/toolchains/args/archiver_flags:use_libtool_on_macos=False
 common:rust    --@rules_rust//rust/settings:experimental_use_sh_toolchain_for_bootstrap_process_wrapper
@@ -72,10 +72,14 @@ common --remote_timeout=120
 common --noexperimental_throttle_remote_action_building
 common --experimental_remote_execution_keepalive
 
+# Prefer the first worker for compilation. Tests may require the other CPU.
 common:remote --remote_executor=grpcs://remote.buildbuddy.io
-common:remote --extra_execution_platforms=@llvm//:rbe_platform
+common:remote --extra_execution_platforms=@llvm//:rbe_linux_x86_64,@llvm//:rbe_linux_aarch64
 common:remote --jobs=800
 common:remote --rewind_lost_inputs
+
+common:remote_arm64 --config=remote
+common:remote_arm64 --extra_execution_platforms=@llvm//:rbe_linux_aarch64,@llvm//:rbe_linux_x86_64
 
 common --per_file_copt=external/.*llvm-project.*@-Xclang=-Wno-thread-safety-analysis
 common --host_per_file_copt=external/.*llvm-project.*@-Xclang=-Wno-thread-safety-analysis
