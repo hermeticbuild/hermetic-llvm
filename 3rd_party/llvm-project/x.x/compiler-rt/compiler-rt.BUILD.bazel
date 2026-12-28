@@ -1138,6 +1138,7 @@ filegroup(
 SANITIZER_SYMBOLIZER_SOURCES = [
     "sanitizer_allocator_report.cpp",
     "sanitizer_chained_origin_depot.cpp",
+] + (["sanitizer_report_receiver.cpp"] if int(LLVM_VERSION_MAJOR) >= 24 else []) + [
     "sanitizer_stack_store.cpp",
     "sanitizer_stackdepot.cpp",
     "sanitizer_stacktrace.cpp",
@@ -1285,7 +1286,12 @@ SANITIZER_IMPL_HEADERS = [
     "sanitizer_glibc_version.h",
     "sanitizer_thread_history.h",
     "sanitizer_solaris.h",
-]
+] + ([
+    # sanitizer_procmaps.h includes this on Linux and macOS too.
+    "sanitizer_aix.h",
+    "sanitizer_mem_inline.h",
+    "sanitizer_report_receiver.h",
+] if int(LLVM_VERSION_MAJOR) >= 24 else [])
 
 filegroup(
     name = "sanitizer_impl_headers_sources",
@@ -1698,7 +1704,7 @@ UBSAN_HEADERS = [
     "ubsan_signals_standalone.h",
     "ubsan_type_hash.h",
     "ubsan_value.h",
-]
+] + (["ubsan_handlers_internal.h"] if int(LLVM_VERSION_MAJOR) >= 24 else [])
 
 filegroup(
     name = "ubsan_headers",
