@@ -17,7 +17,6 @@ load(":llvm_project_common.bzl", "BOLT_RUNTIME_BUILD", "LLVM_PROJECT_OVERLAY", "
 _DEFAULT_OVERLAY_FILES = {
     "bolt/runtime/BUILD.bazel": BOLT_RUNTIME_BUILD,
     "compiler-rt/BUILD.bazel": Label("//3rd_party/llvm-project/x.x/compiler-rt:compiler-rt.BUILD.bazel"),
-    "libc/BUILD.bazel": Label("//3rd_party/llvm-project/x.x/libc:libc.BUILD.bazel"),
     "libcxx/BUILD.bazel": Label("//3rd_party/llvm-project/x.x/libcxx:libcxx.BUILD.bazel"),
     "libcxxabi/BUILD.bazel": Label("//3rd_party/llvm-project/x.x/libcxxabi:libcxxabi.BUILD.bazel"),
     "libunwind/BUILD.bazel": Label("//3rd_party/llvm-project/x.x/libunwind:libunwind.BUILD.bazel"),
@@ -106,10 +105,6 @@ def _extract_source_and_overlay(rctx, archive):
 
 def _copy_files(rctx):
     files = dict(rctx.attr.overlay_files)
-
-    # LLVM 24 splits libc into subpackages that depend on the upstream root.
-    if rctx.path("libc/shared/BUILD.bazel").exists:
-        files.pop("libc/BUILD.bazel", None)
     files.update(rctx.attr.files)
     for path, label in files.items():
         source = rctx.path(label)

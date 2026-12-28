@@ -324,16 +324,18 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-_HAS_LIBCXX_SHARED_HEADERS = int(LLVM_VERSION_MAJOR) >= 24
-
 # Export the shared headers directly for layering_check. charconv.cpp needs
 # libc's include root for shared/ and the nested src/__support/ includes.
+# LLVM 21 exposes only the dependencies in its filegroup. libcxx takes the
+# public headers from libcxx_shared_headers directly on that version.
 cc_library(
     name = "libc_shared_headers",
-    hdrs = ["//libc:libcxx_shared_headers_hdrs"] if _HAS_LIBCXX_SHARED_HEADERS else [],
+    hdrs = [
+        "//libc:libcxx_shared_headers_hdrs" if int(LLVM_VERSION_MAJOR) >= 22 else "//libc:libcxx_shared_headers_hdr_deps",
+    ],
     includes = ["../libc"],
     # libc's bit.h pulls in the compiler-rt interfaces under ASan and MSan.
-    deps = ["//compiler-rt:sanitizers_interface_headers"] if _HAS_LIBCXX_SHARED_HEADERS else [],
+    deps = ["//compiler-rt:sanitizers_interface_headers"],
 )
 
 cc_library(
@@ -566,8 +568,8 @@ cc_library(
         # libcxx depends on a set of internal llvm-libc headers. (libc/shared)
         # See project hand-in-hand.
         # https://discourse.llvm.org/t/rfc-project-hand-in-hand-llvm-libc-libc-code-sharing/77701
-        ":libc_shared_headers" if _HAS_LIBCXX_SHARED_HEADERS else "@llvm-project//libc:libc_headers",
-    ] + select({
+        ":libc_shared_headers",
+    ] + (["//libc:libcxx_shared_headers"] if int(LLVM_VERSION_MAJOR) == 21 else []) + select({
         "@llvm//platforms/config:musl": [
             "@musl_libc//:musl_libc_headers",
         ],
