@@ -5,19 +5,82 @@ on:
     branches:
       - "llvm-*"
   workflow_dispatch:
+    inputs:
+      llvm_commit:
+        description: LLVM commit to verify without publishing (full SHA, defaults to llvm/llvm-project main)
+        type: string
+  schedule:
+    - cron: "17 4 * * 1" # Monday, 04:17 UTC
 
 permissions:
-  attestations: write
-  contents: write
-  artifact-metadata: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: llvm-prebuilt-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    name: Verify LLVM HEAD prebuilts
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.llvm.outputs.commit }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+
+      - name: Resolve LLVM HEAD
+        id: llvm
+        env:
+          LLVM_COMMIT: ${{ inputs.llvm_commit }}
+        run: |
+          commit=${LLVM_COMMIT:-$(git ls-remote --exit-code https://github.com/llvm/llvm-project.git refs/heads/main | cut -f1)}
+          if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Expected a full LLVM commit SHA"
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "Verifying [llvm/llvm-project@$commit](https://github.com/llvm/llvm-project/commit/$commit)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: ./.github/actions/buildbuddy-api-key
+        with:
+          api-key: ${{ secrets.BUILDBUDDY_PR_API_KEY }}
+
+      - name: Build and verify LLVM prebuilts
+        env:
+          LLVM_COMMIT: ${{ steps.llvm.outputs.commit }}
+        run: bash .github/workflows/llvm-prebuilt.sh --verify "$LLVM_COMMIT"
+
+  notify:
+    if: github.event_name == 'schedule' && failure() && needs.verify.result == 'failure'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Report the failed weekly build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LLVM_COMMIT: ${{ needs.verify.outputs.commit }}
+        run: |
+          title="Weekly LLVM HEAD prebuilt build failed"
+          body="[Failed run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+          if [[ -n "$LLVM_COMMIT" ]]; then
+            body+=" for [llvm/llvm-project@$LLVM_COMMIT](https://github.com/llvm/llvm-project/commit/$LLVM_COMMIT)"
+          fi
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number,title |
+            jq -r --arg title "$title" 'map(select(.title == $title))[0].number // empty')
+          if [[ -n "$issue" ]]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body" --assignee cerisier
+          fi
+
   llvm:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     # The release BuildBuddy API key belongs to a separate BuildBuddy org, so
     # release builds only consume cache entries written by release builds. It
@@ -54,6 +117,7 @@ jobs:
           if-no-files-found: error
 
   flang:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     environment: release
     outputs:
@@ -106,9 +170,15 @@ jobs:
           if-no-files-found: error
 
   release:
+    if: github.event_name == 'push'
     needs: [llvm, flang]
     runs-on: ubuntu-latest
     environment: release
+    permissions:
+      attestations: write
+      contents: write
+      artifact-metadata: write
+      id-token: write
     steps:
       - name: Download LLVM prebuilts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4

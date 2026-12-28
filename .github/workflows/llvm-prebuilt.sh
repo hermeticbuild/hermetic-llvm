@@ -6,29 +6,62 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 cd "${REPO_ROOT}"
 
-LLVM_VERSION=$(python3 - <<'PY'
+build_args=()
+if [[ "${1:-}" == --verify ]]; then
+  # Resolve the version and checksum from the same archive Bazel will unpack.
+  commit="${2:?Expected an LLVM commit}"
+  distdir="${RUNNER_TEMP:?}/llvm-source"
+  mkdir -p "$distdir"
+  archive="$distdir/$commit.tar.gz"
+  url="https://github.com/llvm/llvm-project/archive/$commit.tar.gz"
+  curl -fsSL --retry 3 "$url" -o "$archive"
+  build_args+=(--distdir="$distdir" --lockfile_mode=off)
+  LLVM_VERSION=$(python3 - "$archive" "$url" "$commit" <<'PY'
+import hashlib
 import re
+import sys
+import tarfile
 from pathlib import Path
 
-match = re.search(r'^LLVM_VERSION\s*=\s*"([^"]+)"', Path("MODULE.bazel").read_text(), re.M)
-if not match:
-    raise SystemExit("Could not find LLVM_VERSION in MODULE.bazel")
-print(match.group(1))
-PY
+archive, url, commit = sys.argv[1:]
+prefix = f"llvm-project-{commit}"
+with tarfile.open(archive) as source:
+    cmake = source.extractfile(f"{prefix}/cmake/Modules/LLVMVersion.cmake").read().decode()
+with open(archive, "rb") as source:
+    sha256 = hashlib.file_digest(source, "sha256").hexdigest()
+
+parts = dict(re.findall(r"set\(LLVM_VERSION_(MAJOR|MINOR|PATCH)\s+(\d+)\)", cmake))
+version = ".".join(parts[key] for key in ("MAJOR", "MINOR", "PATCH"))
+module = Path("MODULE.bazel")
+text, count = re.subn(r'^LLVM_VERSION = "[^"]+"$', f'LLVM_VERSION = "{version}"', module.read_text(), flags=re.M)
+if count != 1:
+    raise SystemExit("Expected one LLVM_VERSION assignment in MODULE.bazel")
+module.write_text(text + f'''
+llvm.from_archive(
+    urls = ["{url}"],
+    sha256 = "{sha256}",
+    strip_prefix = "{prefix}",
+    default_patches = True,
 )
+''')
+print(version)
+print(f"LLVM {version} at {commit}, SHA256 {sha256}", file=sys.stderr)
+PY
+  )
+else
+  LLVM_VERSION=$(sed -nE 's/^LLVM_VERSION = "([^"]+)"$/\1/p' MODULE.bazel)
+  BRANCH_NAME="${GITHUB_REF_NAME:-$(git rev-parse --abbrev-ref HEAD)}"
+  if [[ ! "$BRANCH_NAME" =~ ^llvm- ]]; then
+    echo "Branch name must start with 'llvm-' (got ${BRANCH_NAME})" >&2
+    exit 1
+  fi
 
-BRANCH_NAME="${GITHUB_REF_NAME:-$(git rev-parse --abbrev-ref HEAD)}"
-if [[ ! "${BRANCH_NAME}" =~ ^llvm- ]]; then
-  echo "Branch name must start with 'llvm-' (got ${BRANCH_NAME})" >&2
-  exit 1
-fi
-
-BRANCH_PAYLOAD="${BRANCH_NAME#llvm-}"
-BASE_BRANCH_VERSION="${BRANCH_PAYLOAD%-*}"
-
-if [[ "${BASE_BRANCH_VERSION}" != "${LLVM_VERSION}" ]]; then
-  echo "Branch version '${BASE_BRANCH_VERSION}' does not match LLVM_VERSION '${LLVM_VERSION}'" >&2
-  exit 1
+  BRANCH_PAYLOAD="${BRANCH_NAME#llvm-}"
+  BASE_BRANCH_VERSION="${BRANCH_PAYLOAD%-*}"
+  if [[ -z "$LLVM_VERSION" || "$BASE_BRANCH_VERSION" != "$LLVM_VERSION" ]]; then
+    echo "Branch version '${BASE_BRANCH_VERSION}' does not match LLVM_VERSION '${LLVM_VERSION}'" >&2
+    exit 1
+  fi
 fi
 
 bazel \
@@ -41,6 +74,7 @@ bazel \
   --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1 \
   --repo_env=BAZEL_WINDOWS_SDK_EULA=1 \
   --remote_download_outputs=toplevel \
+  "${build_args[@]}" \
   //prebuilt/llvm:all
 
 rm -rf release
