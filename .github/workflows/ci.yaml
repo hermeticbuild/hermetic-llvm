@@ -619,6 +619,11 @@ jobs:
           bin="$(bazel info "${fixed[@]}" bazel-bin | tr -d '\r')"
           if [[ "$RUNNER_OS" == Windows ]]; then bin="$(cygpath -u "$bin")"; fi
           test "$(od -An -tx1 -j18 -N2 "$bin/main_default" | tr -d '[:space:]')" = 3e00
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            bazel test "${flags[@]}" --nocache_test_results --verbose_failures \
+              //:windows_explicit_def_test //:windows_generated_def_test
+            exit 0
+          fi
           bazel test "${flags[@]}" --platforms="@llvm//platforms:linux_$target" \
             --test_output=all --nocache_test_results --test_env="RBE_PROBE=$nonce" \
             --run_under="/bin/bash -c 'uname -sm && exec \"\$@\"' rbe-test" \
