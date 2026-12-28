@@ -9,69 +9,69 @@ _DEFAULT_LLVM_VERSIONS_INDEX_FILE = "//:llvm_versions.json"
 # Keep each major's filenames in application order. See 3rd_party/llvm-project/README.d.
 # PR numbers refer to llvm/llvm-project. Status checked 2026-12-27.
 
-# Merged #233251 on 2026-11-12.
+# Merged llvm/llvm-project#233251 on 2026-11-12.
 _FLANG_23_SOURCE_PATCH = "flang-rtbuilder-windows-gnu.patch"
 
 _LLVM_21_SOURCE_PATCHES = [
-    # Open #203321.
+    # Open llvm/llvm-project#203321.
     "lld-coff-thinlto-lazy-index.patch",
     # Local.
     "lld-coff-lto-weak-alias-prevailing.patch",
-    # Open #178425.
+    # Open llvm/llvm-project#178425.
     "llvm-link-multicall.patch",
-    # Merged #149584, #158365, #169146, #169450 + local changes.
+    # Merged llvm/llvm-project#149584, llvm/llvm-project#158365, llvm/llvm-project#169146, llvm/llvm-project#169450 + local changes.
     "llvm-bazel9.patch",
-    # Merged #171761 + local changes.
+    # Merged llvm/llvm-project#171761 + local changes.
     "windows_link_and_genrule.patch",
     # Local.
     "bundle_resources_no_python.patch",
-    # Merged #152752. Included since LLVM 22.1.0.
+    # Merged llvm/llvm-project#152752. Included since LLVM 22.1.0.
     "no_zlib_genrule.patch",
     # Local.
     "no_rules_python.patch",
-    # Merged #182998. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#182998. Included since LLVM 23.1.0.
     "llvm-windows-stack-size.patch",
     # Local.
     "clang-bazel-static-windows.patch",
-    # Merged #156547, #157610. Included since LLVM 22.1.0.
+    # Merged llvm/llvm-project#156547, llvm/llvm-project#157610. Included since LLVM 22.1.0.
     "libcxx-lgamma_r.patch",
-    # Merged #217694 on 2026-08-31.
+    # Merged llvm/llvm-project#217694 on 2026-08-31.
     "libcxx-vcruntime-nothrow.patch",
-    # Merged #171761, #217695.
+    # Merged llvm/llvm-project#171761, llvm/llvm-project#217695.
     "llvm-bazel-blake3-windows-gnu.patch",
-    # Merged #217557 on 2026-08-20.
+    # Merged llvm/llvm-project#217557 on 2026-08-20.
     "llvm-bazel-windows-arm64-config.patch",
-    # Merged #169146, #169450. Included since LLVM 22.1.0.
+    # Merged llvm/llvm-project#169146, llvm/llvm-project#169450. Included since LLVM 22.1.0.
     "llvm-compression-defines.patch",
-    # Merged #187023. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#187023. Included since LLVM 23.1.0.
     "llvm-loop-invariant-dependence.patch",
-    # Merged #67757, #207295 + local changes.
+    # Merged llvm/llvm-project#67757, llvm/llvm-project#207295 + local changes.
     "llvm-extra.patch",
-    # Merged #181582. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#181582. Included since LLVM 23.1.0.
     "llvm-bzl-library.patch",
-    # Open #178294.
+    # Open llvm/llvm-project#178294.
     "llvm-cov-multicall.patch",
-    # Merged #194763. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#194763. Included since LLVM 23.1.0.
     "llvm-readtapi-multicall.patch",
-    # Merged #189495. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#189495. Included since LLVM 23.1.0.
     "llvm-install-name-tool-output.patch",
-    # Merged #205846. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#205846. Included since LLVM 23.1.0.
     "llvm-driver-tool-order.patch",
-    # Merged #177394. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#177394. Included since LLVM 23.1.0.
     "llvm-dsymutil-corefoundation.patch",
-    # Merged #177042. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#177042. Included since LLVM 23.1.0.
     "pfm-rules-cc-load.patch",
-    # Merged #189475 + local changes.
+    # Merged llvm/llvm-project#189475 + local changes.
     "clang-hardlink-filenames.patch",
     # Local.
     "thinlto-roundtrip-before-codegen.patch",
-    # Merged #203739. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#203739. Included since LLVM 23.1.0.
     "llvm-abi-breaking-checks.patch",
     # Local.
     "llvm-mimalloc.patch",
-    # Merged #223989 on 2026-09-21.
+    # Merged llvm/llvm-project#223989 on 2026-09-21.
     "llvm-musl-stack-size.patch",
-    # Open #182202.
+    # Open llvm/llvm-project#182202.
     "clang-prepend-arg-reexec.patch",
     # Local.
     "no_frontend_builtin_headers.patch",
@@ -81,84 +81,84 @@ _LLVM_21_SOURCE_PATCHES = [
     "compiler-rt-symbolizer_skip_cxa_atexit.patch",
     # Local.
     "lit_test_stub.patch",
-    # Open #203365.
+    # Open llvm/llvm-project#203365.
     "lld-macho-thinlto-obj-path.patch",
-    # Merged #234322 on 2026-10-22.
+    # Merged llvm/llvm-project#234322 on 2026-10-22.
     "thinlto-deterministic-index-value-ids.patch",
-    # Merged #218051 on 2026-08-21.
+    # Merged llvm/llvm-project#218051 on 2026-08-21.
     "llvm-bazel-msvc-trapping-math.patch",
-    # Merged #240594 on 2026-11-10.
+    # Merged llvm/llvm-project#240594 on 2026-11-10.
     "clang-modules-codegen-exclude-from-explicit-instantiation.patch",
-    # Merged #251337 on 2026-12-14.
+    # Merged llvm/llvm-project#251337 on 2026-12-14.
     "llvm-enable-threads-flag.patch",
 ]
 
 _LLVM_22_SOURCE_PATCHES = [
-    # Merged #222721. Included since LLVM 23.1.3.
+    # Merged llvm/llvm-project#222721. Included since LLVM 23.1.3.
     "llvm-macho-arm64e-x1.patch",
-    # Open #203321.
+    # Open llvm/llvm-project#203321.
     "lld-coff-thinlto-lazy-index.patch",
     # Local.
     "lld-coff-lto-weak-alias-prevailing.patch",
-    # Open #178425.
+    # Open llvm/llvm-project#178425.
     "llvm-link-multicall.patch",
-    # Open #177868 + local changes.
+    # Open llvm/llvm-project#177868 + local changes.
     "llvm-profdata-multicall.patch",
-    # Open #201730.
+    # Open llvm/llvm-project#201730.
     "clang-format-multicall.patch",
-    # Open #201743.
+    # Open llvm/llvm-project#201743.
     "clang-tidy-multicall.patch",
-    # Open #75867, #76767 + local changes.
+    # Open llvm/llvm-project#75867, llvm/llvm-project#76767 + local changes.
     "clangd-multicall.patch",
-    # Merged #171761 + local changes.
+    # Merged llvm/llvm-project#171761 + local changes.
     "windows_link_and_genrule.patch",
     # Local.
     "bundle_resources_no_python.patch",
     # Local.
     "no_rules_python.patch",
-    # Merged #182998. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#182998. Included since LLVM 23.1.0.
     "llvm-windows-stack-size.patch",
     # Local.
     "clang-bazel-static-windows.patch",
-    # Local revert of #169405.
+    # Local revert of llvm/llvm-project#169405.
     "libcxx-lgamma_r.patch",
-    # Merged #217694 on 2026-08-31.
+    # Merged llvm/llvm-project#217694 on 2026-08-31.
     "libcxx-vcruntime-nothrow.patch",
-    # Merged #171761, #217695.
+    # Merged llvm/llvm-project#171761, llvm/llvm-project#217695.
     "llvm-bazel-blake3-windows-gnu.patch",
-    # Merged #217557 on 2026-08-20.
+    # Merged llvm/llvm-project#217557 on 2026-08-20.
     "llvm-bazel-windows-arm64-config.patch",
-    # Open #224917.
+    # Open llvm/llvm-project#224917.
     "llvm-bazel-libxml2.patch",
-    # Merged #187023. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#187023. Included since LLVM 23.1.0.
     "llvm-loop-invariant-dependence.patch",
-    # Merged #67757, #207295 + local changes.
+    # Merged llvm/llvm-project#67757, llvm/llvm-project#207295 + local changes.
     "llvm-extra.patch",
-    # Merged #181582. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#181582. Included since LLVM 23.1.0.
     "llvm-bzl-library.patch",
-    # Open #178294.
+    # Open llvm/llvm-project#178294.
     "llvm-cov-multicall.patch",
-    # Merged #194763. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#194763. Included since LLVM 23.1.0.
     "llvm-readtapi-multicall.patch",
-    # Merged #189495. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#189495. Included since LLVM 23.1.0.
     "llvm-install-name-tool-output.patch",
-    # Merged #205846. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#205846. Included since LLVM 23.1.0.
     "llvm-driver-tool-order.patch",
-    # Merged #177394. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#177394. Included since LLVM 23.1.0.
     "llvm-dsymutil-corefoundation.patch",
-    # Merged #177042. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#177042. Included since LLVM 23.1.0.
     "pfm-rules-cc-load.patch",
-    # Merged #189475 + local changes.
+    # Merged llvm/llvm-project#189475 + local changes.
     "clang-hardlink-filenames.patch",
     # Local.
     "thinlto-roundtrip-before-codegen.patch",
-    # Merged #203739. Included since LLVM 23.1.0.
+    # Merged llvm/llvm-project#203739. Included since LLVM 23.1.0.
     "llvm-abi-breaking-checks.patch",
     # Local.
     "llvm-mimalloc.patch",
-    # Merged #223989 on 2026-09-21.
+    # Merged llvm/llvm-project#223989 on 2026-09-21.
     "llvm-musl-stack-size.patch",
-    # Open #182202.
+    # Open llvm/llvm-project#182202.
     "clang-prepend-arg-reexec.patch",
     # Local.
     "no_frontend_builtin_headers.patch",
@@ -168,74 +168,74 @@ _LLVM_22_SOURCE_PATCHES = [
     "compiler-rt-symbolizer_skip_cxa_atexit.patch",
     # Local.
     "lit_test_stub.patch",
-    # Open #203365.
+    # Open llvm/llvm-project#203365.
     "lld-macho-thinlto-obj-path.patch",
-    # Merged #234322 on 2026-10-22.
+    # Merged llvm/llvm-project#234322 on 2026-10-22.
     "thinlto-deterministic-index-value-ids.patch",
-    # Merged #218051 on 2026-08-21.
+    # Merged llvm/llvm-project#218051 on 2026-08-21.
     "llvm-bazel-msvc-trapping-math.patch",
-    # Merged #240594 on 2026-11-10.
+    # Merged llvm/llvm-project#240594 on 2026-11-10.
     "clang-modules-codegen-exclude-from-explicit-instantiation.patch",
-    # Merged #251337 on 2026-12-14.
+    # Merged llvm/llvm-project#251337 on 2026-12-14.
     "llvm-enable-threads-flag.patch",
 ]
 
 _LLVM_23_SOURCE_PATCHES = [
-    # Open #254502.
+    # Open llvm/llvm-project#254502.
     "llvm-support-private-headers.patch",
-    # Merged #226911 on 2026-10-19.
+    # Merged llvm/llvm-project#226911 on 2026-10-19.
     "llvm-macho-thinlto-guid.patch",
-    # Merged #242742 on 2026-11-16.
+    # Merged llvm/llvm-project#242742 on 2026-11-16.
     "dwarflinker-inlined-function-statics.patch",
-    # Merged #240432 on 2026-11-09.
+    # Merged llvm/llvm-project#240432 on 2026-11-09.
     "dwarflinker-str-offsets-recloned-unit.patch",
-    # Merged #220109 on 2026-09-01.
+    # Merged llvm/llvm-project#220109 on 2026-09-01.
     "acceltable-colliding-hash-order.patch",
-    # Merged #222721. Included since LLVM 23.1.3.
+    # Merged llvm/llvm-project#222721. Included since LLVM 23.1.3.
     "llvm-macho-arm64e-x1.patch",
     # Local.
     "clang-bazel-static-windows.patch",
-    # Merged #217694 on 2026-08-31.
+    # Merged llvm/llvm-project#217694 on 2026-08-31.
     "libcxx-vcruntime-nothrow.patch",
-    # Open #203321.
+    # Open llvm/llvm-project#203321.
     "lld-coff-thinlto-lazy-index.patch",
     # Local.
     "lld-coff-lto-weak-alias-prevailing.patch",
-    # Merged #215299 on 2026-08-10.
+    # Merged llvm/llvm-project#215299 on 2026-08-10.
     "llvm-http-windows-gnu.patch",
-    # Merged #217695 on 2026-08-21.
+    # Merged llvm/llvm-project#217695 on 2026-08-21.
     "llvm-bazel-blake3-windows-clang-cl.patch",
-    # Merged #217557 on 2026-08-20.
+    # Merged llvm/llvm-project#217557 on 2026-08-20.
     "llvm-bazel-windows-arm64-config.patch",
-    # Open #178425.
+    # Open llvm/llvm-project#178425.
     "llvm-link-multicall.patch",
-    # Open #177868 + local changes.
+    # Open llvm/llvm-project#177868 + local changes.
     "llvm-profdata-multicall.patch",
-    # Open #201730.
+    # Open llvm/llvm-project#201730.
     "clang-format-multicall.patch",
-    # Open #201743.
+    # Open llvm/llvm-project#201743.
     "clang-tidy-multicall.patch",
-    # Open #75867, #76767 + local changes.
+    # Open llvm/llvm-project#75867, llvm/llvm-project#76767 + local changes.
     "clangd-multicall.patch",
     # Local.
     "bundle_resources_no_python.patch",
     # Local.
     "no_rules_python.patch",
-    # Merged #238034 on 2026-11-02.
+    # Merged llvm/llvm-project#238034 on 2026-11-02.
     "instrumentor-template.patch",
     # Local.
     "llvm-extra.patch",
-    # Open #178294.
+    # Open llvm/llvm-project#178294.
     "llvm-cov-multicall.patch",
     # Local.
     "thinlto-roundtrip-before-codegen.patch",
-    # Open #224917.
+    # Open llvm/llvm-project#224917.
     "llvm-bazel-libxml2.patch",
     # Local.
     "llvm-mimalloc.patch",
-    # Merged #223989 on 2026-09-21.
+    # Merged llvm/llvm-project#223989 on 2026-09-21.
     "llvm-musl-stack-size.patch",
-    # Open #182202.
+    # Open llvm/llvm-project#182202.
     "clang-prepend-arg-reexec.patch",
     # Local.
     "no_frontend_builtin_headers.patch",
@@ -245,19 +245,19 @@ _LLVM_23_SOURCE_PATCHES = [
     "compiler-rt-symbolizer_skip_cxa_atexit.patch",
     # Local.
     "lit_test_stub.patch",
-    # Open #203365.
+    # Open llvm/llvm-project#203365.
     "lld-macho-thinlto-obj-path.patch",
-    # Merged #234322 on 2026-10-22.
+    # Merged llvm/llvm-project#234322 on 2026-10-22.
     "thinlto-deterministic-index-value-ids.patch",
-    # Merged #218051 on 2026-08-21.
+    # Merged llvm/llvm-project#218051 on 2026-08-21.
     "llvm-bazel-msvc-trapping-math.patch",
-    # Merged #240594 on 2026-11-10.
+    # Merged llvm/llvm-project#240594 on 2026-11-10.
     "clang-modules-codegen-exclude-from-explicit-instantiation.patch",
-    # Merged #251337 on 2026-12-14.
+    # Merged llvm/llvm-project#251337 on 2026-12-14.
     "llvm-enable-threads-flag.patch",
 ]
 
-# Merged #243799, #243800 + local changes.
+# Merged llvm/llvm-project#243799, llvm/llvm-project#243800 + local changes.
 _FLANG_RUNTIME_23_SOURCE_PATCH = "flang-runtime-build.patch"
 
 _LLVM_PATCHES_BY_MAJOR = {
