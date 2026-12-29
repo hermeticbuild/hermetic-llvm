@@ -502,16 +502,9 @@ jobs:
         working-directory: e2e/toolchain_registration
         run: bazel --bazelrc=/dev/null build //:smoke --lockfile_mode=off
 
-      - name: bazel query kernel headers and test root targets
+      - name: bazel test //tests/...
         shell: bash
         run: |
-          bazel \
-            --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
-            --bazelrc=.bazelrc \
-            query \
-            --output=package \
-            'deps(set(@kernel_headers//:3.6_kernel_headers @kernel_headers//:3.6_kernel_headers_directory @kernel_headers//:4.14_kernel_headers @kernel_headers//:4.14_kernel_headers_directory))'
-
           test_flags=()
           if [[ "${{ matrix.bazel_version }}" == "8.x" ]]; then
             # Preparing remote inputs for 800 concurrent actions exhausts

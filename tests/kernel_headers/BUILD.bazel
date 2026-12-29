@@ -3,3 +3,20 @@ load(":kernel_headers_test.bzl", "linux_kernel_archs_by_version_test")
 linux_kernel_archs_by_version_test(
     name = "linux_kernel_archs_by_version_test",
 )
+
+# Traverse every select branch. Linux 3.6 lacks ARM64 headers and 4.14 lacks
+# RISC-V headers, so even an unselected reference to either archive must fail.
+_HEADER_TARGETS = [
+    "@kernel_headers//:3.6_kernel_headers",
+    "@kernel_headers//:3.6_kernel_headers_directory",
+    "@kernel_headers//:4.14_kernel_headers",
+    "@kernel_headers//:4.14_kernel_headers_directory",
+]
+
+genquery(
+    name = "kernel_header_deps",
+    testonly = True,
+    expression = "deps(set({}))".format(" ".join(_HEADER_TARGETS)),
+    opts = ["--output=package"],
+    scope = _HEADER_TARGETS,
+)
