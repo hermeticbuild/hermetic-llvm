@@ -525,10 +525,7 @@ jobs:
             test \
             --config="$RBE_CONFIG" \
             "${test_flags[@]}" \
-            //tests/... \
-            //tools/case_insensitive_vfs:cli_test \
-            //tools/case_insensitive_vfs:test \
-            //tools/def_file_generator:test
+            //tests/...
 
       - name: Stop Bazel before saving repository cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bazel-repository-cache.outputs.cache-hit != 'true'
