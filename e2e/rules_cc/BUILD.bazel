@@ -89,10 +89,13 @@ _FISSION_TEST_COMPATIBLE = select({
 
 _ASAN_INTERNAL_SYMBOLIZER_SUPPORTED = bazel_features.cc.supports_starlarkified_toolchains
 
-_ASAN_LIBCXX_CONTAINER_OVERFLOW_TEST_COMPATIBLE = select({
-    "@platforms//os:linux": [],
+_SANITIZED_LIBCXX_COMPATIBLE = [
+    "@llvm//constraints/cxxstdlib:libcxx",
+    "@platforms//os:linux",
+] + select({
+    "@llvm//platforms/config:gnu": [],
     "//conditions:default": ["@platforms//:incompatible"],
-}) if _ASAN_INTERNAL_SYMBOLIZER_SUPPORTED else ["@platforms//:incompatible"]
+})
 
 config_setting(
     name = "windows_msvc_abi",
@@ -1145,8 +1148,11 @@ msan_cc_test(
     srcs = ["msan_libcxx_test.cc"],
     copts = ["-O1"],
     linkstatic = True,
-    target_compatible_with = select({
-        "@platforms//os:linux": [],
+    # Linux targets in compiler-rt's ALL_MSAN_SUPPORTED_ARCH.
+    target_compatible_with = _SANITIZED_LIBCXX_COMPATIBLE + select({
+        "@platforms//cpu:aarch64": [],
+        "@platforms//cpu:s390x": [],
+        "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
 )
@@ -1325,7 +1331,7 @@ asan_cc_test(
     copts = ["-fno-exceptions"],
     linkopts = ["-Wl,--icf=none"],
     linkstatic = True,
-    target_compatible_with = _ASAN_LIBCXX_CONTAINER_OVERFLOW_TEST_COMPATIBLE,
+    target_compatible_with = _SANITIZED_LIBCXX_COMPATIBLE if _ASAN_INTERNAL_SYMBOLIZER_SUPPORTED else ["@platforms//:incompatible"],
 )
 
 sh_test(
