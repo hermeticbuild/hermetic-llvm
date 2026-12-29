@@ -47,9 +47,9 @@ prebuilts use frontend counters regardless of the caller's instrumentation mode.
 Linux compiler binaries selected by the bootstrap toolchains target musl,
 including Stage 2. Their explicit compiler platforms carry the musl constraint
 so the bootstrap transition does not fall back to glibc. `--config=remote`
-uses the host-architecture glibc execution platform. Pass `--config=release`
-after `--config=remote`, as the release scripts do, to override it with the
-x86_64 and aarch64 musl execution platforms.
+prefers x86_64 glibc workers on every host. `--config=remote_arm64` prefers
+aarch64 glibc workers. Pass `--config=release` after the remote configuration,
+as the release scripts do, to select only the x86_64 and aarch64 musl workers.
 
 Windows MSVC Stage 3 binaries use ThinLTO but do not use FDO. Profile generation
 runs the instrumented compiler process, not the target program it emits. The
