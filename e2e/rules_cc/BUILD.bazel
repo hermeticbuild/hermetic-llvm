@@ -1677,6 +1677,18 @@ profile_cc_binary(
     }),
 )
 
+config_setting(
+    name = "target_matches_host",
+    constraint_values = HOST_CONSTRAINTS,
+)
+
+# Bazel 8 can pick the compiler worker even if it cannot run the binary.
+# Keep native fuzzers local without changing the compiler worker.
+_FUZZER_EXEC_PROPERTIES = _SANITIZER_TEST_EXEC_PROPERTIES if bazel_features.toolchains.has_default_test_toolchain_type else select({
+    ":target_matches_host": {"test.no-remote": "1"},
+    "//conditions:default": {},
+})
+
 sh_test(
     name = "fuzzer_output_test",
     srcs = ["fuzzer_output_test.sh"],
@@ -1684,7 +1696,7 @@ sh_test(
     env = {
         "BINARY": "$(rootpath :fuzzer_main)",
     },
-    exec_properties = _SANITIZER_TEST_EXEC_PROPERTIES,
+    exec_properties = _FUZZER_EXEC_PROPERTIES,
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -1712,7 +1724,7 @@ sh_test(
         "EXPECT_NONZERO": "1",
         "INPUT_TEXT": "ASAN",
     },
-    exec_properties = _SANITIZER_TEST_EXEC_PROPERTIES,
+    exec_properties = _FUZZER_EXEC_PROPERTIES,
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -1740,7 +1752,7 @@ sh_test(
         "EXPECT_NONZERO": "0",
         "INPUT_TEXT": "UBSAN",
     },
-    exec_properties = _SANITIZER_TEST_EXEC_PROPERTIES,
+    exec_properties = _FUZZER_EXEC_PROPERTIES,
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
