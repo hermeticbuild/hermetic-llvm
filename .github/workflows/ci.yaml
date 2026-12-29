@@ -249,7 +249,6 @@ jobs:
             --jobs=100 \
             //tests/header_modules/...
 
-  # macOS: smoke build (//:main_default) plus the supported sanitizer e2e tests.
   test_macos:
     if: *run_ci
     strategy:
@@ -281,11 +280,8 @@ jobs:
             --bazelrc=.bazelrc \
             test \
             --config=header_order \
-            //:main_default \
-            //header_order:precedence \
-            //header_order:libcxx_c_wrappers \
-            //header_order:search_c_macos_x86_64_test \
-            //header_order:search_cxx_macos_x86_64_test
+            //:macos_smoke \
+            //header_order:macos_search_tests
 
       # On macOS, the toolchain uses split copies of the SDK's libc++ headers
       # and links the system libc++ dylib. Check that nostdincxx and

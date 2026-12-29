@@ -529,6 +529,17 @@ cc_binary(
     srcs = ["main.cc"],
 )
 
+filegroup(
+    name = "macos_smoke",
+    testonly = True,
+    srcs = [
+        "main_default",
+        "//header_order:libcxx_c_wrappers",
+        "//header_order:precedence",
+    ],
+    tags = ["manual"],
+)
+
 cc_library(
     name = "windows_msvc_behavior_support",
     srcs = ["windows_msvc_behavior_support.cc"],

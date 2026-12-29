@@ -307,6 +307,17 @@ test_suite(
     tags = ["manual"],
 )
 
+# Both Mac hosts check the same representative Darwin search paths. The
+# smoke build separately compiles the header fixtures for the host CPU.
+test_suite(
+    name = "macos_search_tests",
+    tags = ["manual"],
+    tests = [
+        "search_c_macos_x86_64_test",
+        "search_cxx_macos_x86_64_test",
+    ],
+)
+
 test_suite(
     name = "musl_search_tests",
     tags = ["manual"],
