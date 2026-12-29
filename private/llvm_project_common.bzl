@@ -94,6 +94,7 @@ def _write_llvm_vars(rctx):
         content += '{} = "{}"\n'.format(key, value)
         dictionary += '    "{}": "{}",\n'.format(key, value)
     rctx.file("vars.bzl", content + dictionary + "}\n", executable = False)
+    return settings["LLVM_VERSION_MAJOR"]
 
 def _write_llvm_targets(rctx):
     rctx.file(
@@ -139,7 +140,7 @@ bzl_library(
     visibility = ["//visibility:public"],
 )
 """, executable = False)
-    _write_llvm_vars(rctx)
+    llvm_major = _write_llvm_vars(rctx)
     _write_llvm_targets(rctx)
 
     helper = rctx.path("llvm/include/llvm/Transforms/IPO/InstrumentorRuntimeHelper.h")
@@ -151,6 +152,7 @@ bzl_library(
             "INSTRUMENTOR_RUNTIME_HELPER = {}\n".format(repr(rctx.read(helper.realpath))),
             executable = False,
         )
+    return llvm_major
 
 def _relative_path(relative_dir, basename):
     if relative_dir == ".":

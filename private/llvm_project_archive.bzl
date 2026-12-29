@@ -111,6 +111,7 @@ def _copy_files(rctx):
         if not source.exists:
             fail("Input {} does not exist".format(label))
         rctx.file(path, rctx.read(source), executable = False)
+    return files
 
 def _update_integrity_attrs(rctx, archive_info, remote_files_info, remote_patches_info):
     overrides = {}
@@ -160,8 +161,13 @@ def _llvm_project_archive_impl(rctx):
     for default_patch in rctx.attr.default_patches:
         rctx.patch(default_patch, strip = 1)
     remote_patches_info = patch(rctx)
-    _copy_files(rctx)
-    write_llvm_project_files(rctx)
+    files = _copy_files(rctx)
+    llvm_major = write_llvm_project_files(rctx)
+
+    # LLVM 22 added the upstream libcxx_shared_headers_hdrs filegroup.
+    if llvm_major == "21" and "libc/BUILD.bazel" not in files:
+        libc_build = Label("//3rd_party/llvm-project/21.x/libc:libc.BUILD.bazel")
+        rctx.file("libc/BUILD.bazel", rctx.read(libc_build), executable = False)
 
     return _update_integrity_attrs(rctx, archive_info, remote_files_info, remote_patches_info)
 
