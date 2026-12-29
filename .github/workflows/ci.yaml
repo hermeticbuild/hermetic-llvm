@@ -18,10 +18,6 @@ concurrency:
   # See https://docs.github.com/en/actions/using-jobs/using-concurrency and https://docs.github.com/en/actions/learn-github-actions/contexts for more info.
   group: concurrency-group::${{ github.workflow }}::${{ github.event.pull_request.number > 0 && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}${{ github.ref_name == 'main' && format('::{0}', github.run_id) || ''}}
   cancel-in-progress: ${{ github.ref_name != 'main' }}
-env:
-  MSVC_LICENSE_FLAGS: >-
-    --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1
-    --repo_env=BAZEL_WINDOWS_SDK_EULA=1
 # The ci environment restricts the cache writer to main. Same-repository PRs
 # and builds on other refs (including release tags) use a CAS-only key.
 # Forks cannot run this graph locally, so fail once before expanding the matrix.
@@ -55,20 +51,14 @@ jobs:
           - bazel_version: 9.x
             folder: "e2e/rules_cc"
             extra_flags: "--experimental_output_paths=strip --config=cpp_path_mapping"
-            msvc_tests: "//:windows_msvc_artifacts_matrix"
-          - bazel_version: 9.x
-            folder: "e2e/cross_compilation"
-            msvc_tests: "//:windows_msvc_cross_build_test"
           # Keep prerelease coverage focused on Linux x86_64.
           - os: ubuntu-latest
             bazel_version: last_rc
             folder: "e2e/rules_cc"
             extra_flags: "--experimental_output_paths=strip --config=cpp_path_mapping"
-            msvc_tests: "//:windows_msvc_artifacts_matrix"
           - os: ubuntu-latest
             bazel_version: last_rc
             folder: "e2e/cross_compilation"
-            msvc_tests: "//:windows_msvc_cross_build_test"
     runs-on: ${{ matrix.os }}
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
     name: Test ${{ matrix.folder }} with Bazel ${{ matrix.bazel_version }} on ${{ matrix.os }}
@@ -110,15 +100,37 @@ jobs:
             repository_cache_flags+=(--jobs=100)
           fi
 
+          msvc_target=""
+          if [[ "${{ matrix.bazel_version }}" != "8.x" ]]; then
+            case "${{ matrix.folder }}" in
+              e2e/cross_compilation)
+                msvc_target=//:windows_msvc_cross_build_test
+                ;;
+              e2e/rules_cc)
+                msvc_target=//:windows_msvc_artifacts_matrix
+                ;;
+            esac
+          fi
+
+          test_targets=(//...)
+          msvc_flags=()
+          if [[ -n "$msvc_target" ]]; then
+            test_targets+=("$msvc_target")
+            msvc_flags+=(
+              --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1
+              --repo_env=BAZEL_WINDOWS_SDK_EULA=1
+            )
+          fi
+
           bazel \
             --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
             --bazelrc=.bazelrc \
             test \
             --config="$RBE_CONFIG" \
             "${repository_cache_flags[@]}" \
+            "${msvc_flags[@]}" \
             ${{ matrix.extra_flags }} \
-            ${{ matrix.msvc_tests && env.MSVC_LICENSE_FLAGS || '' }} \
-            //... ${{ matrix.msvc_tests }}
+            "${test_targets[@]}"
 
       # The tests above opt C++ actions into path mapping. Without that opt-in,
       # the toolchain module map must keep the paths the compiles use.
@@ -145,7 +157,8 @@ jobs:
             --bazelrc=.bazelrc \
             test \
             --config="$RBE_CONFIG" \
-            ${{ env.MSVC_LICENSE_FLAGS }} \
+            --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1 \
+            --repo_env=BAZEL_WINDOWS_SDK_EULA=1 \
             //header_order:compile_checks \
             //header_order:search_tests
 
@@ -181,11 +194,6 @@ jobs:
           # - "e2e/rules_foreign_cc" TODO: Current tests only support linux
           # - "e2e/rules_rust"
           - "e2e/cross_compilation"
-        include:
-          - folder: "e2e/rules_cc"
-            msvc_tests: "//:windows_msvc_native_tests"
-          - folder: "e2e/cross_compilation"
-            extra_flags: "--//:test_glibc_versions=none"
     runs-on: ${{ matrix.os }}
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
     name: Test ${{ matrix.folder }} with Bazel ${{ matrix.bazel_version }} on ${{ matrix.os }}
@@ -218,6 +226,28 @@ jobs:
         working-directory: ${{ matrix.folder }}
         shell: bash
         run: |
+          extra_args=()
+          test_targets=(//...)
+          if [[ "${{ matrix.folder }}" == "e2e/cross_compilation" ]]; then
+            extra_args+=(--//:test_glibc_versions=none)
+          elif [[ "${{ matrix.folder }}" == "e2e/rules_cc" ]]; then
+            extra_args+=(
+              --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1
+              --repo_env=BAZEL_WINDOWS_SDK_EULA=1
+            )
+            cpu=x86_64
+            if [[ "${RUNNER_ARCH}" == ARM64 ]]; then
+              cpu=aarch64
+            fi
+            # The Windows-target search goldens run in the Linux CI lane.
+            test_targets+=(
+              "//:windows_msvc_${cpu}_msvcstl_native_test"
+              "//:windows_msvc_${cpu}_libcxx_native_test"
+              "//:windows_msvc_${cpu}_msvcstl_debug_native_test"
+              "//:windows_msvc_${cpu}_libcxx_debug_native_test"
+            )
+          fi
+
           bazel \
             --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
             --bazelrc=.bazelrc \
@@ -228,9 +258,8 @@ jobs:
             --repo_contents_cache= \
             --jobs=100 \
             --test_tag_filters=-analysis \
-            ${{ matrix.extra_flags }} \
-            ${{ matrix.msvc_tests && env.MSVC_LICENSE_FLAGS || '' }} \
-            //... ${{ matrix.msvc_tests }}
+            "${extra_args[@]}" \
+            "${test_targets[@]}"
 
       - name: Check native Windows MSVC actions
         if: matrix.folder == 'e2e/rules_cc'
