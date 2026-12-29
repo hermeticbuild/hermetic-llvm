@@ -7,6 +7,9 @@ load("//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS")
 
 # bsdtar's * matches slashes, so *sysdeps also matches ports/sysdeps.
 GLIBC_ARCHIVE_INCLUDES = [directory + "/*.h" for directory in GLIBC_HEADER_DIRS] + GLIBC_IO_COMPAT_SRCS + [
+    # Since 2.43 COPYING.LIB is a symlink to COPYING.LESSERv2.
+    "COPYING*",
+    "LICENSES",
     "*sysdeps/*.h",
     "*sysdeps/*/start.S",
     "csu/*",
