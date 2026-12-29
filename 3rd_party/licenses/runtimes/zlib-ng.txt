@@ -1,0 +1,67 @@
+(C) 1995-2024 Jean-loup Gailly and Mark Adler
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+Source copyright notices
+
+ * Copyright (C) 1995-2011, 2016 Mark Adler
+
+ * Copyright (C) 2022 Adam Stylinski
+
+ * Copyright (C) 2020 Nathan Moinvaziri
+
+ * Copyright (C) 1995-2022 Mark Adler
+
+ * Copyright (C) 2021 Nathan Moinvaziri
+
+ * Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler
+
+ * Copyright (C) 2017 Hans Kristian Rosbach
+
+ * Copyright (C) 2022 Nathan Moinvaziri
+
+ * Copyright (C) 1995-2005, 2014, 2016 Jean-loup Gailly, Mark Adler
+
+ * Copyright (C) 1995-2016 Jean-loup Gailly
+
+ * Copyright (C) 2013 Intel Corporation. All rights reserved.
+
+ * Portions are Copyright (C) 2016 12Sided Technology, LLC.
+
+ * Copyright (C) 2004-2024 Mark Adler
+
+ * Copyright (C) 2004-2017 Mark Adler
+
+ * Copyright (C) 2004-2019 Mark Adler
+
+ * Copyright (C) 1995-2017 Mark Adler
+
+ * Copyright (C) 1995-2019 Mark Adler
+
+ * Copyright (C) 1995-2024 Mark Adler
+
+ * Portions copyright (C) 2014-2021 Konstantin Nosov
+
+ * Copyright (C) 1995-2024 Jean-loup Gailly
+
+ * Copyright (C) 1995-2003, 2010, 2014, 2016 Jean-loup Gailly, Mark Adler.
+
+ * Copyright (C) 1995-2017 Jean-loup Gailly
+
+ * Copyright (C) 1995-2024 Jean-loup Gailly, Mark Adler
