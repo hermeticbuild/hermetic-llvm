@@ -50,15 +50,19 @@ jobs:
           # Path mapping requires Bazel 9+.
           - bazel_version: 9.x
             folder: "e2e/rules_cc"
-            extra_flags: "--experimental_output_paths=strip --config=cpp_path_mapping"
+            extra_flags: "--experimental_output_paths=strip --config=cpp_path_mapping --config=msvc_tests"
+          - bazel_version: 9.x
+            folder: "e2e/cross_compilation"
+            extra_flags: "--config=msvc_tests"
           # Keep prerelease coverage focused on Linux x86_64.
           - os: ubuntu-latest
             bazel_version: last_rc
             folder: "e2e/rules_cc"
-            extra_flags: "--experimental_output_paths=strip --config=cpp_path_mapping"
+            extra_flags: "--experimental_output_paths=strip --config=cpp_path_mapping --config=msvc_tests"
           - os: ubuntu-latest
             bazel_version: last_rc
             folder: "e2e/cross_compilation"
+            extra_flags: "--config=msvc_tests"
     runs-on: ${{ matrix.os }}
     environment: ${{ github.ref == 'refs/heads/main' && 'ci' || '' }}
     name: Test ${{ matrix.folder }} with Bazel ${{ matrix.bazel_version }} on ${{ matrix.os }}
@@ -100,37 +104,14 @@ jobs:
             repository_cache_flags+=(--jobs=100)
           fi
 
-          msvc_target=""
-          if [[ "${{ matrix.bazel_version }}" != "8.x" ]]; then
-            case "${{ matrix.folder }}" in
-              e2e/cross_compilation)
-                msvc_target=//:windows_msvc_cross_build_test
-                ;;
-              e2e/rules_cc)
-                msvc_target=//:windows_msvc_artifacts_matrix
-                ;;
-            esac
-          fi
-
-          test_targets=(//...)
-          msvc_flags=()
-          if [[ -n "$msvc_target" ]]; then
-            test_targets+=("$msvc_target")
-            msvc_flags+=(
-              --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1
-              --repo_env=BAZEL_WINDOWS_SDK_EULA=1
-            )
-          fi
-
           bazel \
             --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
             --bazelrc=.bazelrc \
             test \
             --config="$RBE_CONFIG" \
             "${repository_cache_flags[@]}" \
-            "${msvc_flags[@]}" \
             ${{ matrix.extra_flags }} \
-            "${test_targets[@]}"
+            //...
 
       # The tests above opt C++ actions into path mapping. Without that opt-in,
       # the toolchain module map must keep the paths the compiles use.

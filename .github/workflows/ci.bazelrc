@@ -2,6 +2,12 @@
 # It is referenced with a --bazelrc option in the call to bazel in ci.yaml
 common --config=ci
 
+# Only opt in to Microsoft downloads for checks that use the SDK and runtime.
+build:msvc --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1
+build:msvc --repo_env=BAZEL_WINDOWS_SDK_EULA=1
+test:msvc_tests --config=msvc
+test:msvc_tests --//:test_msvc
+
 # This directory is configured in GitHub actions to be persisted between runs.
 # docs: https://bazel.build/reference/command-line-reference#flag--disk_cache
 # build --disk_cache=~/.cache/bazel

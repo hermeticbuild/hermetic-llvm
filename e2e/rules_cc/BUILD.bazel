@@ -1,5 +1,6 @@
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_transition_filegroup")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//:defs.bzl", "exec_test")
 load("@llvm//3rd_party/gcc:version.bzl", "DEFAULT_GCC_VERSION", "libstdcxx_constraint_value")
@@ -2024,6 +2025,23 @@ _COVERAGE_INSTRUMENTATION_TEST_COMPATIBLE = select({
 
 assert_msvc_tuple_features()
 
+bool_flag(
+    name = "test_msvc",
+    build_setting_default = False,
+    tags = ["manual"],
+)
+
+config_setting(
+    name = "msvc_tests_enabled",
+    flag_values = {"test_msvc": "true"},
+    tags = ["manual"],
+)
+
+_MSVC_TEST_COMPATIBLE = select({
+    "msvc_tests_enabled": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+}) if bazel_features.cc.supports_starlarkified_toolchains else ["@platforms//:incompatible"]
+
 _WINDOWS_MSVC_CPUS = [
     ("x86_64", "AMD64"),
     ("aarch64", "ARM64"),
@@ -2263,11 +2281,7 @@ _WINDOWS_MSVC_MTD_ARTIFACTS = [
             "MACHINE": machine,
             "MSVC_STDLIB": stdlib,
         },
-        tags = ["manual"],
-        target_compatible_with = select({
-            "@platforms//os:windows": ["@platforms//:incompatible"],
-            "//conditions:default": [],
-        }),
+        target_compatible_with = ["@platforms//os:linux"] + _MSVC_TEST_COMPATIBLE,
         tools = [
             "@llvm//tools:llvm-ar",
             "@llvm//tools:llvm-nm",
