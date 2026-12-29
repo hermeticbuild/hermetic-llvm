@@ -1,6 +1,6 @@
-Files under `nptl` and `stlibd` packages were copied from the `ziglang/zig` 
-project which is under the MIT License, which themselves were edited from the
- `glibc` project were they fall under the `LGPL` License.
+The files under `nptl` and `stdlib` come from `ziglang/zig` (MIT, see
+`LICENSE`). Zig adapted these files from glibc.
 
-Files under `csu` are copied from the `glibc` project were they fall under the
-the `LGPL` License.
+The files under `csu` come directly from glibc. All five glibc sources retain
+their LGPL-2.1-or-later notices and compiled-link exceptions. See `COPYING.LIB`
+and the individual file headers.

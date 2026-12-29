@@ -1,3 +1,6 @@
+# Adapted from rules_cc's cc/toolchains/args/runtime_library_search_directories/BUILD
+# (Apache-2.0). See THIRD_PARTY_NOTICES.md.
+#
 # Works around rules_cc's runtime_library_search_directories feature, which
 # gives cc_test links a Google-internal $EXEC_ORIGIN rpath when
 # static_link_cpp_runtimes is enabled. That variable doesn't exist for the rest

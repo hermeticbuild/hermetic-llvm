@@ -1,11 +1,13 @@
 # GNU C Library ("glibc") Edits
 
-This package contains patches to a few files from the GNU C Library project.
+The five source files match the upstream versions below byte for byte.
+See [NOTICE](NOTICE), [COPYING.LIB](COPYING.LIB), [LICENSE](LICENSE) and
+the individual source headers.
 
 ## `csu/abi-note-2.31.S`
 
 `csu/abi-note-2.31.S` is a copy of `csu/abi-note.S` from the glibc
-`release/2.31/master` branch.
+2.31 release.
 
 Starting in version 2.32, this file was rewritten in C (`abi-note.c`) and began
 including many headers that are difficult to handle in Bazel.
@@ -13,10 +15,10 @@ including many headers that are difficult to handle in Bazel.
 Since the behavior of the new C version is identical to the original assembly
 file, we chose to keep using the 2.31 version for simplicity.
 
-## `csu/elf-init-2.31.c` 
+## `csu/elf-init-2.31.c`
 
-`csu/elf-init-2.31.c` is a copy of `csu/elf-init.c` from the glibc 
-`release/2.31/master` branch.
+`csu/elf-init-2.31.c` is a copy of `csu/elf-init.c` from the glibc
+2.31 release.
 
 In glibc versions 2.32 and 2.33, support for `_init` 
 and `_fini` became mandatory and could no longer be disabled with compile-time 
@@ -30,16 +32,17 @@ In version 2.34, `_init` and `_fini` were removed entirely.
 
 We use the version from 2.31 because it still allows opting out of `_init` and `_fini`.
 
-## `nptl/pthread_atfork.c`, `stdlib/at_exit.c` and `stdlib/at_quick_exit.c`
+## Files imported through Zig
 
-Those 2 files are a copy from the `ziglang/zig` glibc support package
-which themselves are edited versions of the same files from the glibc project.
+These three files match [Zig 0.14.1](https://github.com/ziglang/zig/tree/0.14.1/lib/libc/glibc)
+under `lib/libc/glibc`. Zig replaced some glibc header includes with inline
+definitions, which simplifies building these files with Bazel.
 
-Similar to `csu/abi-note.c`, They were including many headers that are too
-difficult to handle in Bazel.
-
-Headers inclusions were replaced with inlined functions definitions for 
-simplicity.
+| Local file | Zig source |
+| --- | --- |
+| `nptl/pthread_atfork.c` | `sysdeps/pthread/pthread_atfork.c` |
+| `stdlib/atexit.c` | `stdlib/atexit.c` |
+| `stdlib/at_quick_exit.c` | `stdlib/at_quick_exit.c` |
 
 # Notes
 
