@@ -344,6 +344,14 @@ asan_cc_test, _asan_cc_test_internal = with_cfg(cc_test).set(
     True,
 ).build()
 
+msan_cc_test, _msan_cc_test_internal = with_cfg(cc_test).set(
+    Label("@llvm//config:msan"),
+    True,
+).set(
+    Label("@llvm//config:host_msan"),
+    True,
+).build()
+
 asan_filegroup, _asan_filegroup_internal = with_cfg(native.filegroup).set(
     Label("@llvm//config:asan"),
     True,

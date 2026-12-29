@@ -40,6 +40,8 @@ Do not run local builds unless the user explicitly asks. Default verification is
 1. Check whether hermeticbuild/llvm-redist already has the repacked source release tag llvmorg-<version>-r1 for the target LLVM version.
 2. If it does not, dispatch hermeticbuild/llvm-redist/.github/workflows/repack.yml with workflow_dispatch inputs version=<version> and publish=true, then wait for that run to finish successfully.
 3. After the run succeeds, retrieve the repacked source archive URL and SHA256 from that release in hermeticbuild/llvm-redist and add them to llvm_versions.json in this repository under the new version entry.
+4. Check the target archive against this major's patches as described in [the patch guide](../../../3rd_party/llvm-project/README.d). If a fix has shipped, identify the first release containing it. Verify any local changes are covered too.
+5. In `_default_source_patches` in `extensions/llvm.bzl`, keep the patch in its original position for earlier releases that need it and skip it from that release onward. Check selection on both sides of the cutoff (for example, arm64e.x1 applies to 23.1.2 and skips 23.1.3). Remove the file only when no indexed release of that major needs it.
 
 ### Phase 3: Publish the new prebuilts
 

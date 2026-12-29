@@ -76,9 +76,12 @@ def _extract_cmake_settings(rctx, path):
 
     return settings
 
+def llvm_version_settings(rctx):
+    return _extract_cmake_settings(rctx, "cmake/Modules/LLVMVersion.cmake")
+
 def _write_llvm_vars(rctx):
     settings = _extract_cmake_settings(rctx, "llvm/CMakeLists.txt")
-    version_settings = _extract_cmake_settings(rctx, "cmake/Modules/LLVMVersion.cmake")
+    version_settings = llvm_version_settings(rctx)
     settings.update({key: value for key, value in version_settings.items() if value != None})
     settings["LLVM_VERSION_SUFFIX"] = settings["LLVM_VERSION_SUFFIX"] or ""
     settings["LLVM_VERSION"] = "{}.{}.{}".format(

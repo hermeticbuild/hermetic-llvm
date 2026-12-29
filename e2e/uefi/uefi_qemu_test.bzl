@@ -2,7 +2,8 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 
-_QEMU_SYSTEM_TOOLCHAIN_TYPE = Label("@rules_qemu//qemu:exec_toolchain_type")
+# The Python test launches QEMU on the test platform. The firmware has its own transition.
+_QEMU_SYSTEM_TOOLCHAIN_TYPE = Label("@rules_qemu//qemu:target_toolchain_type")
 
 def _qemu_system_target_impl(_ctx):
     return []

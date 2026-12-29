@@ -125,7 +125,7 @@ for target_cpu in x86_64 aarch64; do
 
   for report in "${compile_report}" "${link_report}"; do
     assert_contains "${report}" "Execution platform:"
-    assert_absent "${report}" "rbe_platform"
+    assert_absent "${report}" "rbe_linux_"
     assert_contains "${report}" "llvm-toolchain-minimal-windows-${exec_archive_cpu}"
     assert_absent "${report}" "llvm-toolchain-minimal-windows-${exec_archive_cpu}-msvc"
     assert_absent "${report}" "llvm-toolchain-minimal-windows-${other_exec_archive_cpu}"

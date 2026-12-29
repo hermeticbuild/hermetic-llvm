@@ -1,0 +1,62 @@
+diff --git a/llvm/BUILD.bazel b/llvm/BUILD.bazel
+index 2a11811..397c792 100644
+--- a/llvm/BUILD.bazel
++++ b/llvm/BUILD.bazel
+@@ -40,6 +40,20 @@ config_setting(
+     },
+ )
+ 
++# Build LLVM with threads, like LLVM_ENABLE_THREADS. Usage:
++#   bazel build --@llvm-project//llvm:enable_threads=false @llvm-project//llvm:llvm
++bool_flag(
++    name = "enable_threads",
++    build_setting_default = True,
++)
++
++config_setting(
++    name = "threads_enabled",
++    flag_values = {
++        ":enable_threads": "true",
++    },
++)
++
+ exports_files([
+     "LICENSE.TXT",
+     "cmake/modules/llvm-driver-template.cpp.in",
+@@ -258,7 +272,10 @@ cc_library(
+         "include/llvm/Config/llvm-config.h",
+     ],
+     copts = llvm_copts,
+-    defines = llvm_config_defines + llvm_config_target_defines,
++    defines = llvm_config_defines + llvm_config_target_defines + select({
++        ":threads_enabled": ["LLVM_ENABLE_THREADS=1"],
++        "//conditions:default": ["LLVM_ENABLE_THREADS=0"],
++    }),
+     includes = ["include"],
+     textual_hdrs = [
+         "include/llvm/Config/AsmParsers.def",
+diff --git a/llvm/config.bzl b/llvm/config.bzl
+index 2ace0a5..f258e3d 100644
+--- a/llvm/config.bzl
++++ b/llvm/config.bzl
+@@ -32,7 +32,6 @@ posix_defines = [
+     r'LLVM_PLUGIN_EXT=\".so\"',
+     "LLVM_ENABLE_LLVM_EXPORT_ANNOTATIONS=1",
+     "LLVM_ENABLE_PLUGINS=1",
+-    "LLVM_ENABLE_THREADS=1",
+     "HAVE_DEREGISTER_FRAME=1",
+     "HAVE_LIBPTHREAD=1",
+     "HAVE_PTHREAD_GETNAME_NP=1",
+diff --git a/llvm/include/llvm/Config/llvm-config.h b/llvm/include/llvm/Config/llvm-config.h
+index 72159a6..55f13af 100644
+--- a/llvm/include/llvm/Config/llvm-config.h
++++ b/llvm/include/llvm/Config/llvm-config.h
+@@ -29,7 +29,7 @@
+ /* LLVM_DEFAULT_TARGET_TRIPLE defined in Bazel */
+ 
+ /* Define if threads enabled */
+-#define LLVM_ENABLE_THREADS 1
++/* LLVM_ENABLE_THREADS defined in Bazel */
+ 
+ /* Has gcc/MSVC atomic intrinsics */
+ #define LLVM_HAS_ATOMICS 1

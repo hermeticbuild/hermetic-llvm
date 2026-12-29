@@ -132,6 +132,8 @@ cc_library(
         # On ARM EHABI targets, this pulls in unwind_arm_ehabi.h which declares
         # __gnu_unwind_frame used by cxa_personality.cpp.
         "@llvm-project//libunwind:headers",
+        # cxa_exception.cpp includes sanitizer/asan_interface.h under ASan.
+        "@llvm-project//compiler-rt:sanitizers_interface_headers",
     ] + select({
         "@platforms//os:macos": [],
         "@platforms//os:windows": [],
@@ -140,12 +142,7 @@ cc_library(
             # https://github.com/hermeticbuild/hermetic-llvm/issues/146
             "@kernel_headers",
         ],
-    }) + [
-        # libcxx depends on a set of internal llvm-libc headers. (libc/shared)
-        # See project hand-in-hand.
-        # https://discourse.llvm.org/t/rfc-project-hand-in-hand-llvm-libc-libc-code-sharing/77701
-        "@llvm-project//libc:libc_headers",
-    ] + select({
+    }) + select({
         "@llvm//platforms/config:musl": [
             "@musl_libc//:musl_libc_headers",
         ],

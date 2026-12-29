@@ -2,41 +2,53 @@ load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@llvm//3rd_party/llvm-project/21.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_21")
-load("@llvm//3rd_party/llvm-project/22.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_22")
-load("@llvm//3rd_party/llvm-project/23.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_23")
 load("@llvm//runtimes/cxxstdlib:libcxx_headers.bzl", "split_libcxx_headers")
 load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_cxxstdlib_shared_library")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_cxxstdlib_static_library", "cc_runtime_stage0_static_library")
 load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
-# Should replicate libcxx/include/CMakeLists.txt
-filegroup(
-    name = "libcxx_21_headers_files",
-    srcs = LIBCXX_HEADERS_FILES_21,
-    visibility = ["//visibility:public"],
-)
-
-filegroup(
-    name = "libcxx_22_headers_files",
-    srcs = LIBCXX_HEADERS_FILES_22,
-    visibility = ["//visibility:public"],
-)
-
-filegroup(
-    name = "libcxx_23_headers_files",
-    srcs = LIBCXX_HEADERS_FILES_23,
-    visibility = ["//visibility:public"],
-)
-
-_LIBCXX_HEADERS_FILES = (
-    LIBCXX_HEADERS_FILES_23 if int(LLVM_VERSION_MAJOR) >= 23 else LIBCXX_HEADERS_FILES_22 if int(LLVM_VERSION_MAJOR) >= 22 else LIBCXX_HEADERS_FILES_21
-)
+# Match libcxx/include/CMakeLists.txt, with frozen C++03 headers last.
+# Preserve the LLVM 21 list, which omitted the frozen headers.
+_LIBCXX_HEADERS_FILES = glob(
+    ["include/**"],
+    exclude = [
+        "include/*.in",
+        "include/CMakeLists.txt",
+        "include/__cxx03/**",
+        "include/target.modulemap",
+    ],
+) + (glob(
+    ["include/__cxx03/**"],
+    exclude = [
+        "include/__cxx03/__config_site.in",
+        # Present in the source tree but omitted from the CMake install list.
+        "include/__cxx03/__iterator/cpp17_iterator_concepts.h",
+    ],
+) if int(LLVM_VERSION_MAJOR) >= 22 else [])
 
 filegroup(
     name = "libcxx_headers_files",
     srcs = _LIBCXX_HEADERS_FILES,
+    visibility = ["//visibility:public"],
+)
+
+# Keep the old public labels for projects using the corresponding LLVM release.
+alias(
+    name = "libcxx_21_headers_files",
+    actual = ":libcxx_headers_files",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "libcxx_22_headers_files",
+    actual = ":libcxx_headers_files",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "libcxx_23_headers_files",
+    actual = ":libcxx_headers_files",
     visibility = ["//visibility:public"],
 )
 
@@ -323,6 +335,16 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# Export the shared headers directly for layering_check. charconv.cpp needs
+# libc's include root for shared/ and the nested src/__support/ includes.
+cc_library(
+    name = "libc_shared_headers",
+    hdrs = ["//libc:libcxx_shared_headers_hdrs"],
+    includes = ["../libc"],
+    # libc's bit.h pulls in the compiler-rt interfaces under ASan and MSan.
+    deps = ["//compiler-rt:sanitizers_interface_headers"],
+)
+
 cc_library(
     name = "libcxx",
     srcs = [
@@ -333,17 +355,19 @@ cc_library(
         "src/call_once.cpp",
         "src/charconv.cpp",
         "src/chrono.cpp",
+    ] + (["src/debugging.cpp"] if int(LLVM_VERSION_MAJOR) >= 24 else []) + [
         "src/error_category.cpp",
         "src/exception.cpp",
         "src/expected.cpp",
         "src/filesystem/filesystem_clock.cpp",
         "src/filesystem/filesystem_error.cpp",
-        "src/filesystem/path_parser.h",
         "src/filesystem/path.cpp",
+        "src/filesystem/path_parser.h",
         "src/functional.cpp",
         "src/hash.cpp",
         "src/include/atomic_support.h",
         "src/include/config_elast.h",
+        "src/include/from_chars_floating_point.h",
         "src/include/refstring.h",
         "src/include/ryu/common.h",
         "src/include/ryu/d2fixed.h",
@@ -355,7 +379,6 @@ cc_library(
         "src/include/ryu/f2s.h",
         "src/include/ryu/ryu.h",
         "src/include/to_chars_floating_point.h",
-        "src/include/from_chars_floating_point.h",
         "src/memory.cpp",
         "src/memory_resource.cpp",
         "src/new_handler.cpp",
@@ -552,7 +575,7 @@ cc_library(
         # libcxx depends on a set of internal llvm-libc headers. (libc/shared)
         # See project hand-in-hand.
         # https://discourse.llvm.org/t/rfc-project-hand-in-hand-llvm-libc-libc-code-sharing/77701
-        "@llvm-project//libc:libc_headers",
+        ":libc_shared_headers",
     ] + select({
         "@llvm//platforms/config:musl": [
             "@musl_libc//:musl_libc_headers",

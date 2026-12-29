@@ -12,12 +12,11 @@ load(
     "update_attrs",
 )
 load("//:http_bsdtar_archive.bzl", "download_remote_files")
-load(":llvm_project_common.bzl", "BOLT_RUNTIME_BUILD", "LLVM_PROJECT_OVERLAY", "default_source_excludes", "write_llvm_project_files")
+load(":llvm_project_common.bzl", "BOLT_RUNTIME_BUILD", "LLVM_PROJECT_OVERLAY", "default_source_excludes", "llvm_version_settings", "write_llvm_project_files")
 
 _DEFAULT_OVERLAY_FILES = {
     "bolt/runtime/BUILD.bazel": BOLT_RUNTIME_BUILD,
     "compiler-rt/BUILD.bazel": Label("//3rd_party/llvm-project/x.x/compiler-rt:compiler-rt.BUILD.bazel"),
-    "libc/BUILD.bazel": Label("//3rd_party/llvm-project/x.x/libc:libc.BUILD.bazel"),
     "libcxx/BUILD.bazel": Label("//3rd_party/llvm-project/x.x/libcxx:libcxx.BUILD.bazel"),
     "libcxxabi/BUILD.bazel": Label("//3rd_party/llvm-project/x.x/libcxxabi:libcxxabi.BUILD.bazel"),
     "libunwind/BUILD.bazel": Label("//3rd_party/llvm-project/x.x/libunwind:libunwind.BUILD.bazel"),
@@ -105,7 +104,13 @@ def _extract_source_and_overlay(rctx, archive):
     )
 
 def _copy_files(rctx):
-    files = dict(rctx.attr.overlay_files)
+    files = {}
+
+    # LLVM 22 added the upstream libcxx_shared_headers_hdrs filegroup.
+    if llvm_version_settings(rctx)["LLVM_VERSION_MAJOR"] == "21":
+        files["libc/BUILD.bazel"] = Label("//3rd_party/llvm-project/21.x/libc:libc.BUILD.bazel")
+
+    files.update(rctx.attr.overlay_files)
     files.update(rctx.attr.files)
     for path, label in files.items():
         source = rctx.path(label)
