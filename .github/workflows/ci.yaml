@@ -139,8 +139,8 @@ jobs:
             test \
             --config="$RBE_CONFIG" \
             --config=msvc \
-            --config=header_order \
-            //header_order/...
+            //header_order:compile_checks \
+            //header_order:search_tests
 
       - name: bazel coverage e2e (lcov)
         if: matrix.folder == 'e2e/rules_cc' && matrix.bazel_version != '8.x'
@@ -279,7 +279,6 @@ jobs:
           bazel \
             --bazelrc=.bazelrc \
             test \
-            --config=header_order \
             //:macos_smoke \
             //header_order:macos_search_tests
 

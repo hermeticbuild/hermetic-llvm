@@ -1,6 +1,5 @@
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@llvm//3rd_party/gcc:version.bzl", "DEFAULT_GCC_VERSION", "libstdcxx_constraint_value")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -8,25 +7,6 @@ load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load(":search.bzl", "search_output")
 
 package(default_visibility = ["//:__pkg__"])
-
-# Cross-platform probes need the Microsoft SDK and unmapped compiler paths.
-# Keep them out of ordinary //... builds, including the path-mapping check.
-bool_flag(
-    name = "test_all_platforms",
-    build_setting_default = False,
-    tags = ["manual"],
-)
-
-config_setting(
-    name = "all_platforms_enabled",
-    flag_values = {"test_all_platforms": "true"},
-    tags = ["manual"],
-)
-
-_ALL_PLATFORMS = select({
-    "all_platforms_enabled": [],
-    "//conditions:default": ["@platforms//:incompatible"],
-})
 
 # These sources compile with the configured C/C++ toolchain. Their wrappers use
 # include_next to reach the real builtin, libc, C++ library, and Windows SDK.
@@ -156,8 +136,7 @@ _PLATFORMS = [
 filegroup(
     name = "all_precedence",
     srcs = [":precedence_" + platform for platform in _PLATFORMS],
-    tags = ["cross-platform"],
-    target_compatible_with = _ALL_PLATFORMS,
+    tags = ["manual"],
 )
 
 [
@@ -173,8 +152,7 @@ filegroup(
 filegroup(
     name = "all_libcxx_c_wrappers",
     srcs = [":libcxx_c_wrappers_" + platform for platform in _PLATFORMS],
-    tags = ["cross-platform"],
-    target_compatible_with = _ALL_PLATFORMS,
+    tags = ["manual"],
 )
 
 # //... does not discover the external repository's native Windows check.
@@ -203,8 +181,17 @@ _MSVC_PLATFORMS = [
 filegroup(
     name = "all_external_builtin_precedence",
     srcs = [":external_builtin_precedence_" + platform for platform in _MSVC_PLATFORMS],
-    tags = ["cross-platform"],
-    target_compatible_with = _ALL_PLATFORMS,
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "compile_checks",
+    srcs = [
+        "all_external_builtin_precedence",
+        "all_libcxx_c_wrappers",
+        "all_precedence",
+    ],
+    tags = ["manual"],
 )
 
 platform_transition_filegroup(
@@ -218,7 +205,7 @@ diff_test(
     name = "search_external_windows_x86_64_msvc_test",
     file1 = ":search_output_external_windows_x86_64_msvc",
     file2 = "golden/msvc_external_c" + ("" if bazel_features.cc.supports_starlarkified_toolchains else "_bazel8") + ".txt",
-    target_compatible_with = _ALL_PLATFORMS,
+    tags = ["manual"],
 )
 
 # These variants have distinct C++ search roots.
@@ -285,8 +272,7 @@ _BAZEL8_SEARCH_FAMILIES = [
         failure_message = "Clang's effective " + language + " header search order changed for " + name,
         file1 = ":search_output_" + language + "_" + name,
         file2 = "golden/" + family + "_" + language + ("_bazel8" if family in _BAZEL8_SEARCH_FAMILIES and not bazel_features.cc.supports_starlarkified_toolchains else "") + ".txt",
-        tags = ["manual"] if family == "musl" else [],
-        target_compatible_with = [] if family == "musl" else _ALL_PLATFORMS,
+        tags = ["manual"],
     )
     for name, _, family in _SEARCH_CASES + _MUSL_SEARCH_CASES
     for language in [
@@ -299,12 +285,23 @@ diff_test(
     name = "search_cuda_host_linux_x86_64_test",
     file1 = ":search_output_cuda_host_linux_x86_64",
     file2 = "golden/gnu_cuda_host" + ("" if bazel_features.cc.supports_starlarkified_toolchains else "_bazel8") + ".txt",
-    target_compatible_with = _ALL_PLATFORMS,
+    tags = ["manual"],
 )
 
 test_suite(
     name = "search_tests",
     tags = ["manual"],
+    tests = [
+        ":search_" + language + "_" + name + "_test"
+        for name, _, _ in _SEARCH_CASES
+        for language in [
+            "c",
+            "cxx",
+        ]
+    ] + [
+        ":search_cuda_host_linux_x86_64_test",
+        ":search_external_windows_x86_64_msvc_test",
+    ],
 )
 
 # Both Mac hosts check the same representative Darwin search paths. The

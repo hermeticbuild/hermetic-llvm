@@ -8,9 +8,6 @@ build:msvc --repo_env=BAZEL_WINDOWS_SDK_EULA=1
 test:msvc_tests --config=msvc
 test:msvc_tests --//:test_msvc
 
-# The regular Linux invocation already builds the native header fixtures.
-test:header_order --build_tag_filters=cross-platform
-
 # This directory is configured in GitHub actions to be persisted between runs.
 # docs: https://bazel.build/reference/command-line-reference#flag--disk_cache
 # build --disk_cache=~/.cache/bazel
