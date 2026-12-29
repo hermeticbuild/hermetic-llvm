@@ -187,6 +187,12 @@ _LLVM_23_SOURCE_PATCHES = [
     "dwarflinker-str-offsets-recloned-unit.patch",
     # Merged llvm/llvm-project#220109 on 2026-09-01.
     "acceltable-colliding-hash-order.patch",
+    # Merged llvm/llvm-project#203424 on 2026-07-16 + local changes.
+    "llvm-dwp-big-endian.patch",
+    # Open llvm/llvm-project#255212.
+    "llvm-dwp-contributing-byte-order.patch",
+    # Open llvm/llvm-project#255508.
+    "llvm-dwp-unitless-input.patch",
     # Merged llvm/llvm-project#222721. Included since LLVM 23.1.3.
     "llvm-macho-arm64e-x1.patch",
     # Local.
@@ -290,6 +296,10 @@ _LLVM_24_SOURCE_PATCHES = [
     "llvm-driver-best-tool-match.patch",
     # Open llvm/llvm-project#203365.
     "lld-macho-thinlto-obj-path.patch",
+    # Open llvm/llvm-project#255212.
+    "llvm-dwp-contributing-byte-order.patch",
+    # Open llvm/llvm-project#255508.
+    "llvm-dwp-unitless-input.patch",
 ]
 
 _LLVM_PATCHES_BY_MAJOR = {

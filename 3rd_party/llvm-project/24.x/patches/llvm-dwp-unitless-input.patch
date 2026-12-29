@@ -1,0 +1,45 @@
+Pending upstream as https://github.com/llvm/llvm-project/pull/255508
+(d783ac154, [llvm-dwp] Drop the sections of inputs without units), except
+that only the section names that handleSection expects count as units.
+
+llvm-dwp copied sections of an input without units into the package without
+advancing the contribution offsets, so the index entries of later inputs
+pointed into the wrong data. No index entry can refer to such sections, so
+leave them out.
+
+diff --git a/llvm/lib/DWP/DWP.cpp b/llvm/lib/DWP/DWP.cpp
+index 182ae1f..d437c38 100644
+--- a/llvm/lib/DWP/DWP.cpp
++++ b/llvm/lib/DWP/DWP.cpp
+@@ -788,6 +788,18 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+       Out.setIsLittleEndian(IsLittleEndian);
+     }
+ 
++    // No index entry would refer to the sections of an input without units.
++    // handleSection reports errors in names.
++    if (none_of(Obj.sections(), [&](const SectionRef &Section) {
++          Expected<StringRef> NameOrErr = Section.getName();
++          if (errorToBool(NameOrErr.takeError()))
++            return true;
++          StringRef Name = NameOrErr->ltrim("._");
++          Name.consume_front("z");
++          return KnownSections.lookup(Name).second == DW_SECT_INFO;
++        }))
++      continue;
++
+     UnitIndexEntry CurEntry = {};
+ 
+     StringRef CurStrSection;
+@@ -811,8 +823,11 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
+               CurTUIndexSection, SectionLength))
+         return Err;
+ 
++    // The units are in a section that handleSection skipped, such as
++    // .zdebug_info.dwo.
+     if (CurInfoSection.empty())
+-      continue;
++      return make_error<DWPError>("no supported debug info section in file: " +
++                                  Input);
+     if (Obj.isLittleEndian() != IsLittleEndian)
+       return make_error<DWPError>("incompatible byte order: " + Input +
+                                   " and " + FirstInput.str());
