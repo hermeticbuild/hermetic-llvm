@@ -12,7 +12,7 @@ load(
     "update_attrs",
 )
 load("//:http_bsdtar_archive.bzl", "download_remote_files")
-load(":llvm_project_common.bzl", "BOLT_RUNTIME_BUILD", "LLVM_PROJECT_OVERLAY", "default_source_excludes", "write_llvm_project_files")
+load(":llvm_project_common.bzl", "BOLT_RUNTIME_BUILD", "LLVM_PROJECT_OVERLAY", "default_source_excludes", "llvm_version_settings", "write_llvm_project_files")
 
 _DEFAULT_OVERLAY_FILES = {
     "bolt/runtime/BUILD.bazel": BOLT_RUNTIME_BUILD,
@@ -104,14 +104,19 @@ def _extract_source_and_overlay(rctx, archive):
     )
 
 def _copy_files(rctx):
-    files = dict(rctx.attr.overlay_files)
+    files = {}
+
+    # LLVM 22 added the upstream libcxx_shared_headers_hdrs filegroup.
+    if llvm_version_settings(rctx)["LLVM_VERSION_MAJOR"] == "21":
+        files["libc/BUILD.bazel"] = Label("//3rd_party/llvm-project/21.x/libc:libc.BUILD.bazel")
+
+    files.update(rctx.attr.overlay_files)
     files.update(rctx.attr.files)
     for path, label in files.items():
         source = rctx.path(label)
         if not source.exists:
             fail("Input {} does not exist".format(label))
         rctx.file(path, rctx.read(source), executable = False)
-    return files
 
 def _update_integrity_attrs(rctx, archive_info, remote_files_info, remote_patches_info):
     overrides = {}
@@ -161,13 +166,8 @@ def _llvm_project_archive_impl(rctx):
     for default_patch in rctx.attr.default_patches:
         rctx.patch(default_patch, strip = 1)
     remote_patches_info = patch(rctx)
-    files = _copy_files(rctx)
-    llvm_major = write_llvm_project_files(rctx)
-
-    # LLVM 22 added the upstream libcxx_shared_headers_hdrs filegroup.
-    if llvm_major == "21" and "libc/BUILD.bazel" not in files:
-        libc_build = Label("//3rd_party/llvm-project/21.x/libc:libc.BUILD.bazel")
-        rctx.file("libc/BUILD.bazel", rctx.read(libc_build), executable = False)
+    _copy_files(rctx)
+    write_llvm_project_files(rctx)
 
     return _update_integrity_attrs(rctx, archive_info, remote_files_info, remote_patches_info)
 

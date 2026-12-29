@@ -76,9 +76,12 @@ def _extract_cmake_settings(rctx, path):
 
     return settings
 
+def llvm_version_settings(rctx):
+    return _extract_cmake_settings(rctx, "cmake/Modules/LLVMVersion.cmake")
+
 def _write_llvm_vars(rctx):
     settings = _extract_cmake_settings(rctx, "llvm/CMakeLists.txt")
-    version_settings = _extract_cmake_settings(rctx, "cmake/Modules/LLVMVersion.cmake")
+    version_settings = llvm_version_settings(rctx)
     settings.update({key: value for key, value in version_settings.items() if value != None})
     settings["LLVM_VERSION_SUFFIX"] = settings["LLVM_VERSION_SUFFIX"] or ""
     settings["LLVM_VERSION"] = "{}.{}.{}".format(
@@ -94,7 +97,6 @@ def _write_llvm_vars(rctx):
         content += '{} = "{}"\n'.format(key, value)
         dictionary += '    "{}": "{}",\n'.format(key, value)
     rctx.file("vars.bzl", content + dictionary + "}\n", executable = False)
-    return settings["LLVM_VERSION_MAJOR"]
 
 def _write_llvm_targets(rctx):
     rctx.file(
@@ -140,7 +142,7 @@ bzl_library(
     visibility = ["//visibility:public"],
 )
 """, executable = False)
-    llvm_major = _write_llvm_vars(rctx)
+    _write_llvm_vars(rctx)
     _write_llvm_targets(rctx)
 
     helper = rctx.path("llvm/include/llvm/Transforms/IPO/InstrumentorRuntimeHelper.h")
@@ -152,7 +154,6 @@ bzl_library(
             "INSTRUMENTOR_RUNTIME_HELPER = {}\n".format(repr(rctx.read(helper.realpath))),
             executable = False,
         )
-    return llvm_major
 
 def _relative_path(relative_dir, basename):
     if relative_dir == ".":
