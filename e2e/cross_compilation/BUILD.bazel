@@ -220,6 +220,7 @@ LONG_COMMAND_LINE_PLATFORMS = [
     for platform in LONG_COMMAND_LINE_PLATFORMS
 ]
 
+# Local runs need --//:test_msvc and both Microsoft license settings.
 bool_flag(
     name = "test_msvc",
     build_setting_default = False,
@@ -228,7 +229,6 @@ bool_flag(
 
 config_setting(
     name = "msvc_tests_enabled",
-    constraint_values = ["@platforms//os:linux"],
     flag_values = {"test_msvc": "true"},
     tags = ["manual"],
 )
