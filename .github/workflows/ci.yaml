@@ -299,12 +299,6 @@ jobs:
             build \
             @llvm//tests/cxxstdlib_settings:policies
 
-      # ASan, UBSan and libFuzzer are fully supported on macOS: run their e2e
-      # tests (they execute locally — no remote executor is configured for
-      # macOS).
-      # TSan and LSan build, link and load on macOS, but their runtime support
-      # is a follow-up, so we only validate that their instrumented binaries
-      # build (the runtime e2e tests stay Linux-only).
       - name: bazel test macOS sanitizers
         working-directory: ${{ matrix.folder }}
         shell: bash
@@ -312,16 +306,8 @@ jobs:
           bazel \
             --bazelrc=.bazelrc \
             test \
-            //:asan_output_test \
-            //:ubsan_output_test \
-            //:fuzzer_output_test \
-            //:fuzzer_asan_output_test \
-            //:fuzzer_ubsan_output_test
-          bazel \
-            --bazelrc=.bazelrc \
-            build \
-            //:tsan_fail \
-            //:lsan_fail
+            //:macos_sanitizer_tests \
+            //:macos_sanitizer_binaries
 
       - name: bazel coverage macOS e2e (lcov)
         working-directory: ${{ matrix.folder }}

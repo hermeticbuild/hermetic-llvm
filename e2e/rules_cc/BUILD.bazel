@@ -1761,6 +1761,29 @@ sh_test(
     }),
 )
 
+test_suite(
+    name = "macos_sanitizer_tests",
+    tags = ["manual"],
+    tests = [
+        "asan_output_test",
+        "fuzzer_asan_output_test",
+        "fuzzer_output_test",
+        "fuzzer_ubsan_output_test",
+        "ubsan_output_test",
+    ],
+)
+
+# TSan and LSan link on macOS, but their runtime checks require Linux.
+filegroup(
+    name = "macos_sanitizer_binaries",
+    testonly = True,
+    srcs = [
+        "lsan_fail",
+        "tsan_fail",
+    ],
+    tags = ["manual"],
+)
+
 fdo_instrument_cc_binary(
     name = "fdo_instrument_main",
     srcs = ["profile_main.cc"],
