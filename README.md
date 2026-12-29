@@ -558,6 +558,13 @@ Current packaging targets include:
 - `//prebuilt/llvm:for_windows_arm64_msvc`
 
 These targets are what release workflows use to produce `.tar.zst` artifacts today. The final crossenv UX and packaging layout are still being refined.
+
+The minimal LLVM and standalone resource archives include the LLVM, Clang and
+compiler-rt licenses under `lib/clang/<major>/share/`. For notices specific to
+the host tools, see `share/licenses/<package>/README.md` in the LLVM, Flang
+and extras archives. For sources and credits for files in this repository,
+see [Third-party notices](THIRD_PARTY_NOTICES.md).
+
 The MSVC archives use source-backed ThinLTO but intentionally do not use FDO:
 the available Linux profile-training executables record Itanium C++ names,
 which cannot profile the Microsoft-mangled C++ functions in the Windows LLVM

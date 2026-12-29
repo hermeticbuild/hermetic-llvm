@@ -2,9 +2,10 @@ def _mtree_impl(ctx):
     lines = []
 
     for tgt, dst in ctx.attr.files.items():
+        mode = "0644" if dst.startswith("share/licenses/") or dst.split("/")[-1].startswith("LICENSE.") else "0755"
         lines.append(
-            "%s uid=0 gid=0 time=1672560000 mode=0755 type=file content=$(location %s)" %
-            (dst, str(tgt.label)),
+            "%s uid=0 gid=0 time=1672560000 mode=%s type=file content=$(location %s)" %
+            (dst, mode, str(tgt.label)),
         )
 
     for link_path, target in ctx.attr.symlinks.items():

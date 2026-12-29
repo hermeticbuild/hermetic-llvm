@@ -33,7 +33,7 @@ These two revisions have the same `compiler-rt/LICENSE.TXT` as LLVM 23.1.2.
 | [libarchive-pbzx.txt](libarchive-pbzx.txt) | Header of `archive_read_support_filter_pbzx.c` in `3rd_party/libarchive/0002-feat-add-pbzx-read-filter.patch`, introduced at `3e39b429778ad8be53247be63920e88c7579386e`. The original notice gives the year 2026 without naming a holder. |
 | [bzip2.txt](bzip2.txt) | bzip2 1.0.8.bcr.3 `LICENSE`. |
 | [lz4.txt](lz4.txt) | LZ4 1.9.4 `lib/LICENSE` and the separate xxHash notice from `lib/xxhash.c`. |
-| [xz.txt](xz.txt) | XZ 5.4.5.bcr.8 `COPYING` for liblzma. See `src/liblzma/check/sha256.c` for the public-domain SHA-256 credits. |
+| [xz.txt](../runtimes/xz.txt) | XZ 5.4.5.bcr.8 `COPYING` for liblzma. See `src/liblzma/check/sha256.c` for the public-domain SHA-256 credits. |
 | [zlib.txt](zlib.txt) | zlib 1.3.1.bcr.8 `LICENSE`. |
 | [zstd](../runtimes/zstd.txt) | Zstandard 1.5.7.bcr.1, including its own xxHash. |
 | [libxml2](../runtimes/libxml2.txt) | libxml2 2.15.3, including dictionary, list and Timsort notices. |

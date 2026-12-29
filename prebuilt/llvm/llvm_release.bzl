@@ -1,5 +1,6 @@
 load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
 load("@tar.bzl", "mtree_mutate", "mtree_spec", "tar")
+load("//prebuilt:licenses.bzl", "compiler_files")
 load("//prebuilt:mtree.bzl", "mtree")
 load("//tools:defs.bzl", "TOOLCHAIN_BINARIES")
 
@@ -7,6 +8,9 @@ _BUILTIN_HEADERS = "@llvm-project//clang:builtin_headers_files"
 
 # Non-header files installed in Clang's resource directory.
 _RESOURCE_DIR_FILES = {
+    "@llvm-project//llvm:LICENSE.TXT": "lib/clang/{llvm_major}/share/LICENSE.LLVM.txt",
+    "//3rd_party/licenses:llvm/clang.txt": "lib/clang/{llvm_major}/share/LICENSE.Clang.txt",
+    "//3rd_party/licenses:llvm/compiler-rt.txt": "lib/clang/{llvm_major}/share/LICENSE.compiler-rt.txt",
     "@llvm-project//compiler-rt:asan_ignorelist": "lib/clang/{llvm_major}/share/asan_ignorelist.txt",
     "@llvm-project//compiler-rt:msan_ignorelist": "lib/clang/{llvm_major}/share/msan_ignorelist.txt",
 }
@@ -47,9 +51,9 @@ def _concat_mtrees(name, srcs):
 def llvm_release(name, bin_suffix = "", target_compatible_with = []):
     _builtin_headers_mtree(name = name + "_builtin_headers_mtree")
 
-    bin_files = {
+    bin_files, srcs = compiler_files("llvm", {
         "//toolchain/bootstrap/stage3:llvm": "bin/llvm" + bin_suffix,
-    } | _RESOURCE_DIR_FILES
+    } | _RESOURCE_DIR_FILES)
 
     mtree(
         name = name + "_bins_mtree",
@@ -74,7 +78,7 @@ def llvm_release(name, bin_suffix = "", target_compatible_with = []):
 
     tar(
         name = name,
-        srcs = bin_files.keys() + [_BUILTIN_HEADERS],
+        srcs = srcs + [_BUILTIN_HEADERS],
         args = _TAR_ARGS,
         compress = "zstd",
         mtree = name + "_mtree",
