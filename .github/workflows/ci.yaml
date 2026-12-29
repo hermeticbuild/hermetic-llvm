@@ -512,11 +512,8 @@ jobs:
             --output=package \
             'deps(set(@kernel_headers//:3.6_kernel_headers @kernel_headers//:3.6_kernel_headers_directory @kernel_headers//:4.14_kernel_headers @kernel_headers//:4.14_kernel_headers_directory))'
 
-          excluded_tests=()
           test_flags=()
           if [[ "${{ matrix.bazel_version }}" == "8.x" ]]; then
-            # The target-scoped C++ stdlib settings are supported on Bazel 9+ only.
-            excluded_tests+=(-//tests/cxxstdlib_settings/...)
             # Preparing remote inputs for 800 concurrent actions exhausts
             # Bazel 8's Java heap in the root test suite.
             test_flags+=(--jobs=100)
@@ -528,9 +525,7 @@ jobs:
             test \
             --config="$RBE_CONFIG" \
             "${test_flags[@]}" \
-            -- \
             //tests/... \
-            "${excluded_tests[@]}" \
             //tools/case_insensitive_vfs:cli_test \
             //tools/case_insensitive_vfs:test \
             //tools/def_file_generator:test
