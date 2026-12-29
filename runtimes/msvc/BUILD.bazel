@@ -7,6 +7,7 @@ package(default_visibility = ["//visibility:public"])
 # These archives do not select a CRT mode. Their directives may request other
 # support archives or SDK libraries, so expose the complete native closure.
 _MSVC_COMMON_SUPPORT_LIBRARIES = [
+    "delayimp.lib",
     "exe_initialize_mta.lib",
     "iso_stdio_wide_specifiers.lib",
     "legacy_stdio_definitions.lib",
