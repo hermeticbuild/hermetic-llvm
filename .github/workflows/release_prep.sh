@@ -23,8 +23,7 @@ bash "$SCRIPT_DIR/build_public_starlark_docs.sh" "$targets" "$docs"
 tar --create --auto-compress \
     --file "$GITHUB_WORKSPACE/${ARCHIVE%.tar.gz}.docs.tar.gz" \
     LICENSE \
-    --directory "$(bazel --output_base="$docs" info bazel-bin)" \
-    .
+    -C "$(bazel --output_base="$docs" info bazel-bin)" .
 
 cat << EOF
 ## Add to your \`MODULE.bazel\` file:
