@@ -21,6 +21,10 @@ bazel_dep(name = "libxml2", version = "2.15.3", repo_name = "llvm_libxml2")
 bazel_dep(name = "xz", version = "5.4.5.bcr.8", repo_name = "llvm_xz")
 bazel_dep(name = "mimalloc", version = "3.5.3")
 
+host_repo = use_repo_rule("@bazel_lib//lib:host_repo.bzl", "host_repo")
+
+host_repo(name = "bazel_lib_host")
+
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 # Switch back to bazel_dep once 1.2.0 reaches the BCR. Runtime transitions
