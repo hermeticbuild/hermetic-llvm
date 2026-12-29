@@ -76,3 +76,15 @@ both(
     name = "both",
     srcs = ["contract"],
 )
+
+filegroup(
+    name = "policies",
+    testonly = True,
+    srcs = [
+        "both",
+        "defaults",
+        "headers_only",
+        "libraries_only",
+    ],
+    tags = ["manual"],
+)

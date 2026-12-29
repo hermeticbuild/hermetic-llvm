@@ -297,10 +297,7 @@ jobs:
           bazel \
             --bazelrc=.bazelrc \
             build \
-            @llvm//tests/cxxstdlib_settings:defaults \
-            @llvm//tests/cxxstdlib_settings:headers_only \
-            @llvm//tests/cxxstdlib_settings:libraries_only \
-            @llvm//tests/cxxstdlib_settings:both
+            @llvm//tests/cxxstdlib_settings:policies
 
       # ASan, UBSan and libFuzzer are fully supported on macOS: run their e2e
       # tests (they execute locally — no remote executor is configured for
