@@ -2081,14 +2081,11 @@ _WINDOWS_MSVC_ARTIFACT_CONFIGS = [
         # including the debug ones, which may not be redistributed.
         binary = ":windows_msvc_behavior_mtd" if debug_crt else ":windows_msvc_behavior_mt",
         debug_crt = debug_crt,
-        tags = [
-            "manual",
-            "no-remote",
-        ],
+        tags = ["no-remote"],
         target_compatible_with = [
             "@platforms//cpu:" + cpu,
             "@platforms//os:windows",
-        ],
+        ] + _MSVC_TEST_COMPATIBLE,
         target_platform = platform,
     )
     for cpu, _ in (_WINDOWS_MSVC_CPUS if bazel_features.cc.supports_starlarkified_toolchains else [])
