@@ -1,7 +1,6 @@
-load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@llvm//:defs.bzl", "exec_test")
 load("@llvm//constraints/libc:libc_versions.bzl", "LIBCS")
 load("@llvm//platforms/distros/linux:constraints.bzl", "UBUNTU_20_04_CONSTRAINTS")
@@ -220,25 +219,9 @@ LONG_COMMAND_LINE_PLATFORMS = [
     for platform in LONG_COMMAND_LINE_PLATFORMS
 ]
 
-# Local runs need --//:test_msvc and both Microsoft license settings.
-bool_flag(
-    name = "test_msvc",
-    build_setting_default = False,
-    tags = ["manual"],
-)
-
-config_setting(
-    name = "msvc_tests_enabled",
-    flag_values = {"test_msvc": "true"},
-    tags = ["manual"],
-)
-
 build_test(
     name = "windows_msvc_cross_build_test",
-    target_compatible_with = select({
-        "msvc_tests_enabled": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }) if bazel_features.cc.supports_starlarkified_toolchains else ["@platforms//:incompatible"],
+    tags = ["manual"],
     targets = [
         ":main_windows_x86_64_msvc",
         ":main_windows_aarch64_msvc",

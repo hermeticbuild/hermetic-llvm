@@ -1,6 +1,5 @@
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_transition_filegroup")
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//:defs.bzl", "exec_test")
 load("@llvm//3rd_party/gcc:version.bzl", "DEFAULT_GCC_VERSION", "libstdcxx_constraint_value")
@@ -2059,24 +2058,6 @@ _COVERAGE_INSTRUMENTATION_TEST_COMPATIBLE = select({
 
 assert_msvc_tuple_features()
 
-# Local runs need --//:test_msvc and both Microsoft license settings.
-bool_flag(
-    name = "test_msvc",
-    build_setting_default = False,
-    tags = ["manual"],
-)
-
-config_setting(
-    name = "msvc_tests_enabled",
-    flag_values = {"test_msvc": "true"},
-    tags = ["manual"],
-)
-
-_MSVC_TEST_COMPATIBLE = select({
-    "msvc_tests_enabled": [],
-    "//conditions:default": ["@platforms//:incompatible"],
-}) if bazel_features.cc.supports_starlarkified_toolchains else ["@platforms//:incompatible"]
-
 _WINDOWS_MSVC_CPUS = [
     ("x86_64", "AMD64"),
     ("aarch64", "ARM64"),
@@ -2109,21 +2090,14 @@ _WINDOWS_MSVC_ARTIFACT_CONFIGS = [
     for cpu, machine in _WINDOWS_MSVC_CPUS
 ]
 
-[
-    windows_msvc_native_test(
-        name = "windows_msvc_" + cpu + "_" + stdlib + ("_debug" if debug_crt else "") + "_native_test",
-        # The static CRTs run without installing Microsoft runtime DLLs,
-        # including the debug ones, which may not be redistributed.
-        binary = ":windows_msvc_behavior_mtd" if debug_crt else ":windows_msvc_behavior_mt",
-        debug_crt = debug_crt,
-        tags = ["no-remote"],
-        target_compatible_with = [
-            "@platforms//cpu:" + cpu,
-            "@platforms//os:windows",
-        ] + _MSVC_TEST_COMPATIBLE,
-        target_platform = platform,
+_WINDOWS_MSVC_NATIVE_CONFIGS = [
+    (
+        "windows_msvc_" + cpu + "_" + stdlib + ("_debug" if debug_crt else "") + "_native_test",
+        cpu,
+        debug_crt,
+        platform,
     )
-    for cpu, _ in (_WINDOWS_MSVC_CPUS if bazel_features.cc.supports_starlarkified_toolchains else [])
+    for cpu, _ in _WINDOWS_MSVC_CPUS
     for debug_crt in [
         False,
         True,
@@ -2139,6 +2113,32 @@ _WINDOWS_MSVC_ARTIFACT_CONFIGS = [
         ),
     ]
 ]
+
+[
+    windows_msvc_native_test(
+        name = name,
+        # The static CRTs run without installing Microsoft runtime DLLs,
+        # including the debug ones, which may not be redistributed.
+        binary = ":windows_msvc_behavior_mtd" if debug_crt else ":windows_msvc_behavior_mt",
+        debug_crt = debug_crt,
+        tags = [
+            "manual",
+            "no-remote",
+        ],
+        target_compatible_with = [
+            "@platforms//cpu:" + cpu,
+            "@platforms//os:windows",
+        ] if bazel_features.cc.supports_starlarkified_toolchains else ["@platforms//:incompatible"],
+        target_platform = platform,
+    )
+    for name, cpu, debug_crt, platform in _WINDOWS_MSVC_NATIVE_CONFIGS
+]
+
+test_suite(
+    name = "windows_msvc_native_tests",
+    tags = ["manual"],
+    tests = [name for name, _, _, _ in _WINDOWS_MSVC_NATIVE_CONFIGS],
+)
 
 cc_library(
     name = "windows_msvc_crt_default_probe",
@@ -2313,7 +2313,8 @@ _WINDOWS_MSVC_MTD_ARTIFACTS = [
             "MACHINE": machine,
             "MSVC_STDLIB": stdlib,
         },
-        target_compatible_with = _MSVC_TEST_COMPATIBLE + select({
+        tags = ["manual"],
+        target_compatible_with = select({
             "@platforms//os:windows": ["@platforms//:incompatible"],
             "//conditions:default": [],
         }),

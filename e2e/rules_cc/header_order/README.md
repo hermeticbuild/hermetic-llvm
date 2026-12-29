@@ -1,10 +1,10 @@
 # Header search order checks
 
 From `e2e/rules_cc`, run a single comparison by label, for example
-`bazel test //header_order:search_c_macos_x86_64_test`. To check all platforms,
-run `bazel test //header_order:compile_checks //header_order:search_tests`
-with the [Microsoft license settings](../../../README.md#windows) for the MSVC
-fixtures. CI runs this command separately without path mapping.
+`bazel test //header_order:search_c_macos_x86_64_test`. The full CI set includes
+MSVC fixtures. Run `bazel test //header_order:compile_checks //header_order:search_tests`
+with the [Microsoft license settings](../../../README.md#windows) to include them.
+CI runs this command separately without path mapping.
 
 The compile fixtures check real headers and `#include_next` behavior. The
 `search_*_test` targets compare Clang's **effective** `-E -v` search list with
