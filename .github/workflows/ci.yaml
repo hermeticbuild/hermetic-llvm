@@ -473,6 +473,9 @@ jobs:
         os: [ubuntu-latest, ubuntu-24.04-arm]
         bazel_version: [8.x, 9.x]
         include:
+          # Preparing 800 remote actions in parallel exhausts Bazel 8's Java heap.
+          - bazel_version: 8.x
+            extra_flags: "--jobs=100"
           - os: ubuntu-latest
             bazel_version: last_rc
     runs-on: ${{ matrix.os }}
@@ -505,19 +508,12 @@ jobs:
       - name: bazel test //tests/...
         shell: bash
         run: |
-          test_flags=()
-          if [[ "${{ matrix.bazel_version }}" == "8.x" ]]; then
-            # Preparing remote inputs for 800 concurrent actions exhausts
-            # Bazel 8's Java heap in the root test suite.
-            test_flags+=(--jobs=100)
-          fi
-
           bazel \
             --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
             --bazelrc=.bazelrc \
             test \
             --config="$RBE_CONFIG" \
-            "${test_flags[@]}" \
+            ${{ matrix.extra_flags }} \
             //tests/...
 
       - name: Stop Bazel before saving repository cache
