@@ -188,8 +188,8 @@ cc_library(
     deps = ["@llvm-project//compiler-rt:sanitizers_interface_headers"],
 )
 
-# Windows CI builds these analysis tests until result-stub execution uses the
-# same execution platform as stub generation.
+# Windows CI uses --test_tag_filters=-analysis to build these tests without
+# running their result stubs on a different platform than generated them.
 thin_lto_features_test(
     name = "thin_lto_shared_backends_disabled_test",
     tags = ["analysis"],

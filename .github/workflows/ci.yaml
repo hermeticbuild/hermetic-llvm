@@ -237,11 +237,6 @@ jobs:
               --repository_cache= \
               --repo_contents_cache= \
               --jobs=100 \
-              //:thin_lto_shared_backends_disabled_test \
-              //:thin_lto_linkstatic_tests_shared_backends_test \
-              //:thin_lto_all_linkstatic_shared_backends_test \
-              //:fdo_optimize_test \
-              //:cs_fdo_optimize_test \
               //header_order:precedence \
               //header_order:libcxx_c_wrappers \
               @external_include_paths_test//:builtin_header_precedence
