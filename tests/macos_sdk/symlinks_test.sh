@@ -4,7 +4,9 @@ set -eu
 sysroot=$(readlink -f "$1")
 shift
 
-symlinks=$(find "$sysroot" -type l)
+# For a tar SDK, sysroot/BUILD.bazel is a symlink that the repository rule makes,
+# not one from the SDK.
+symlinks=$(cd "$sysroot" && find . -type l ! -path ./BUILD.bazel)
 if [ -n "$symlinks" ]; then
     echo "symlinks in the macOS SDK:" >&2
     echo "$symlinks" >&2
