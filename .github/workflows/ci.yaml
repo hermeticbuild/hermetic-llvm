@@ -138,12 +138,9 @@ jobs:
             --bazelrc=.bazelrc \
             test \
             --config="$RBE_CONFIG" \
-            --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1 \
-            --repo_env=BAZEL_WINDOWS_SDK_EULA=1 \
-            //header_order:all_precedence \
-            //header_order:all_libcxx_c_wrappers \
-            //header_order:all_external_builtin_precedence \
-            //header_order:search_tests
+            --config=msvc \
+            --config=header_order \
+            //header_order/...
 
       - name: bazel coverage e2e (lcov)
         if: matrix.folder == 'e2e/rules_cc' && matrix.bazel_version != '8.x'
@@ -283,6 +280,7 @@ jobs:
           bazel \
             --bazelrc=.bazelrc \
             test \
+            --config=header_order \
             //:main_default \
             //header_order:precedence \
             //header_order:libcxx_c_wrappers \
