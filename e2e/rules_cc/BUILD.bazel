@@ -89,10 +89,13 @@ _FISSION_TEST_COMPATIBLE = select({
 
 _ASAN_INTERNAL_SYMBOLIZER_SUPPORTED = bazel_features.cc.supports_starlarkified_toolchains
 
-_ASAN_LIBCXX_CONTAINER_OVERFLOW_TEST_COMPATIBLE = select({
-    "@platforms//os:linux": [],
+_SANITIZED_LIBCXX_COMPATIBLE = [
+    "@llvm//constraints/cxxstdlib:libcxx",
+    "@platforms//os:linux",
+] + select({
+    "@llvm//platforms/config:gnu": [],
     "//conditions:default": ["@platforms//:incompatible"],
-}) if _ASAN_INTERNAL_SYMBOLIZER_SUPPORTED else ["@platforms//:incompatible"]
+})
 
 config_setting(
     name = "windows_msvc_abi",
@@ -426,24 +429,28 @@ _DEFAULT_LIBSTDCXX_CONSTRAINT = "@llvm//constraints/cxxstdlib:" + libstdcxx_cons
     ]
 ]
 
+# These fixtures transition to linux_x86_64_libstdcxx. The caller's glibc
+# constraint does not describe the binary that the shell actually runs.
+_LIBSTDCXX_TEST_CONSTRAINTS = [
+    "@platforms//cpu:x86_64",
+    "@platforms//os:linux",
+]
+
 [
-    sh_test(
+    exec_test(
+        sh_test,
         name = "libstdcxx_runtime_{}_test".format(linkage),
         srcs = ["libstdcxx_runtime_test.sh"],
-        data = [
-            ":libstdcxx_runtime_{}_linux_x86_64".format(linkage),
-            "@llvm//tools:llvm-readelf",
-        ],
+        data = [":libstdcxx_runtime_{}_linux_x86_64".format(linkage)],
         env = {
             "BINARY": "$(rootpath :libstdcxx_runtime_{}_linux_x86_64)".format(linkage),
             "LINKAGE": linkage,
             "READELF": "$(rootpath @llvm//tools:llvm-readelf)",
         },
+        exec_compatible_with = _LIBSTDCXX_TEST_CONSTRAINTS,
         tags = ["manual"],
-        target_compatible_with = [
-            "@platforms//cpu:x86_64",
-            "@platforms//os:linux",
-        ],
+        target_compatible_with = _LIBSTDCXX_TEST_CONSTRAINTS,
+        tools = ["@llvm//tools:llvm-readelf"],
     )
     for linkage in [
         "static",
@@ -495,32 +502,24 @@ platform_transition_filegroup(
     for platform_name, _, _ in LIBSTDCXX_PLATFORMS
 ]
 
-sh_test(
+exec_test(
+    sh_test,
     name = "libstdcxx_main_dynamic_output_test",
     srcs = ["libstdcxx_main_dynamic_output_test.sh"],
     data = [":libstdcxx_main_dynamic_linux_x86_64"],
     env = {"BINARY": "$(rootpath :libstdcxx_main_dynamic_linux_x86_64)"},
-    target_compatible_with = select({
-        "@platforms//cpu:x86_64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }) + select({
-        "@platforms//os:linux": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    exec_compatible_with = _LIBSTDCXX_TEST_CONSTRAINTS,
+    target_compatible_with = _LIBSTDCXX_TEST_CONSTRAINTS,
 )
 
-sh_test(
+exec_test(
+    sh_test,
     name = "libstdcxx_main_dynamic_with_linkopts_output_test",
     srcs = ["libstdcxx_main_dynamic_output_test.sh"],
     data = [":libstdcxx_main_dynamic_with_linkopts_linux_x86_64"],
     env = {"BINARY": "$(rootpath :libstdcxx_main_dynamic_with_linkopts_linux_x86_64)"},
-    target_compatible_with = select({
-        "@platforms//cpu:x86_64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }) + select({
-        "@platforms//os:linux": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    exec_compatible_with = _LIBSTDCXX_TEST_CONSTRAINTS,
+    target_compatible_with = _LIBSTDCXX_TEST_CONSTRAINTS,
 )
 
 # dynamic linker + static runtime libs
@@ -1149,8 +1148,11 @@ msan_cc_test(
     srcs = ["msan_libcxx_test.cc"],
     copts = ["-O1"],
     linkstatic = True,
-    target_compatible_with = select({
-        "@platforms//os:linux": [],
+    # Linux targets in compiler-rt's ALL_MSAN_SUPPORTED_ARCH.
+    target_compatible_with = _SANITIZED_LIBCXX_COMPATIBLE + select({
+        "@platforms//cpu:aarch64": [],
+        "@platforms//cpu:s390x": [],
+        "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
 )
@@ -1329,7 +1331,7 @@ asan_cc_test(
     copts = ["-fno-exceptions"],
     linkopts = ["-Wl,--icf=none"],
     linkstatic = True,
-    target_compatible_with = _ASAN_LIBCXX_CONTAINER_OVERFLOW_TEST_COMPATIBLE,
+    target_compatible_with = _SANITIZED_LIBCXX_COMPATIBLE if _ASAN_INTERNAL_SYMBOLIZER_SUPPORTED else ["@platforms//:incompatible"],
 )
 
 sh_test(
@@ -1675,6 +1677,18 @@ profile_cc_binary(
     }),
 )
 
+config_setting(
+    name = "target_matches_host",
+    constraint_values = HOST_CONSTRAINTS,
+)
+
+# Bazel 8 can pick the compiler worker even if it cannot run the binary.
+# Keep native fuzzers local without changing the compiler worker.
+_FUZZER_EXEC_PROPERTIES = _SANITIZER_TEST_EXEC_PROPERTIES if bazel_features.toolchains.has_default_test_toolchain_type else select({
+    ":target_matches_host": {"test.no-remote": "1"},
+    "//conditions:default": {},
+})
+
 sh_test(
     name = "fuzzer_output_test",
     srcs = ["fuzzer_output_test.sh"],
@@ -1682,7 +1696,7 @@ sh_test(
     env = {
         "BINARY": "$(rootpath :fuzzer_main)",
     },
-    exec_properties = _SANITIZER_TEST_EXEC_PROPERTIES,
+    exec_properties = _FUZZER_EXEC_PROPERTIES,
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -1710,7 +1724,7 @@ sh_test(
         "EXPECT_NONZERO": "1",
         "INPUT_TEXT": "ASAN",
     },
-    exec_properties = _SANITIZER_TEST_EXEC_PROPERTIES,
+    exec_properties = _FUZZER_EXEC_PROPERTIES,
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -1738,7 +1752,7 @@ sh_test(
         "EXPECT_NONZERO": "0",
         "INPUT_TEXT": "UBSAN",
     },
-    exec_properties = _SANITIZER_TEST_EXEC_PROPERTIES,
+    exec_properties = _FUZZER_EXEC_PROPERTIES,
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
