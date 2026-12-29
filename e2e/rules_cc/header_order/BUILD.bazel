@@ -155,6 +155,13 @@ filegroup(
     tags = ["manual"],
 )
 
+# //... does not discover the external repository's native Windows check.
+filegroup(
+    name = "external_builtin_precedence",
+    srcs = ["@external_include_paths_test//:builtin_header_precedence"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
 # An external include directory must precede clang-cl's resource headers.
 _MSVC_PLATFORMS = [
     "windows_x86_64_msvc",

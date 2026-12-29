@@ -227,21 +227,6 @@ jobs:
             ${{ matrix.extra_flags }} \
             //...
 
-          if [[ "${{ matrix.folder }}" == "e2e/rules_cc" ]]; then
-            bazel \
-              --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
-              --bazelrc=.bazelrc \
-              --noexperimental_remote_repo_contents_cache \
-              build \
-              --config="$RBE_CONFIG" \
-              --repository_cache= \
-              --repo_contents_cache= \
-              --jobs=100 \
-              //header_order:precedence \
-              //header_order:libcxx_c_wrappers \
-              @external_include_paths_test//:builtin_header_precedence
-          fi
-
       - name: Check native Windows MSVC actions
         if: matrix.folder == 'e2e/rules_cc'
         working-directory: e2e/rules_cc
