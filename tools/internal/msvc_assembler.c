@@ -14,7 +14,7 @@
 #include <string.h>
 
 #ifdef _WIN32
-#include <process.h>
+#include "tools/internal/win_argv.h"
 #else
 #include <unistd.h>
 #endif
@@ -59,7 +59,7 @@ static char *concat(const char *prefix, const char *value) {
 
 static int run(char *const args[]) {
 #ifdef _WIN32
-  intptr_t status = _spawnv(_P_WAIT, args[0], (const char *const *)args);
+  intptr_t status = win_spawnv(_P_WAIT, args[0], (const char *const *)args);
   if (status == -1) {
     fprintf(stderr, "msvc-assembler: failed to execute %s: %s\n", args[0],
             strerror(errno));

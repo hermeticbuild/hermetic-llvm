@@ -5,7 +5,7 @@
 #include <string.h>
 
 #ifdef _WIN32
-#include <process.h>
+#include "tools/internal/win_argv.h"
 #else
 #include <unistd.h>
 #endif
@@ -24,7 +24,7 @@ int main(int argc, char **argv) {
     exit(2);
   }
   if (fclose(touched) != 0) {
-    fprintf(stderr, "header_parser: failed to close =%s: %s\n",
+    fprintf(stderr, "header_parser: failed to close %s: %s\n",
             path, strerror(errno));
     exit(2);
   }
@@ -37,7 +37,7 @@ int main(int argc, char **argv) {
 
   argv[0] = (char *)clang_path;
 #ifdef _WIN32
-  intptr_t status = _spawnv(_P_WAIT, clang_path, (const char *const *)argv);
+  intptr_t status = win_spawnv(_P_WAIT, clang_path, (const char *const *)argv);
   if (status == -1) {
     fprintf(stderr, "header_parser: failed to execute %s: %s\n",
             clang_path, strerror(errno));

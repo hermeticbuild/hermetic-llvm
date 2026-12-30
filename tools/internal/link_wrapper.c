@@ -10,7 +10,7 @@
 
 #ifdef _WIN32
 #include <io.h>
-#include <process.h>
+#include "tools/internal/win_argv.h"
 #else
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -19,12 +19,12 @@
 
 static int run_process(char *const args[]) {
 #ifdef _WIN32
-    int status = _spawnv(_P_WAIT, args[0], (const char *const *)args);
+    intptr_t status = win_spawnv(_P_WAIT, args[0], (const char *const *)args);
     if (status == -1) {
         fprintf(stderr, "link-wrapper: failed to execute %s: %s\n", args[0], strerror(errno));
         return 127;
     }
-    return status;
+    return (int)status;
 #else
     pid_t pid = fork();
     if (pid == -1) {
