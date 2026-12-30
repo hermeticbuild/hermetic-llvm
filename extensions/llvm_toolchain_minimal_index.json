@@ -1,15 +1,15 @@
 {
   "default_prebuilt_llvm_version": "23.1.8",
   "latest_by_llvm_version": {
-    "21.1.8": "llvm-21.1.8-13",
+    "21.1.8": "llvm-21.1.8-14",
     "22.1.6": "llvm-22.1.6-1",
     "22.1.7": "llvm-22.1.7-2",
-    "22.1.8": "llvm-22.1.8-5",
+    "22.1.8": "llvm-22.1.8-6",
     "23.1.0-rc1": "llvm-23.1.0-rc1-1",
     "23.1.0": "llvm-23.1.0-4",
     "23.1.2": "llvm-23.1.2-3",
     "23.1.6": "llvm-23.1.6-2",
-    "23.1.8": "llvm-23.1.8-1"
+    "23.1.8": "llvm-23.1.8-2"
   },
   "releases": {
     "llvm-21.1.8-10": {
@@ -751,6 +751,120 @@
       },
       "resource-dir": {
         "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/llvm-toolchain-minimal-23.1.8-resource-dir.tar.zst",
+        "sha256": "36f9e0084a8e9763b0f782c9861a47d8d308cc79f02180377113c776b8325c22"
+      }
+    },
+    "llvm-21.1.8-14": {
+      "darwin-amd64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-21.1.8-14/llvm-toolchain-minimal-21.1.8-darwin-amd64.tar.zst",
+        "sha256": "fad3ee0684b1ccabf6e05e88da6e58bebff788176f710b4fd78b51627559fdf5"
+      },
+      "darwin-arm64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-21.1.8-14/llvm-toolchain-minimal-21.1.8-darwin-arm64.tar.zst",
+        "sha256": "ffe071ba1399175d8222ef67b403c62339070efb0423e8460e4ac10bdeebd1e6"
+      },
+      "linux-amd64-musl": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-21.1.8-14/llvm-toolchain-minimal-21.1.8-linux-amd64-musl.tar.zst",
+        "sha256": "6c406ab87aefd16a6417e1924e8d5131e9153ab4a3d5535cfe340b752e0d15d7"
+      },
+      "linux-arm64-musl": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-21.1.8-14/llvm-toolchain-minimal-21.1.8-linux-arm64-musl.tar.zst",
+        "sha256": "e13a886177b015739ebdf2ae9e4785b61e5b40fd6bf05d57d596b20cd9097edf"
+      },
+      "windows-amd64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-21.1.8-14/llvm-toolchain-minimal-21.1.8-windows-amd64.tar.zst",
+        "sha256": "2b8ab5186865cf7c02ce76671b5d38dfdbe1994ecfae6c3b954933b8923a62d0"
+      },
+      "windows-arm64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-21.1.8-14/llvm-toolchain-minimal-21.1.8-windows-arm64.tar.zst",
+        "sha256": "dc2e5f588b93ec57188fafab48fd517f33e5106921db5a3582a800dc522349bb"
+      },
+      "windows-amd64-msvc": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-21.1.8-14/llvm-toolchain-minimal-21.1.8-windows-amd64-msvc.tar.zst",
+        "sha256": "01af28cb2ab640d8b35532a9f302dde0fa8acc4ca1173dedb0d699ac502d05b3"
+      },
+      "windows-arm64-msvc": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-21.1.8-14/llvm-toolchain-minimal-21.1.8-windows-arm64-msvc.tar.zst",
+        "sha256": "ea158fa196f1b407ef48da8a101b1bd571d513b054a81eed6015796f19321736"
+      },
+      "resource-dir": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-21.1.8-14/llvm-toolchain-minimal-21.1.8-resource-dir.tar.zst",
+        "sha256": "f866ca8136daa974eac07fac4539dcfbf228a04fc2f39adfdd51d611f43a1579"
+      }
+    },
+    "llvm-22.1.8-6": {
+      "darwin-amd64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-22.1.8-6/llvm-toolchain-minimal-22.1.8-darwin-amd64.tar.zst",
+        "sha256": "b1445a7e3d447a4cfe10fa7bed54da0d9f9737a4f4a9d33a26b5f3cbe97c7172"
+      },
+      "darwin-arm64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-22.1.8-6/llvm-toolchain-minimal-22.1.8-darwin-arm64.tar.zst",
+        "sha256": "026ab9e697ce5c0711c5920eafa7a53f3e39ffa79a061f37ba5915203c2543ff"
+      },
+      "linux-amd64-musl": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-22.1.8-6/llvm-toolchain-minimal-22.1.8-linux-amd64-musl.tar.zst",
+        "sha256": "69934801124eb398d0cffb208a9835cd8ce7c74f7320be0494345c0be54ef45b"
+      },
+      "linux-arm64-musl": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-22.1.8-6/llvm-toolchain-minimal-22.1.8-linux-arm64-musl.tar.zst",
+        "sha256": "3b4ae586b5ff488ef39acf2cbc2e0bce6cd4038d6159b7a1bc28a5b75d5929b4"
+      },
+      "windows-amd64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-22.1.8-6/llvm-toolchain-minimal-22.1.8-windows-amd64.tar.zst",
+        "sha256": "9b1b32ce865df3c579f7923db43d4de6d5095457bf38476beab904d98cc17c4f"
+      },
+      "windows-arm64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-22.1.8-6/llvm-toolchain-minimal-22.1.8-windows-arm64.tar.zst",
+        "sha256": "a76f02e60384704aa18ca83d548e61194c7c20e238d245fc746fb37c31f26dff"
+      },
+      "windows-amd64-msvc": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-22.1.8-6/llvm-toolchain-minimal-22.1.8-windows-amd64-msvc.tar.zst",
+        "sha256": "d8f925e861d1a26b9fa8ad2983d5a660e941d0b1ddb758e0f4b13af933571c16"
+      },
+      "windows-arm64-msvc": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-22.1.8-6/llvm-toolchain-minimal-22.1.8-windows-arm64-msvc.tar.zst",
+        "sha256": "021be12a1bc07048698b140df76bcedc9a46965db323e948f403e54ec534126b"
+      },
+      "resource-dir": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-22.1.8-6/llvm-toolchain-minimal-22.1.8-resource-dir.tar.zst",
+        "sha256": "1b6630d4309e4608d4722f988034867687291785dd424368bb4f567d5b3b0811"
+      }
+    },
+    "llvm-23.1.8-2": {
+      "darwin-amd64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-2/llvm-toolchain-minimal-23.1.8-darwin-amd64.tar.zst",
+        "sha256": "89ef741cef9c476e38d48eb28ad083e1cbcf326660a13a3a52b928b9a371bd1e"
+      },
+      "darwin-arm64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-2/llvm-toolchain-minimal-23.1.8-darwin-arm64.tar.zst",
+        "sha256": "f8b3190465f8bde41f7c969eebf4109cbbf9780eb5d798a3292bedfe09700766"
+      },
+      "linux-amd64-musl": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-2/llvm-toolchain-minimal-23.1.8-linux-amd64-musl.tar.zst",
+        "sha256": "ca32a06b207d1fc5b399c872662da54c38be5921ae1daebeef62a3f23aee1209"
+      },
+      "linux-arm64-musl": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-2/llvm-toolchain-minimal-23.1.8-linux-arm64-musl.tar.zst",
+        "sha256": "8d998d4aebde00ef29a45429abc8c651c0feb77f20403177643864cdf979d92c"
+      },
+      "windows-amd64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-2/llvm-toolchain-minimal-23.1.8-windows-amd64.tar.zst",
+        "sha256": "361360f2a37e26f288ea0ad88a36660536c5746619499b8c43e5e03a5c666f9f"
+      },
+      "windows-arm64": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-2/llvm-toolchain-minimal-23.1.8-windows-arm64.tar.zst",
+        "sha256": "bd3bad9f145b2f1f46f7ea4d45a5483652998a8f74a93d7a42d89c11349b71f9"
+      },
+      "windows-amd64-msvc": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-2/llvm-toolchain-minimal-23.1.8-windows-amd64-msvc.tar.zst",
+        "sha256": "23021cccb4541d31a02558712d3e4549e4cfb79d34babbac11182feb8fbc4e74"
+      },
+      "windows-arm64-msvc": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-2/llvm-toolchain-minimal-23.1.8-windows-arm64-msvc.tar.zst",
+        "sha256": "a924bb3850d73c95f844f4d9bfe18dd14195475a2ee726f8bc3ddbc0f5824f02"
+      },
+      "resource-dir": {
+        "url": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-2/llvm-toolchain-minimal-23.1.8-resource-dir.tar.zst",
         "sha256": "36f9e0084a8e9763b0f782c9861a47d8d308cc79f02180377113c776b8325c22"
       }
     }
