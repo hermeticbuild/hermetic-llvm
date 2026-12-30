@@ -24,7 +24,7 @@ The stage being produced and the compiler selected to produce it are distinct:
 | Output or work | Selected compiler | Purpose |
 | --- | --- | --- |
 | Stage 1 binaries | Downloaded Stage 0 compiler | Establish a compiler built from the current LLVM source. |
-| Stage 2 binaries | Source-built Stage 1 compiler | Produce a ThinLTO compiler with frontend instrumentation where supported. |
+| Stage 2 binaries | Source-built Stage 1 compiler | Produce a ThinLTO compiler with IR instrumentation where supported. |
 | FDO workloads | Instrumented Stage 2 compiler | Run compiler processes and collect the profile used for Stage 3. |
 | Stage 3 binaries | Source-built Stage 1 compiler, plus the merged profile where supported | Produce the final ThinLTO compiler, with FDO on supported targets. |
 | Normal final builds | Stage 3 compiler | Use the compiler that is packaged as the LLVM prebuilt. |
@@ -41,13 +41,12 @@ ThinLTO to exercise code generation. The C++ workload runs at `-O0 -g` and
 `-O2`.
 
 Only hosted training links pass `--threads=1` to LLD. This prevents lost
-counter updates during bitcode symbol checks while keeping Stage 2's default
-frontend counters. Profiles can still vary with thread scheduling.
+counter updates during bitcode symbol checks. Profiles can still vary with
+thread scheduling.
 
-The transition sets `--fdo_instrument=.` and
-`--//config:fdo_instrumentation=frontend` on the Stage 2 compiler binary.
-Each workload sets `LLVM_PROFILE_FILE` for that compiler process. All profiled
-prebuilts use frontend counters regardless of the caller's instrumentation mode.
+The bootstrap transition pins `--//config:fdo_instrumentation=ir` regardless
+of the caller's instrumentation mode. It sets `--fdo_instrument=.` for Stage 2
+where supported. Each workload sets `LLVM_PROFILE_FILE` for that compiler process.
 
 Linux compiler binaries selected by the bootstrap toolchains target musl,
 including Stage 2. Their explicit compiler platforms carry the musl constraint

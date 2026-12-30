@@ -40,7 +40,7 @@ def _bootstrap_transition_impl(settings, attr):
         "//command_line_option:features": _append_unique(features, _LLVM_TOOL_FEATURES + ["thin_lto"]) if source_backed else features,
         "//command_line_option:fdo_instrument": "." if fdo_instrumented else None,
         "//command_line_option:cs_fdo_instrument": None,
-        "//config:fdo_instrumentation": "frontend" if fdo_instrumented else "ir",
+        "//config:fdo_instrumentation": "ir",
         "//command_line_option:fdo_profile": fdo_profile,
         "@llvm-project//llvm:driver-tools": LLVM_TOOLS,
     }
