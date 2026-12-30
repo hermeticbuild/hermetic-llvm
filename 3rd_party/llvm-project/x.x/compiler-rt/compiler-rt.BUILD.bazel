@@ -64,13 +64,19 @@ filegroup(
 
 filegroup(
     name = "asan_ignorelist",
-    srcs = ["lib/asan/asan_ignorelist.txt"],
+    srcs = glob(
+        ["lib/*/asan_ignorelist.txt"],
+        allow_empty = False,
+    ),
     visibility = ["//visibility:public"],
 )
 
 filegroup(
     name = "msan_ignorelist",
-    srcs = ["lib/msan/msan_ignorelist.txt"],
+    srcs = glob(
+        ["lib/*/msan_ignorelist.txt"],
+        allow_empty = False,
+    ),
     visibility = ["//visibility:public"],
 )
 
@@ -1895,7 +1901,10 @@ filegroup(
 
 filegroup(
     name = "cfi_ignorelist",
-    srcs = ["lib/cfi/cfi_ignorelist.txt"],
+    srcs = glob(
+        ["lib/*/cfi_ignorelist.txt"],
+        allow_empty = False,
+    ),
     visibility = ["//visibility:public"],
 )
 
