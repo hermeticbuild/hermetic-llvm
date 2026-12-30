@@ -15,7 +15,7 @@ load(
     "weak_symbol_link_flags",
     "weak_symbols_in_sync_tests",
 )
-load("@llvm//constraints/libc:libc_versions.bzl", "LIBCS", "glibc_supported")
+load("@llvm//constraints/libc:libc_versions.bzl", "LIBCS", "default_libc", "glibc_supported")
 load("@llvm//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS")
 load("@llvm//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
 load("@llvm//toolchain/runtimes:cc_internal_symbolizer_object.bzl", "cc_internal_symbolizer_object")
@@ -1451,6 +1451,18 @@ _INTERNAL_SYMBOLIZER_CONSTRAINTS = [
     "@llvm//constraints/cxxstdlib:libcxx",
 ]
 
+# The symbolizer only calls glibc functions that newer versions still provide, so
+# the default glibc's build serves them too. musl and older versions need their own.
+_INTERNAL_SYMBOLIZER_OWN_LIBCS = [
+    (target_os, target_cpu, libc)
+    for target_os, target_cpu in LIBC_SUPPORTED_TARGETS
+    for libc in LIBCS[:LIBCS.index(default_libc(target_os, target_cpu))]
+    if not libc.startswith("gnu.") or glibc_supported(
+        target_cpu,
+        libc[4:],
+    )
+]
+
 # Bazel 9 cannot map dotted platform names: https://github.com/bazelbuild/bazel/issues/29314
 [
     platform(
@@ -1462,12 +1474,7 @@ _INTERNAL_SYMBOLIZER_CONSTRAINTS = [
         constraint_values = _INTERNAL_SYMBOLIZER_CONSTRAINTS,
         parents = ["@llvm//platforms:{}_{}_{}".format(target_os, target_cpu, libc)],
     )
-    for target_os, target_cpu in LIBC_SUPPORTED_TARGETS
-    for libc in LIBCS
-    if not libc.startswith("gnu.") or glibc_supported(
-        target_cpu,
-        libc[4:],
-    )
+    for target_os, target_cpu, libc in _INTERNAL_SYMBOLIZER_OWN_LIBCS
 ]
 
 [
@@ -1488,17 +1495,13 @@ _INTERNAL_SYMBOLIZER_PLATFORMS = {
         target_cpu,
         libc.replace(".", "_"),
     )
-    for target_os, target_cpu in LIBC_SUPPORTED_TARGETS
-    for libc in LIBCS
-    if not libc.startswith("gnu.") or glibc_supported(
-        target_cpu,
-        libc[4:],
-    )
+    for target_os, target_cpu, libc in _INTERNAL_SYMBOLIZER_OWN_LIBCS
 }
 
 _INTERNAL_SYMBOLIZER_PLATFORMS.update({
-    "@llvm//platforms/config:{}_{}_unconstrained".format(target_os, target_cpu): ":internal_symbolizer_{}_{}".format(target_os, target_cpu)
+    "@llvm//platforms/config:{}_{}_{}".format(target_os, target_cpu, libc): ":internal_symbolizer_{}_{}".format(target_os, target_cpu)
     for target_os, target_cpu in LIBC_SUPPORTED_TARGETS
+    for libc in ["unconstrained"] + LIBCS[LIBCS.index(default_libc(target_os, target_cpu)):]
 })
 
 _INTERNAL_SYMBOLIZER_COPTS = [
