@@ -1,6 +1,7 @@
 # Generates libstdc++'s linker version script from the same inputs and shell
 # recipe used by libstdc++-v3/src/Makefile.am. The selected base map comes from
 # GLIBCXX_ENABLE_SYMVERS in libstdc++-v3/acinclude.m4.
+# See 3rd_party/licenses/sources/gcc-src.txt.
 
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")

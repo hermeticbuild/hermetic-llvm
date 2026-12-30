@@ -2,6 +2,10 @@
 docs/*.md linguist-generated=true
 docs/llvm-head.md linguist-generated=false
 
+# Preserve upstream license texts verbatim, including trailing whitespace.
+3rd_party/licenses/**/*.txt -text -whitespace linguist-vendored
+3rd_party/licenses/sources/COPYING* -text -whitespace linguist-vendored
+
 docs/BUILD.bazel export-ignore
 docs/*.vm export-ignore
 gazelle export-ignore

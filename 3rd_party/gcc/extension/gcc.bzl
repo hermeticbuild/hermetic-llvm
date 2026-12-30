@@ -15,6 +15,11 @@ load(
 # libstdc++-v3/include/Makefile.am, libsupc++/Makefile.am, and
 # src/*/Makefile.am inputs.
 _GCC_ARCHIVE_INCLUDES = [
+    "COPYING",
+    "COPYING.LIB",
+    "COPYING.RUNTIME",
+    "COPYING3",
+    "COPYING3.LIB",
     "gcc/BASE-VER",
     "gcc/DATESTAMP",
     "gcc/ginclude/unwind-arm-common.h",

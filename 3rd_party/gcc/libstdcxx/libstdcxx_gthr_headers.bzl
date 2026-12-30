@@ -1,3 +1,5 @@
+# Recipe adapted from libstdc++-v3/include/Makefile.am for Bazel.
+# See 3rd_party/licenses/sources/gcc-include.txt.
 def _libstdcxx_gthr_headers_impl(ctx):
     gthr_h = ctx.actions.declare_file(ctx.attr.name + "/bits/gthr.h")
     gthr_single_h = ctx.actions.declare_file(ctx.attr.name + "/bits/gthr-single.h")

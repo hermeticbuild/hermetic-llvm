@@ -1,3 +1,5 @@
+# Recipe adapted from libstdc++-v3/include/Makefile.am for Bazel.
+# See 3rd_party/licenses/sources/gcc-include.txt.
 def _libstdcxx_largefile_config_header_impl(ctx):
     out = ctx.actions.declare_file(ctx.attr.name + "/bits/largefile-config.h")
     ctx.actions.run_shell(

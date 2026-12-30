@@ -52,6 +52,7 @@ int main() { return syscall(SYS_futex, (int *)0, FUTEX_WAKE, 1, 0, 0, 0); }
         ),
     ]
 
+# Adapted from GCC's config/iconv.m4. See 3rd_party/licenses/sources/gcc-iconv.txt.
 def am_iconv():
     return [
         link_check(

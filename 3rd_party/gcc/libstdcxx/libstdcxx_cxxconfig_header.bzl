@@ -1,3 +1,5 @@
+# Recipe adapted from libstdc++-v3/include/Makefile.am for Bazel.
+# See 3rd_party/licenses/sources/gcc-include.txt.
 def _libstdcxx_cxxconfig_header_impl(ctx):
     out = ctx.actions.declare_file(ctx.attr.name + "/bits/c++config.h")
     float128 = "define _GLIBCXX_USE_FLOAT128 1" if ctx.attr.enable_float128 else "undef _GLIBCXX_USE_FLOAT128"
