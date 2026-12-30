@@ -1,0 +1,9 @@
+load(":shared_abi_objects_test.bzl", "shared_abi_objects_test")
+
+shared_abi_objects_test(
+    name = "shared_abi_objects_test",
+    size = "small",
+    archive = "@gcc//:libsupcxx.static",
+    shared = "@gcc//:libstdcxx.shared",
+    target_compatible_with = ["@platforms//os:linux"],
+)

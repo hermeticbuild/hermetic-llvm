@@ -44,6 +44,7 @@ load(
     "libstdcxx_use_cxx11_abi",
     "libstdcxx_use_dual_abi",
 )
+load("@llvm//toolchain/runtimes:cc_runtime_library.bzl", "cc_runtime_stage0_library")
 load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_shared_library")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_static_library")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -995,7 +996,9 @@ std::type_info::__equal (const std::type_info& arg) const _GLIBCXX_NOEXCEPT
     template = "libstdc++-v3/libsupc++/tinfo.cc",
 )
 
-cc_library(
+# Share these ABI support objects between
+# libsupc++.a and the stage-1 link of libstdc++.so.
+cc_runtime_stage0_library(
     name = "libsupcxx_objects",
     srcs = [":libsupcxx_sources"],
     hdrs = [
@@ -1011,14 +1014,14 @@ cc_library(
     ],
 )
 
-cc_library(
+cc_runtime_stage0_library(
     name = "libsupcxx_atomicity",
     srcs = [":libsupcxx_atomicity_cc"],
     copts = LIBSTDCXX_BUILD_COPTS + ["-fwrapv"],
     implementation_deps = LIBSTDCXX_BUILD_HEADER_DEPS,
 )
 
-cc_library(
+cc_runtime_stage0_library(
     name = "libsupcxx_demangle",
     srcs = ["libiberty/cp-demangle.c"],
     hdrs = [
