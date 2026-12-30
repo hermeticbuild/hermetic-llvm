@@ -4,7 +4,7 @@ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@llvm//:directory.bzl", "files_directory")
 load("@llvm//:sh_script.bzl", "sh_script")
 load("@llvm//3rd_party/llvm-project/x.x/compiler-rt:filter_builtin_sources.bzl", "filter_builtin_sources")
-load("@llvm//3rd_party/llvm-project/x.x/compiler-rt:targets.bzl", "atomic_helper_cc_library")
+load("@llvm//3rd_party/llvm-project/x.x/compiler-rt:targets.bzl", "aarch64_atomic_helpers")
 load(
     "@llvm//3rd_party/llvm-project/x.x/compiler-rt:weak_symbols.bzl",
     "ASAN_WEAK_SYMBOLS",
@@ -514,42 +514,7 @@ filter_builtin_sources(
     ],
 )
 
-builtins_aarch64_atomic_deps = [
-    atomic_helper_cc_library(
-        name = "builtins_atomic_helper_{}_{}_{}".format(pat, size, model),
-        size = size,
-        model = model,
-        pat = pat,
-    )
-    for pat in [
-        "cas",
-        "swp",
-        "ldadd",
-        "ldclr",
-        "ldeor",
-        "ldset",
-    ]
-    for size in [
-        1,
-        2,
-        4,
-        8,
-        16,
-    ]
-    for model in [
-        1,
-        2,
-        3,
-        4,
-        5,
-    ]
-    if pat == "cas" or size != 16
-]
-
-cc_library(
-    name = "builtins_aarch64_atomic",
-    deps = builtins_aarch64_atomic_deps,
-)
+aarch64_atomic_helpers(name = "builtins_aarch64_atomic")
 
 # ELF control-flow protection marks (x86_64 IBT+SHSTK, aarch64 BTI+PAC-RET).
 # The builtins and CRT objects link into every consumer binary, and linkers
