@@ -332,6 +332,7 @@ bzl_library(
     visibility = ["//visibility:public"],
     deps = [
         ":fdo",
+        "@llvm//toolchain/runtimes:with_cfg_runtimes_common",
         "@rules_cc//cc:action_names_bzl",
         "@rules_cc//cc:find_cc_toolchain_bzl",
         "@rules_cc//cc/common",
