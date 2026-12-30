@@ -1,4 +1,8 @@
-load("//toolchain/runtimes:cc_runtime_binary.bzl", "cc_runtime_stage1_hosted_binary")
+load(
+    "//toolchain/runtimes:cc_runtime_binary.bzl",
+    "cc_runtime_stage1_hosted_binary",
+    "cc_runtime_stage1_hosted_binary_without_msvc_assembler",
+)
 
 cc_runtime_stage1_hosted_binary(
     name = "header-parser",
@@ -6,9 +10,27 @@ cc_runtime_stage1_hosted_binary(
     visibility = ["//visibility:public"],
 )
 
+# Only disable use_msvc_assembler when msvc-assembler itself targets MSVC;
+# other execution platforms ignore the flag and must stay in the shared
+# stage1_hosted configuration to avoid duplicate runtime builds.
 cc_runtime_stage1_hosted_binary(
-    name = "msvc-assembler",
+    name = "msvc-assembler-default",
     srcs = ["msvc_assembler.c"],
+    visibility = ["//tools/internal:__pkg__"],
+)
+
+cc_runtime_stage1_hosted_binary_without_msvc_assembler(
+    name = "msvc-assembler-msvc",
+    srcs = ["msvc_assembler.c"],
+    visibility = ["//tools/internal:__pkg__"],
+)
+
+alias(
+    name = "msvc-assembler",
+    actual = select({
+        "//constraints/windows/abi:msvc": ":msvc-assembler-msvc",
+        "//conditions:default": ":msvc-assembler-default",
+    }),
     visibility = ["//visibility:public"],
 )
 
