@@ -256,12 +256,17 @@ def config_settings():
         name = "fdo_instrumentation",
         build_setting_default = "ir",
         scope = "target",
-        values = ["frontend", "ir"],
+        values = ["frontend", "ir", "ir_temporal"],
     )
     native.config_setting(
         name = "fdo_instrumentation_frontend",
         flag_values = {":fdo_instrumentation": "frontend"},
         visibility = ["//toolchain/args:__pkg__"],
+    )
+    native.config_setting(
+        name = "fdo_instrumentation_ir_temporal",
+        flag_values = {":fdo_instrumentation": "ir_temporal"},
+        visibility = ["//toolchain/features:__pkg__"],
     )
 
     # This config setting matches when --fdo_instrument or --cs_fdo_instrument

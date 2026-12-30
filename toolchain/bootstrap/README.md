@@ -24,7 +24,7 @@ The stage being produced and the compiler selected to produce it are distinct:
 | Output or work | Selected compiler | Purpose |
 | --- | --- | --- |
 | Stage 1 binaries | Downloaded Stage 0 compiler | Establish a compiler built from the current LLVM source. |
-| Stage 2 binaries | Source-built Stage 1 compiler | Produce a ThinLTO compiler with frontend instrumentation where supported. |
+| Stage 2 binaries | Source-built Stage 1 compiler | Produce a ThinLTO compiler with IR instrumentation where supported. |
 | FDO workloads | Instrumented Stage 2 compiler | Run compiler processes and collect the profile used for Stage 3. |
 | Stage 3 binaries | Source-built Stage 1 compiler, plus the merged profile where supported | Produce the final ThinLTO compiler, with FDO on supported targets. |
 | Normal final builds | Stage 3 compiler | Use the compiler that is packaged as the LLVM prebuilt. |
@@ -35,17 +35,25 @@ Stage 1 for both the instrumented Stage 2 and source-backed Stage 3 builds.
 The `bootstrap_stage` build setting selects the matching source-built toolchain
 registration declared by `declare_toolchains.bzl`.
 
-The transition sets `--fdo_instrument=.` and
-`--//config:fdo_instrumentation=frontend` on the Stage 2 compiler binary.
-Each workload sets `LLVM_PROFILE_FILE` for that compiler process. All profiled
-prebuilts use frontend counters regardless of the caller's instrumentation mode.
+Only the zstd workload compiles and links with ThinLTO. The freestanding C
+and LLVM Support C++ workloads compile without linking, so they disable
+ThinLTO to exercise code generation. The C++ workload runs at `-O0 -g` and
+`-O2`.
+
+Only hosted training links pass `--threads=1` to LLD. This prevents lost
+counter updates during bitcode symbol checks. Profiles can still vary with
+thread scheduling.
+
+The bootstrap transition pins `--//config:fdo_instrumentation=ir` regardless
+of the caller's instrumentation mode. It sets `--fdo_instrument=.` for Stage 2
+where supported. Each workload sets `LLVM_PROFILE_FILE` for that compiler process.
 
 Linux compiler binaries selected by the bootstrap toolchains target musl,
 including Stage 2. Their explicit compiler platforms carry the musl constraint
 so the bootstrap transition does not fall back to glibc. `--config=remote`
-uses the host-architecture glibc execution platform. Pass `--config=release`
-after `--config=remote`, as the release scripts do, to override it with the
-x86_64 and aarch64 musl execution platforms.
+prefers x86_64 glibc workers on every host. `--config=remote_arm64` prefers
+aarch64 glibc workers. Pass `--config=release` after the remote configuration,
+as the release scripts do, to select only the x86_64 and aarch64 musl workers.
 
 Windows MSVC Stage 3 binaries use ThinLTO but do not use FDO. Profile generation
 runs the instrumented compiler process, not the target program it emits. The
@@ -83,3 +91,25 @@ being compiled.
 `//toolchain/bootstrap/stage2:<tool>` builds the stage2 variant.
 `//toolchain/bootstrap/stage3:<tool>` builds the stage3 variant.
 `//prebuilt/llvm:all` packages `//toolchain/bootstrap/stage3:llvm`.
+
+## Verify LLVM HEAD
+
+Run [Verify LLVM HEAD](https://github.com/hermeticbuild/hermetic-llvm/actions/workflows/llvm-head.yml)
+on `main` to build the latest upstream LLVM commit without creating a release.
+To reproduce a failure, pass the full LLVM commit SHA from the run summary.
+
+```sh
+gh workflow run llvm-head.yml --ref main
+gh workflow run llvm-head.yml --ref main -f llvm_commit=e019e7d7e5bcc7280b54cfc90c5f24501b9f80d6
+```
+
+This workflow also runs every Monday at 04:17 UTC. It uses `llvm.from_archive`
+with the default patches and builds `//prebuilt/llvm:all` through Stage 3.
+Download `llvm-head-<commit>` from the run's **Artifacts** section for 14 days
+after a successful build. It contains the platform archives, Clang's resource
+directory archive and `SHA256.txt`.
+
+The separate **LLVM Prebuilt Release** workflow can publish on manual runs.
+
+A weekly failure opens an issue assigned to @cerisier. Further failures
+add run links to the open issue. Close it once the build is green again.

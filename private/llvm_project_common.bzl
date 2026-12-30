@@ -1,6 +1,16 @@
 LLVM_PROJECT_OVERLAY = "utils/bazel/llvm-project-overlay"
 
+BOLT_RUNTIME_BUILD = Label("//3rd_party/llvm-project/x.x/bolt:runtime.BUILD.bazel")
+
 _MAX_OVERLAY_DIRECTORIES = 1000000
+
+def add_bolt_runtime(rctx):
+    # A Git or local override may already supply its own runtime package.
+    if not rctx.path("bolt/runtime/instr.cpp").exists:
+        return
+    if rctx.path("bolt/runtime/BUILD.bazel").exists or rctx.path("bolt/runtime/BUILD").exists:
+        return
+    rctx.file("bolt/runtime/BUILD.bazel", rctx.read(BOLT_RUNTIME_BUILD), executable = False)
 
 def default_source_excludes():
     excludes = [
@@ -66,9 +76,12 @@ def _extract_cmake_settings(rctx, path):
 
     return settings
 
+def llvm_version_settings(rctx):
+    return _extract_cmake_settings(rctx, "cmake/Modules/LLVMVersion.cmake")
+
 def _write_llvm_vars(rctx):
     settings = _extract_cmake_settings(rctx, "llvm/CMakeLists.txt")
-    version_settings = _extract_cmake_settings(rctx, "cmake/Modules/LLVMVersion.cmake")
+    version_settings = llvm_version_settings(rctx)
     settings.update({key: value for key, value in version_settings.items() if value != None})
     settings["LLVM_VERSION_SUFFIX"] = settings["LLVM_VERSION_SUFFIX"] or ""
     settings["LLVM_VERSION"] = "{}.{}.{}".format(

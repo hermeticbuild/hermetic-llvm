@@ -1007,6 +1007,28 @@ SANITIZER_COMMON_LINK_FLAGS = [
     "-Wl,-z,text",
 ]
 
+# ASAN_DYNAMIC_LIBS and UBSAN_DYNAMIC_LIBS in compiler-rt/lib/{asan,ubsan}.
+# Our shared LSan also uses sanitizer_common and the internal symbolizer.
+# Search libc first, then keep only the extra DSOs this build needs. For
+# example, clock_gettime no longer needs librt on glibc 2.17 and later.
+_SANITIZER_LINUX_LINK_FLAGS = select({
+    "@llvm//platforms/config:gnu": [
+        "-L$(execpath @llvm//runtimes/glibc:glibc_library_search_directory)",
+        "-lc",
+        "-Wl,--push-state,--as-needed",
+        "-ldl",
+        "-lrt",
+        "-lm",
+        "-lpthread",
+        "-Wl,--pop-state",
+    ],
+    "@llvm//platforms/config:musl": [
+        "-L$(execpath @llvm//runtimes/musl:musl_library_search_directory)",
+        "-lc",
+    ],
+    "//conditions:default": [],
+})
+
 # From DARWIN_COMMON_LINK_FLAGS in compiler-rt/cmake/config-ix.cmake. The
 # runtime toolchain passes -nostdlib++, so name the SDK libraries directly.
 DARWIN_COMMON_LINK_FLAGS = [
@@ -1111,6 +1133,7 @@ filegroup(
 SANITIZER_SYMBOLIZER_SOURCES = [
     "sanitizer_allocator_report.cpp",
     "sanitizer_chained_origin_depot.cpp",
+] + (["sanitizer_report_receiver.cpp"] if int(LLVM_VERSION_MAJOR) >= 24 else []) + [
     "sanitizer_stack_store.cpp",
     "sanitizer_stackdepot.cpp",
     "sanitizer_stacktrace.cpp",
@@ -1258,7 +1281,12 @@ SANITIZER_IMPL_HEADERS = [
     "sanitizer_glibc_version.h",
     "sanitizer_thread_history.h",
     "sanitizer_solaris.h",
-]
+] + ([
+    # sanitizer_procmaps.h includes this on Linux and macOS too.
+    "sanitizer_aix.h",
+    "sanitizer_mem_inline.h",
+    "sanitizer_report_receiver.h",
+] if int(LLVM_VERSION_MAJOR) >= 24 else [])
 
 filegroup(
     name = "sanitizer_impl_headers_sources",
@@ -1540,7 +1568,13 @@ cc_internal_symbolizer_object(
     name = "sanitizer_common_symbolizer_internal_object",
     out = "sanitizer_common_symbolizer_internal.o",
     copts = _INTERNAL_SYMBOLIZER_COPTS,
-    cxxopts = _INTERNAL_SYMBOLIZER_CXXOPTS,
+    # This link only merges bitcode. Its private libc++ and libc++abi
+    # cannot request system libraries before a target sysroot is available.
+    cxxopts = _INTERNAL_SYMBOLIZER_CXXOPTS + [
+        "-U_LIBCPP_LINK_PTHREAD_LIB",
+        "-U_LIBCPP_LINK_RT_LIB",
+        "-U_LIBCXXABI_LINK_PTHREAD_LIB",
+    ],
     global_symbols = _INTERNAL_SYMBOLIZER_API,
     libcxx = "@llvm-project//libcxx:libcxx",
     libcxxabi = "@llvm-project//libcxxabi:libcxxabi",
@@ -1665,7 +1699,7 @@ UBSAN_HEADERS = [
     "ubsan_signals_standalone.h",
     "ubsan_type_hash.h",
     "ubsan_value.h",
-]
+] + (["ubsan_handlers_internal.h"] if int(LLVM_VERSION_MAJOR) >= 24 else [])
 
 filegroup(
     name = "ubsan_headers",
@@ -1819,17 +1853,7 @@ cc_runtime_stage0_shared_library(
         "@platforms//os:macos": "libclang_rt.ubsan_osx_dynamic.dylib",
         "//conditions:default": "libubsan_standalone.shared.so",
     }),
-    user_link_flags = select({
-        "@llvm//platforms/config:gnu": [
-            "-L$(execpath @llvm//runtimes/glibc:glibc_library_search_directory)",
-            "-lc",
-        ],
-        "@llvm//platforms/config:musl": [
-            "-L$(execpath @llvm//runtimes/musl:musl_library_search_directory)",
-            "-lc",
-        ],
-        "//conditions:default": [],
-    }) + select({
+    user_link_flags = _SANITIZER_LINUX_LINK_FLAGS + select({
         "@platforms//os:macos": DARWIN_COMMON_LINK_FLAGS + [
             "-Wl,-install_name,@rpath/libclang_rt.ubsan_osx_dynamic.dylib",
         ] + weak_symbol_link_flags([
@@ -2831,17 +2855,7 @@ cc_runtime_stage0_shared_library(
         "@platforms//os:macos": "libclang_rt.lsan_osx_dynamic.dylib",
         "//conditions:default": "liblsan.shared.so",
     }),
-    user_link_flags = select({
-        "@llvm//platforms/config:gnu": [
-            "-L$(execpath @llvm//runtimes/glibc:glibc_library_search_directory)",
-            "-lc",
-        ],
-        "@llvm//platforms/config:musl": [
-            "-L$(execpath @llvm//runtimes/musl:musl_library_search_directory)",
-            "-lc",
-        ],
-        "//conditions:default": [],
-    }) + select({
+    user_link_flags = _SANITIZER_LINUX_LINK_FLAGS + select({
         "@platforms//os:macos": DARWIN_COMMON_LINK_FLAGS + [
             "-Wl,-install_name,@rpath/libclang_rt.lsan_osx_dynamic.dylib",
         ] + weak_symbol_link_flags([
@@ -3572,17 +3586,7 @@ cc_runtime_stage0_shared_library(
         "@platforms//os:macos": "libclang_rt.asan_osx_dynamic.dylib",
         "//conditions:default": "libasan.shared.so",
     }),
-    user_link_flags = select({
-        "@llvm//platforms/config:gnu": [
-            "-L$(execpath @llvm//runtimes/glibc:glibc_library_search_directory)",
-            "-lc",
-        ],
-        "@llvm//platforms/config:musl": [
-            "-L$(execpath @llvm//runtimes/musl:musl_library_search_directory)",
-            "-lc",
-        ],
-        "//conditions:default": [],
-    }) + select({
+    user_link_flags = _SANITIZER_LINUX_LINK_FLAGS + select({
         # Darwin: the asan runtime is a dylib loaded via @rpath (the Clang
         # driver adds -rpath at link time), built against the SDK libc++.
         # See lib/asan/CMakeLists.txt (APPLE branch) and DARWIN_COMMON_LINK_FLAGS

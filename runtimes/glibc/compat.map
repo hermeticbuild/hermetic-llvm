@@ -1,0 +1,4 @@
+/* Hide the generator's backing labels for older .symver definitions. */
+{
+  local: *_GLIBC_*;
+};

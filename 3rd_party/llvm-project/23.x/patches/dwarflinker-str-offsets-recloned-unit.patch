@@ -1,0 +1,15 @@
+Backport of llvm/llvm-project@0a8663b1a ([DWARFLinker][Determinism] Clear the string offsets map of a unit that is cloned again (#240432)),
+which makes dsymutil's output deterministic. LLVM 24 has it.
+
+diff --git a/llvm/lib/DWARFLinker/Parallel/DWARFLinkerCompileUnit.cpp b/llvm/lib/DWARFLinker/Parallel/DWARFLinkerCompileUnit.cpp
+index 7953ed5ed99d..59a67faaf6d1 100644
+--- a/llvm/lib/DWARFLinker/Parallel/DWARFLinkerCompileUnit.cpp
++++ b/llvm/lib/DWARFLinker/Parallel/DWARFLinkerCompileUnit.cpp
+@@ -97,6 +97,7 @@ void CompileUnit::maybeResetToLoadedStage() {
+   Abbreviations.clear();
+   OutUnitDIE = nullptr;
+   DebugAddrIndexMap.clear();
++  DebugStringIndexMap.clear();
+   StmtSeqListAttributes.clear();
+ 
+   llvm::fill(OutDieOffsetArray, 0);

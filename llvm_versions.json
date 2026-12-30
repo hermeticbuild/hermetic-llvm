@@ -54,5 +54,9 @@
   "23.1.6": {
     "url": "https://github.com/hermeticbuild/llvm-redist/releases/download/llvmorg-23.1.6-r1/llvm-project-23.1.6.src.tar.zst",
     "sha256": "c3e2bef93d81acddd3b0bb3a94bfc8b94f4ec03e0af3a82d66a2b21970ef7244"
+  },
+  "23.1.8": {
+    "url": "https://github.com/hermeticbuild/llvm-redist/releases/download/llvmorg-23.1.8-r1/llvm-project-23.1.8.src.tar.zst",
+    "sha256": "f9e10ffc4fa8ef620094085a6d9e6c63749726ce5e6b7e343d4819b3ad3df04c"
   }
 }

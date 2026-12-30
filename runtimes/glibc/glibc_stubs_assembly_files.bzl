@@ -1,4 +1,5 @@
 load("//constraints/libc:libc_versions.bzl", "glibc_supported")
+load(":glibc_compat.bzl", "has_merged_pthread_dl")
 
 def _generate_glibc_stubs(ctx, target, directory):
     version_script = ctx.actions.declare_file(directory + "/all.map")
@@ -34,13 +35,13 @@ def _generate_glibc_stubs(ctx, target, directory):
 def _glibc_stubs_impl(ctx):
     target = ctx.attr.target
     arch = target.split("-")[0]
-    _, major, minor = target.rsplit(".", 2)
-    if not glibc_supported(arch, major + "." + minor):
+    prefix, major, minor = target.rsplit(".", 2)
+    version = major + "." + minor
+    if not glibc_supported(arch, version):
         fail("RISC-V requires glibc >= 2.27; requested {}".format(target))
     version_script, assembly_outputs = _generate_glibc_stubs(ctx, target, "build")
 
-    prefix, major, minor = target.rsplit(".", 2)
-    if int(major) > 2 or (int(major) == 2 and int(minor) >= 34):
+    if has_merged_pthread_dl(version):
         _, compatibility_outputs = _generate_glibc_stubs(ctx, prefix + ".2.33", "build/compat")
         for library in ["dl", "pthread", "rt", "util"]:
             assembly_outputs[library] = compatibility_outputs[library]

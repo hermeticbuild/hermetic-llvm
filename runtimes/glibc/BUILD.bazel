@@ -1,7 +1,10 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("//runtimes:defs.bzl", "stub_library")
 load("//toolchain:selects.bzl", "platform_extra_binary")
+load(":glibc_compat.bzl", "select_merged_pthread_dl")
 load(":glibc_dynamic_linker.bzl", "glibc_dynamic_linker", "glibc_dynamic_linker_as_needed", "glibc_dynamic_linker_soname_flags")
 load(":glibc_linker_script.bzl", "make_glibc_linker_script")
 load(":glibc_shared_library.bzl", "make_glibc_shared_library")
@@ -56,6 +59,38 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# glibc 2.34 moved pthread and dl into libc. Keep the 2.33 DSOs for
+# consumers naming them directly, but make ordinary -l lookups find the
+# same empty archives that glibc installs.
+_MERGED_LIBS = ("pthread", "dl")
+
+stub_library(name = "pthread")
+
+stub_library(name = "dl")
+
+# The generator omits old pthread and dl symbol versions from libc.
+# Import them as non-default versions (@) for old references only.
+# Where libc already defines a symbol (e.g. open), its definition wins.
+_COMPAT_SUBSTITUTIONS = {
+    ".globl ": ".weak ",
+    # buildifier: disable=canonical-repository
+    "@@GLIBC_": "@GLIBC_",
+}
+
+expand_template(
+    name = "pthread_compat",
+    out = "compat/pthread.s",
+    substitutions = _COMPAT_SUBSTITUTIONS,
+    template = ":libpthread.s",
+)
+
+expand_template(
+    name = "dl_compat",
+    out = "compat/dl.s",
+    substitutions = _COMPAT_SUBSTITUTIONS,
+    template = ":libdl.s",
+)
+
 # Make one cc_shared_library target per lib, using the assembly file
 LIBS = [
     make_glibc_shared_library(
@@ -71,7 +106,7 @@ LIBS = [
 ] + [
     make_glibc_shared_library(
         name = "libc_shared_library",
-        srcs = [":libc.s"],
+        srcs = [":libc.s"] + select_merged_pthread_dl([lib + "_compat" for lib in _MERGED_LIBS]),
         extra_link_flags = [
             # _IO_stdin_used is defined as a global symbol in .rodata
             # and needs to be relocated at runtime with values from the CRTs.
@@ -83,21 +118,19 @@ LIBS = [
     ),
 ]
 
-# The below creates linker scripts with the names that the linker wants
-# (libc.so, libdl.so) which redirect to libc.so.6, libdl.so.2, etc.
-LINKER_SCRIPTS = [
-    make_glibc_linker_script(
+# Preserve the input order from glibc's Makerules.
+_LIBC_INPUTS = ["libc_nonshared.a"] + glibc_dynamic_linker_as_needed()
+
+LINKER_SCRIPTS = {
+    lib: make_glibc_linker_script(
         name = "lib%s_linker_script" % lib,
-        additional_linker_inputs = [
-            # we make it available in the search directory sibling to the libc.so
-            "libc_nonshared.a",
-        ] + glibc_dynamic_linker_as_needed() if lib == "c" else [],
+        additional_linker_inputs = _LIBC_INPUTS if lib == "c" else [],
         lib_name = lib,
         lib_version = version,
     )
     for (lib, version) in LIBC_SO_VERSIONS.items()
     if lib != "ld"
-]
+}
 
 copy_file(
     name = "glibc_libc_nonshared.static",
@@ -106,17 +139,16 @@ copy_file(
     allow_symlink = True,
 )
 
-# In newer versions of glibc various libs such as libm, librt are
-# normally included in libc and not available as separate libraries.
-#
-# But in the way we handle generating libc stubs, we chose to generate
-# empty libs for those that have been removed so that we do not have to
-# handle varying inclusions.
 copy_to_directory(
     name = "glibc_library_search_directory",
-    srcs = LIBS + LINKER_SCRIPTS + [
-        "libc_nonshared.a",
-    ],
+    srcs = LIBS + ["libc_nonshared.a"] + [
+        script
+        for lib, script in LINKER_SCRIPTS.items()
+        if lib not in _MERGED_LIBS
+    ] + select_merged_pthread_dl(
+        merged = list(_MERGED_LIBS),
+        separate = [LINKER_SCRIPTS[lib] for lib in _MERGED_LIBS],
+    ),
     visibility = ["//visibility:public"],
 )
 
@@ -138,6 +170,14 @@ alias(
     visibility = ["//visibility:public"],
 )
 
+# Match the private visibility of glibc_compat.bzl.
+# keep
+bzl_library(
+    name = "glibc_compat",
+    srcs = ["glibc_compat.bzl"],
+    deps = ["//constraints/libc:libc_versions"],
+)
+
 bzl_library(
     name = "glibc_linker_script",
     srcs = ["glibc_linker_script.bzl"],
@@ -150,6 +190,7 @@ bzl_library(
     srcs = ["glibc_shared_library.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        ":glibc_compat",
         "//toolchain/runtimes:cc_runtime_shared_library",
         "@rules_cc//cc:core_rules",
     ],
@@ -169,7 +210,10 @@ bzl_library(
     name = "glibc_stubs_assembly_files",
     srcs = ["glibc_stubs_assembly_files.bzl"],
     visibility = ["//visibility:public"],
-    deps = ["//constraints/libc:libc_versions"],
+    deps = [
+        ":glibc_compat",
+        "//constraints/libc:libc_versions",
+    ],
 )
 
 bzl_library(

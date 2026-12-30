@@ -301,6 +301,20 @@ opt_binary, _opt_binary_internal = with_cfg(cc_binary).set(
     "opt",
 ).build()
 
+glibc_2_17_cc_test, _glibc_2_17_cc_test_internal = with_cfg(cc_test).set(
+    "platforms",
+    _GLIBC_2_17_PLATFORM,
+).build()
+
+musl_cc_test, _musl_cc_test_internal = with_cfg(cc_test).set(
+    "platforms",
+    select({
+        "@platforms//cpu:aarch64": [Label("@llvm//platforms:linux_aarch64_musl")],
+        "@platforms//cpu:x86_64": [Label("@llvm//platforms:linux_x86_64_musl")],
+        "//conditions:default": [],
+    }),
+).build()
+
 # opt enables _FORTIFY_SOURCE, whose glibc wrappers are under test.
 glibc_2_17_opt_cc_test, _glibc_2_17_opt_cc_test_internal = with_cfg(cc_test).set(
     "platforms",
@@ -327,6 +341,14 @@ asan_cc_test, _asan_cc_test_internal = with_cfg(cc_test).set(
     True,
 ).set(
     Label("@llvm//config:host_asan"),
+    True,
+).build()
+
+msan_cc_test, _msan_cc_test_internal = with_cfg(cc_test).set(
+    Label("@llvm//config:msan"),
+    True,
+).set(
+    Label("@llvm//config:host_msan"),
     True,
 ).build()
 

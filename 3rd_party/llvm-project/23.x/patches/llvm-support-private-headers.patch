@@ -1,0 +1,24 @@
+diff --git a/llvm/BUILD.bazel b/llvm/BUILD.bazel
+--- a/llvm/BUILD.bazel
++++ b/llvm/BUILD.bazel
+@@ -419,4 +419,8 @@
+     }),
+     features = ["-parse_headers"],
++    implementation_deps = [
++        "//libc:shared_math_headers_for_apfloat",
++        "//third-party/siphash",
++    ],
+     includes = ["include"],
+     linkopts = select({
+@@ -467,5 +471,4 @@
+         ":config",
+         ":Demangle",
+-        "//third-party/siphash",
+         # We unconditionally depend on the custom LLVM zlib wrapper. This will
+         # be an empty library unless zlib is enabled, in which case it will
+@@ -476,5 +479,4 @@
+         # both provide the necessary dependencies and configuration defines.
+         "//third-party:zstd",
+-        "//libc:shared_math_headers_for_apfloat",
+     ],
+ )

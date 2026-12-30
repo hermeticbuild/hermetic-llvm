@@ -29,7 +29,7 @@ jobs:
       - uses: ./.github/actions/buildbuddy-api-key
         with:
           api-key: ${{ secrets.BUILDBUDDY_RELEASE_API_KEY }}
-          required: true
+          upload-local-results: true
 
       - name: Mount bazel caches
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

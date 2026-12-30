@@ -55,19 +55,10 @@ This ecosystem simplifies the process by cross-compiling all target-specific com
 
 ### Profile-guided optimization
 
-Use `--fdo_instrument=<directory>` to build an instrumented binary. The
-toolchain defaults to IR instrumentation. To collect frontend counters, run
-
-```sh
-bazel build --fdo_instrument=profiles --@llvm//config:fdo_instrumentation=frontend //:app
-```
-
-Running the binary writes raw profiles under `profiles/` relative to its working
-directory. `LLVM_PROFILE_FILE` overrides the output location. Both modes use
-`--fdo_profile` for the optimized build.
-
-`--@llvm//config:fdo_instrumentation` accepts `ir` and `frontend`. It only
-affects `--fdo_instrument`. Coverage and `--cs_fdo_instrument` are independent.
+Use representative workloads or existing profiles to optimize binaries and
+shared libraries. The [profiling guide and rule reference](rules/experimental/README.md)
+show how to combine compiler FDO, startup ordering and BOLT with the
+experimental rules.
 
 ### Suppressing the default C++ standard library
 
@@ -89,12 +80,27 @@ change optimization policy or MSVC CRT selection (`/MT` versus `/MD`).
 On MSVC targets the library opt-out removes the toolchain's libc++ default
 library; it does not use the broader `/NODEFAULTLIB` or `/Zl` options.
 
+For a freestanding Linux executable with your own entry point, use
+`features = ["-static_link_cpp_runtimes"]` to omit both the C++ library and
+the unwinder, and `linkopts = ["-nostdlib", "-static"]` to suppress Clang's
+startup files and default libraries on a static link. The toolchain keeps
+library search paths available for explicit link options. See the
+[`freestanding_test` example](e2e/rules_cc/BUILD.bazel#L907-L921) and
+[Linux link policy](toolchain/README.md#linux-runtime-linking).
+
+On Linux, declare an application's own library requirements explicitly.
+For example, use `copts = ["-pthread"]` and `linkopts = ["-pthread"]` for
+threaded code, and `linkopts = ["-ldl"]` for `dlopen`. On glibc before 2.34,
+relying on a C++ runtime to pull these libraries in can break when switching
+between static and shared runtimes.
+
 ### Header checks and modules
 
 The toolchain supports the following opt-in features. Set `features` on a target or package to enable them selectively, or use the command-line flags below. Pass each feature as a separate `--features` flag.
 
 | Option | Purpose |
 | --- | --- |
+| `features = ["emit_relocs"]` | Retain relocations on Linux executable and shared library links for post-link tools such as [BOLT](rules/experimental/README.md#post-link-optimization-with-bolt). |
 | `--features=parse_headers` | Check headers as standalone translation units to catch missing includes. |
 | `--features=layering_check` | Require direct dependencies for included headers and check access to private headers. |
 | `--process_headers_in_dependencies` | Run enabled header checks in dependencies too. This is off by default and does not enable `parse_headers` itself. |
@@ -457,6 +463,35 @@ llvm.configure(targets = ["RISCV"])
 ```
 
 Requests from all modules are combined. Prebuilt compilers are unaffected.
+
+### Building another LLVM source
+
+See [Bring your own LLVM](docs/llvm-head.md) to build your project with
+the latest upstream commit, a specific revision, a fork or a local checkout.
+
+`llvm.from_archive` and `llvm.from_git` replace the release's source, such as
+with a fork. By default they apply only their own `patches`. To have
+`llvm.from_archive` first apply the patches the release's own source gets, set
+`default_patches`, and skip any that the source already contains. Use the
+patch label for the selected LLVM major in `exclude_default_patches`, even
+when another major carries an identical patch. The default patches apply
+with `-p1` regardless of `patch_args`, which applies only to `patches`. A patch
+in `patches` that matches an applied default patch fails the fetch; a default
+patch that `remote_patches` also supplies is not detected, so exclude it:
+
+```starlark
+llvm.version(llvm_version = "23.1.8")
+llvm.from_archive(
+    urls = ["https://github.com/rust-lang/llvm-project/archive/<commit>.tar.gz"],
+    strip_prefix = "llvm-project-<commit>",
+    integrity = "sha256-...",
+    default_patches = True,
+    exclude_default_patches = [
+        "@llvm//3rd_party/llvm-project/23.x/patches:llvm-bazel-libxml2.patch",
+    ],
+    patches = ["//:my-fix.patch"],
+)
+```
 
 ### Starlark LLVM version variables
 

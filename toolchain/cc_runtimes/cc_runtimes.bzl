@@ -3,6 +3,7 @@
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//toolchain/runtimes:fdo.bzl", "reset_fdo")
 
 def _cc_runtimes_library_impl(ctx):
     cc_toolchain = find_cc_toolchain(ctx)
@@ -53,6 +54,7 @@ It skips the `cc_runtimes` toolchain to avoid a dependency cycle.""",
             allow_files = True,
         ),
     },
+    cfg = reset_fdo,
     fragments = ["cpp"],
     toolchains = use_cc_toolchain(),
 )

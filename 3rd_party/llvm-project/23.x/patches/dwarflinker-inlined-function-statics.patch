@@ -1,0 +1,257 @@
+Backport of llvm/llvm-project@20b943451 ([DWARFLinker][Parallel] Keep static variables of inlined functions (#242742)),
+which makes dsymutil's output deterministic. LLVM 24 has it.
+
+diff --git a/llvm/lib/DWARFLinker/Parallel/DWARFLinkerCompileUnit.cpp b/llvm/lib/DWARFLinker/Parallel/DWARFLinkerCompileUnit.cpp
+index 59a67faaf6d1..c453eb173dd9 100644
+--- a/llvm/lib/DWARFLinker/Parallel/DWARFLinkerCompileUnit.cpp
++++ b/llvm/lib/DWARFLinker/Parallel/DWARFLinkerCompileUnit.cpp
+@@ -73,8 +73,8 @@ void CompileUnit::maybeResetToLoadedStage() {
+   if (getStage() < Stage::Loaded)
+     return;
+ 
+-  // Note: We need to do erasing for "Loaded" stage because
+-  // if live analysys failed then we will have "Loaded" stage
++  // Note: We need to do erasing for "LiveRootsCollected" stage because
++  // if live analysys failed then we will have "LiveRootsCollected" stage
+   // with marking from "LivenessAnalysisDone" stage partially
+   // done. That marking should be cleared.
+ 
+@@ -2087,11 +2087,17 @@ TypeUnit *CompileUnit::OutputUnitVariantPtr::getAsTypeUnit() {
+   return cast<TypeUnit *>(Ptr);
+ }
+ 
+-bool CompileUnit::resolveDependenciesAndMarkLiveness(
+-    bool InterCUProcessingStarted, std::atomic<bool> &HasNewInterconnectedCUs) {
++void CompileUnit::collectLiveRoots() {
+   if (!Dependencies)
+     Dependencies.reset(new DependencyTracker(*this));
+ 
++  Dependencies->collectLiveRoots();
++}
++
++bool CompileUnit::resolveDependenciesAndMarkLiveness(
++    bool InterCUProcessingStarted, std::atomic<bool> &HasNewInterconnectedCUs) {
++  assert(Dependencies.get());
++
+   return Dependencies->resolveDependenciesAndMarkLiveness(
+       InterCUProcessingStarted, HasNewInterconnectedCUs);
+ }
+diff --git a/llvm/lib/DWARFLinker/Parallel/DWARFLinkerCompileUnit.h b/llvm/lib/DWARFLinker/Parallel/DWARFLinkerCompileUnit.h
+index c8c1b8822aa6..d2dbeacbf507 100644
+--- a/llvm/lib/DWARFLinker/Parallel/DWARFLinkerCompileUnit.h
++++ b/llvm/lib/DWARFLinker/Parallel/DWARFLinkerCompileUnit.h
+@@ -61,8 +61,13 @@ public:
+     /// Input DWARF is loaded.
+     Loaded,
+ 
+-    /// Input DWARF is analysed(DIEs pointing to the real code section are
+-    /// discovered, type names are assigned if ODR is requested).
++    /// DIEs with a live address are found. Marking a unit reads whether the
++    /// DIEs it references in other units have an address, so every
++    /// inter-connected unit gets here before any of them is marked.
++    LiveRootsCollected,
++
++    /// Input DWARF is analysed(DIEs pointing to the real code section and the
++    /// DIEs they depend on are marked).
+     LivenessAnalysisDone,
+ 
+     /// Check if dependencies have incompatible placement.
+@@ -162,8 +167,11 @@ public:
+   /// This method copies output offsets for referenced DIEs into DIEs patches.
+   void updateDieRefPatchesWithClonedOffsets();
+ 
+-  /// Search for subprograms and variables referencing live code and discover
+-  /// dependend DIEs. Mark live DIEs, set placement for DIEs.
++  /// Search for subprograms and variables referencing live code.
++  void collectLiveRoots();
++
++  /// Discover the DIEs the live roots depend on. Mark live DIEs, set placement
++  /// for DIEs.
+   bool resolveDependenciesAndMarkLiveness(
+       bool InterCUProcessingStarted,
+       std::atomic<bool> &HasNewInterconnectedCUs);
+@@ -304,6 +312,10 @@ public:
+     /// Track liveness for the DIE.
+     SINGLE_FLAG_METHODS_SET(HasAnAddress, 0x800)
+ 
++    /// DIE is a function-local variable with a live address that does not keep
++    /// its function, and is kept wherever the function is.
++    SINGLE_FLAG_METHODS_SET(KeepWithParent, 0x1000)
++
+     void unsetFlagsWhichSetDuringLiveAnalysis() {
+       auto InputData = Flags.load();
+       while (!Flags.compare_exchange_weak(
+diff --git a/llvm/lib/DWARFLinker/Parallel/DWARFLinkerImpl.cpp b/llvm/lib/DWARFLinker/Parallel/DWARFLinkerImpl.cpp
+index f0fd044b09e7..93496f1afd0d 100644
+--- a/llvm/lib/DWARFLinker/Parallel/DWARFLinkerImpl.cpp
++++ b/llvm/lib/DWARFLinker/Parallel/DWARFLinkerImpl.cpp
+@@ -555,12 +555,12 @@ Error DWARFLinkerImpl::LinkContext::link(TypeUnit *ArtificialTypeUnit) {
+     if (Error Err = finiteLoop([&]() -> Expected<bool> {
+           HasNewInterconnectedCUs = false;
+ 
+-          // Load inter-connected units.
++          // Load inter-connected units and find their live roots.
+           parallelForEach(CompileUnits, [&](std::unique_ptr<CompileUnit> &CU) {
+             if (CU->isInterconnectedCU()) {
+               CU->maybeResetToLoadedStage();
+               linkSingleCompileUnit(*CU, ArtificialTypeUnit,
+-                                    CompileUnit::Stage::Loaded);
++                                    CompileUnit::Stage::LiveRootsCollected);
+             }
+           });
+ 
+@@ -666,7 +666,12 @@ void DWARFLinkerImpl::LinkContext::linkSingleCompileUnit(
+           }
+         } break;
+ 
+-        case CompileUnit::Stage::Loaded: {
++        case CompileUnit::Stage::Loaded:
++          CU.collectLiveRoots();
++          CU.setStage(CompileUnit::Stage::LiveRootsCollected);
++          break;
++
++        case CompileUnit::Stage::LiveRootsCollected: {
+           // Mark all the DIEs that need to be present in the generated output.
+           // If ODR requested, build type names.
+           if (!CU.resolveDependenciesAndMarkLiveness(InterCUProcessingStarted,
+diff --git a/llvm/lib/DWARFLinker/Parallel/DependencyTracker.cpp b/llvm/lib/DWARFLinker/Parallel/DependencyTracker.cpp
+index 669ea2ceb16c..c9f068244660 100644
+--- a/llvm/lib/DWARFLinker/Parallel/DependencyTracker.cpp
++++ b/llvm/lib/DWARFLinker/Parallel/DependencyTracker.cpp
+@@ -118,10 +118,18 @@ static bool isNamespaceLikeEntry(const DWARFDebugInfoEntry *Entry) {
+   }
+ }
+ 
+-bool DependencyTracker::resolveDependenciesAndMarkLiveness(
+-    bool InterCUProcessingStarted, std::atomic<bool> &HasNewInterconnectedCUs) {
++void DependencyTracker::collectLiveRoots() {
+   RootEntriesWorkList.clear();
+ 
++  // Search for live root DIEs.
++  CompileUnit::DIEInfo &CUInfo = CU.getDIEInfo(CU.getDebugInfoEntry(0));
++  CUInfo.setPlacement(CompileUnit::PlainDwarf);
++  collectRootsToKeep(UnitEntryPairTy{&CU, CU.getDebugInfoEntry(0)},
++                     std::nullopt, false);
++}
++
++bool DependencyTracker::resolveDependenciesAndMarkLiveness(
++    bool InterCUProcessingStarted, std::atomic<bool> &HasNewInterconnectedCUs) {
+   // The recorded subtrees are walked after marking, and need to resolve
+   // references the same way marking did. A unit whose references could not all
+   // be resolved is reset to its loaded stage and marked again from scratch, so
+@@ -131,12 +139,6 @@ bool DependencyTracker::resolveDependenciesAndMarkLiveness(
+          "recorded subtrees would be walked in a different resolution mode");
+   InterCUProcessingWasStarted = InterCUProcessingStarted;
+ 
+-  // Search for live root DIEs.
+-  CompileUnit::DIEInfo &CUInfo = CU.getDIEInfo(CU.getDebugInfoEntry(0));
+-  CUInfo.setPlacement(CompileUnit::PlainDwarf);
+-  collectRootsToKeep(UnitEntryPairTy{&CU, CU.getDebugInfoEntry(0)},
+-                     std::nullopt, false);
+-
+   // Mark live DIEs as kept.
+   return markCollectedLiveRootsAsKept(InterCUProcessingStarted,
+                                       HasNewInterconnectedCUs);
+@@ -456,6 +458,20 @@ bool isAlreadyMarked(const UnitEntryPairTy &Entry,
+   return isAlreadyMarked(Entry.CU->getDIEInfo(Entry.DieEntry), NewPlacement);
+ }
+ 
++void DependencyTracker::keepWithParent(const UnitEntryPairTy &RootEntry,
++                                       const UnitEntryPairTy &Child,
++                                       TreeWalkKindTy Kind) {
++  if (recordsDepsOnly(Kind) ||
++      !Child.CU->getDIEInfo(Child.DieEntry).getKeepWithParent())
++    return;
++
++  // The variable cannot go to the type table. As a root that the walked root
++  // depends on, it takes that root out of the type table too, which leaves it
++  // under the DIE the instances of its function refer to.
++  addActionToRootEntriesWorkList(LiveRootWorklistActionTy::MarkLiveEntryRec,
++                                 Child, RootEntry);
++}
++
+ void DependencyTracker::markParentsAsKeepingChildren(
+     const UnitEntryPairTy &Entry) {
+   if (Entry.DieEntry->getAbbreviationDeclarationPtr() == nullptr)
+@@ -689,8 +705,11 @@ bool DependencyTracker::markDIEEntryAsKeptRec(
+       case dwarf::DW_TAG_constant:
+       case dwarf::DW_TAG_subprogram:
+       case dwarf::DW_TAG_label: {
+-        if (ChildInfo.getHasAnAddress())
++        if (ChildInfo.getHasAnAddress()) {
++          keepWithParent(FinalRootEntry, UnitEntryPairTy{Entry.CU, CurChild},
++                         Kind);
+           continue;
++        }
+       } break;
+ 
+       // Entries having following tags could not be removed from the subprogram.
+@@ -743,8 +762,11 @@ bool DependencyTracker::markDIEEntryAsKeptRec(
+     case dwarf::DW_TAG_constant:
+     case dwarf::DW_TAG_subprogram:
+     case dwarf::DW_TAG_label: {
+-      if (ChildInfo.getHasAnAddress())
++      if (ChildInfo.getHasAnAddress()) {
++        keepWithParent(FinalRootEntry, UnitEntryPairTy{Entry.CU, CurChild},
++                       Kind);
+         continue;
++      }
+     } break;
+     default:
+       break; // Nothing to do.
+@@ -889,6 +911,8 @@ bool DependencyTracker::maybeAddReferencedRoots(
+     assert((Entry.CU->getUniqueID() == RefDie->CU->getUniqueID() ||
+             InterCUProcessingStarted) &&
+            "Inter-CU reference while inter-CU processing is not started");
++    assert(RefDie->CU->getStage() >= CompileUnit::Stage::LiveRootsCollected &&
++           "Referenced unit has not found its live roots");
+ 
+     CompileUnit::DIEInfo &RefInfo = RefDie->CU->getDIEInfo(RefDie->DieEntry);
+     if (!RefInfo.getODRAvailable())
+@@ -998,8 +1022,10 @@ bool DependencyTracker::isLiveVariableEntry(const UnitEntryPairTy &Entry,
+         return false;
+ 
+       if (!IsLiveParent && Info.getIsInFunctionScope() &&
+-          !Entry.CU->getGlobalData().getOptions().KeepFunctionForStatic)
++          !Entry.CU->getGlobalData().getOptions().KeepFunctionForStatic) {
++        Info.setKeepWithParent();
+         return false;
++      }
+     }
+   }
+   Info.setHasAnAddress();
+diff --git a/llvm/lib/DWARFLinker/Parallel/DependencyTracker.h b/llvm/lib/DWARFLinker/Parallel/DependencyTracker.h
+index dbf67cce3365..4de0c407ccbb 100644
+--- a/llvm/lib/DWARFLinker/Parallel/DependencyTracker.h
++++ b/llvm/lib/DWARFLinker/Parallel/DependencyTracker.h
+@@ -28,13 +28,15 @@ class DependencyTracker {
+ public:
+   DependencyTracker(CompileUnit &CU) : CU(CU) {}
+ 
+-  /// Recursively walk the \p DIE tree and look for DIEs to keep. Store that
+-  /// information in \p CU's DIEInfo.
+-  ///
+   /// This function is the entry point of the DIE selection algorithm. It is
+   /// expected to walk the DIE tree and(through the mediation of
+   /// Context.File.Addresses) ask for relocation adjustment value on each
+   /// DIE that might be a 'root DIE'(f.e. subprograms, variables).
++  void collectLiveRoots();
++
++  /// Recursively walk the \p DIE tree and look for DIEs to keep. Store that
++  /// information in \p CU's DIEInfo. This method should be called as a
++  /// followup processing after collectLiveRoots().
+   ///
+   /// Returns true if all dependencies are correctly discovered. Inter-CU
+   /// dependencies cannot be discovered if referenced CU is not analyzed yet.
+@@ -346,6 +348,11 @@ protected:
+   /// Mark parents as keeping children.
+   void markParentsAsKeepingChildren(const UnitEntryPairTy &Entry);
+ 
++  /// Keep \p Child if it is a variable that is kept with its parent, which the
++  /// walk in progress keeps for \p RootEntry.
++  void keepWithParent(const UnitEntryPairTy &RootEntry,
++                      const UnitEntryPairTy &Child, TreeWalkKindTy Kind);
++
+   /// Mark whole DIE tree as placed in "PlainDwarf".
+   void setPlainDwarfPlacementRec(const UnitEntryPairTy &Entry);
+ 

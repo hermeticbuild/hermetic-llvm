@@ -1,0 +1,58 @@
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("@llvm//toolchain/runtimes:cc_runtime_library.bzl", "cc_runtime_stage0_library")
+
+# Both supported Linux sysroots provide elf.h.
+expand_template(
+    name = "config",
+    out = "config.h",
+    substitutions = {"#cmakedefine HAVE_ELF_H": "#define HAVE_ELF_H 1"},
+    template = "config.h.in",
+)
+
+# Match bolt/runtime/CMakeLists.txt. BOLT injects native machine code from
+# this archive directly into a linked executable, even for ThinLTO builds.
+cc_runtime_stage0_library(
+    name = "bolt_rt_instr",
+    srcs = [
+        "common.h",
+        "config.h",
+        "instr.cpp",
+    ] + select({
+        "@platforms//cpu:aarch64": ["sys_aarch64.h"],
+        "@platforms//cpu:x86_64": ["sys_x86_64.h"],
+        "//conditions:default": [],
+    }),
+    copts = [
+        "-std=c++17",
+        "-ffreestanding",
+        "-fno-exceptions",
+        "-fno-rtti",
+        "-fno-stack-protector",
+        "-fPIC",
+        "-fomit-frame-pointer",
+        "-mgeneral-regs-only",
+    ] + select({
+        "@platforms//cpu:aarch64": [
+            "-mno-outline-atomics",
+            "-Wno-unknown-attributes",
+        ],
+        "@platforms//cpu:x86_64": ["-mno-sse"],
+        "//conditions:default": [],
+    }),
+    features = ["-thin_lto"],
+    includes = ["."],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"] + select({
+        "@platforms//cpu:aarch64": [],
+        "@platforms//cpu:x86_64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    visibility = ["@llvm//rules/private:__subpackages__"],
+    deps = [
+        "//libcxx:headers",
+    ] + select({
+        "@llvm//platforms/config:gnu": ["@glibc//:gnu_libc_headers"],
+        "@llvm//platforms/config:musl": ["@musl_libc//:musl_libc_headers"],
+        "//conditions:default": [],
+    }),
+)

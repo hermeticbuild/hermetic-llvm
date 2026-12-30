@@ -1,10 +1,11 @@
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load(":fdo.bzl", "FDO_RESETS")
 
 #TODO(cerisier): use a single shared transition
 bootstrap_transition = transition(
-    implementation = lambda settings, attr: {
+    implementation = lambda settings, attr: FDO_RESETS | {
         # we are compiling runtimes without any kind of other dependencies
         "//toolchain:runtime_stage": "stage0",
         # Stage0 objects (crtbegin/crtend) are linked into every binary and
@@ -49,7 +50,7 @@ bootstrap_transition = transition(
         "//config:host_fuzzer": False,
     },
     inputs = [],
-    outputs = [
+    outputs = FDO_RESETS.keys() + [
         "//toolchain:runtime_stage",
         "//command_line_option:copt",
         "//command_line_option:cxxopt",

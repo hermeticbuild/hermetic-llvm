@@ -1,0 +1,29 @@
+diff --git a/llvm/BUILD.bazel b/llvm/BUILD.bazel
+--- a/llvm/BUILD.bazel
++++ b/llvm/BUILD.bazel
+@@ -542,6 +542,10 @@
+         "include/llvm/Support/VCSRevision.h",
+     ],
+     copts = llvm_copts,
++    implementation_deps = [
++        "//libc/shared:math_headers_for_apfloat",
++        "//third-party/siphash",
++    ],
+     includes = ["include"],
+     linkopts = select({
+         ":is_windows_clang_mingw": [
+@@ -612,7 +616,6 @@
+     deps = [
+         ":config",
+         ":Demangle",
+-        "//third-party/siphash",
+         # We unconditionally depend on the custom LLVM zlib wrapper. This will
+         # be an empty library unless zlib is enabled, in which case it will
+         # both provide the necessary dependencies and configuration defines.
+@@ -625,6 +628,5 @@
+         # provides the configuration define unless lzma is enabled, in which
+         # case it also links the system liblzma.
+         "//third-party:lzma",
+-        "//libc/shared:math_headers_for_apfloat",
+     ],
+ )

@@ -1,4 +1,5 @@
 load("//config:defs.bzl", "INSTRUMENTATION_SETTINGS")
+load(":fdo.bzl", "FDO_OPTIONS")
 
 # Inherit only the sanitizer settings supported by the C++ standard library
 # runtimes. The caller still decides whether to enable any of them.
@@ -17,6 +18,9 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
     builder.set("host_cxxopt", [])
     builder.set("host_conlyopt", [])
     builder.set("host_linkopt", [])
+
+    for option in FDO_OPTIONS:
+        builder.set(option, None)
 
     # Release policy is expressed through compiler-personality features rather
     # than user compile options. Reset it at the same runtime boundary as the

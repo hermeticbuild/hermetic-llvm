@@ -10,20 +10,22 @@ _builder = with_cfg(
 
 cc_runtime_stage0_shared_library, _cc_stage0_shared_library_internal = configure_builder_for_runtimes(_builder.clone(), "stage0", "dynamic").build()
 
-# Stage-0 shared C++ standard library runtimes inherit the caller's allowlisted
-# sanitizer settings for compilation. The consuming executable supplies the
-# sanitizer runtime.
-cc_runtime_stage0_cxxstdlib_shared_library, _cc_stage0_cxxstdlib_shared_library_internal = configure_builder_for_runtimes(
+# Linux needs the stage-1 libc search directory for pthread. Select the stage
+# here so wildcard builds cannot also build libc++abi with the wrong toolchain.
+cc_runtime_libcxxabi_shared_library, _cc_libcxxabi_shared_library_internal = configure_builder_for_runtimes(
     _builder.clone(),
-    "stage0",
+    select({
+        "@platforms//os:linux": "stage1",
+        "//conditions:default": "stage0",
+    }),
     "dynamic",
     inherit_sanitizers = CXX_STDLIB_INHERITED_SANITIZERS,
 ).build()
 
 cc_runtime_stage1_shared_library, _cc_stage1_shared_library_internal = configure_builder_for_runtimes(_builder.clone(), "stage1", "dynamic").build()
 
-# Stage-1 shared C++ standard library runtimes use the stage-1 link dependencies
-# and the same sanitizer inheritance policy as the stage-0 variants.
+# Both shared C++ runtimes inherit the caller's allowlisted sanitizers.
+# The consuming executable supplies the sanitizer runtime.
 cc_runtime_stage1_cxxstdlib_shared_library, _cc_stage1_cxxstdlib_shared_library_internal = configure_builder_for_runtimes(
     _builder.clone(),
     "stage1",

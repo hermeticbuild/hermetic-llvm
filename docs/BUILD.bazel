@@ -1,0 +1,30 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@stardoc//stardoc:stardoc.bzl", "stardoc")
+
+_RULES = [
+    "llvm_bolt_binary",
+    "llvm_bolt_profile",
+    "llvm_fdo_binary",
+    "llvm_fdo_profile",
+    "llvm_fdo_shared_library",
+    "llvm_order_file",
+    "llvm_profdata_order",
+    "llvm_workload",
+]
+
+[
+    stardoc(
+        name = rule,
+        out = "generated/{}.md".format(rule),
+        footer_template = "footer.vm",
+        header_template = "header.vm",
+        input = "//rules/experimental:{}.bzl".format(rule),
+        deps = ["//rules/experimental:" + rule],
+    )
+    for rule in _RULES
+]
+
+write_source_files(
+    name = "update",
+    files = {rule + ".md": ":" + rule for rule in _RULES},
+)

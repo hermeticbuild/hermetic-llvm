@@ -1,7 +1,7 @@
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage0_cxxstdlib_shared_library")
+load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_libcxxabi_shared_library")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_cxxstdlib_static_library")
 load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -132,6 +132,8 @@ cc_library(
         # On ARM EHABI targets, this pulls in unwind_arm_ehabi.h which declares
         # __gnu_unwind_frame used by cxa_personality.cpp.
         "@llvm-project//libunwind:headers",
+        # cxa_exception.cpp includes sanitizer/asan_interface.h under ASan.
+        "@llvm-project//compiler-rt:sanitizers_interface_headers",
     ] + select({
         "@platforms//os:macos": [],
         "@platforms//os:windows": [],
@@ -140,12 +142,7 @@ cc_library(
             # https://github.com/hermeticbuild/hermetic-llvm/issues/146
             "@kernel_headers",
         ],
-    }) + [
-        # libcxx depends on a set of internal llvm-libc headers. (libc/shared)
-        # See project hand-in-hand.
-        # https://discourse.llvm.org/t/rfc-project-hand-in-hand-llvm-libc-libc-code-sharing/77701
-        "@llvm-project//libc:libc_headers",
-    ] + select({
+    }) + select({
         "@llvm//platforms/config:musl": [
             "@musl_libc//:musl_libc_headers",
         ],
@@ -161,6 +158,10 @@ cc_library(
         "include",
         "src",
     ],
+    local_defines = select({
+        "@platforms//os:linux": ["_LIBCXXABI_LINK_PTHREAD_LIB"],
+        "//conditions:default": [],
+    }),
     textual_hdrs = [
         "@llvm-project//libcxx:textual_hdrs",
     ] + glob([
@@ -187,14 +188,13 @@ copy_file(
     visibility = ["//visibility:public"],
 )
 
-cc_runtime_stage0_cxxstdlib_shared_library(
+cc_runtime_libcxxabi_shared_library(
     name = "libcxxabi.shared",
     shared_lib_name = "libc++abi.so.1",
-    user_link_flags = [
-        "-Wl,-soname,libc++abi.so.1",
-    ],
+    user_link_flags = ["-Wl,-soname,libc++abi.so.1"] + select({
+        "@platforms//os:linux": ["-lpthread"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:public"],
-    deps = [
-        ":libcxxabi",
-    ],
+    deps = [":libcxxabi"],
 )
