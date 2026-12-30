@@ -11,8 +11,8 @@
 #define NOMINMAX
 #endif
 #include <io.h>
-#include <process.h>
 #include <windows.h>
+#include "tools/internal/win_argv.h"
 #else
 #include <sys/wait.h>
 #include <unistd.h>
@@ -189,19 +189,32 @@ static int run(const char *const argv[], FILE *stdin_file, FILE *stdout_file) {
   while (argv[argc] != NULL) {
     argc++;
   }
+  wchar_t *wprog = utf8_to_wide(argv[0]);
   wargv = xrealloc(NULL, (argc + 1) * sizeof(*wargv));
   for (size_t i = 0; i < argc; ++i) {
-    wargv[i] = utf8_to_wide(argv[i]);
-    if (wargv[i] == NULL) {
+    char *quoted = win_quote_arg(argv[i]);
+    if (quoted == NULL) {
+      fprintf(stderr, "static_library_validator: out of memory\n");
+      exit(2);
+    }
+    wargv[i] = utf8_to_wide(quoted);
+    free(quoted);
+    if (wprog == NULL || wargv[i] == NULL) {
       fprintf(stderr, "static_library_validator: invalid UTF-8 argument\n");
-      for (size_t j = 0; j < i; ++j) free(wargv[j]);
+      free(wprog);
+      for (size_t j = 0; j <= i; ++j) free(wargv[j]);
       free(wargv);
+      _dup2(saved_in, _fileno(stdin));
+      _dup2(saved_out, _fileno(stdout));
+      _close(saved_in);
+      _close(saved_out);
       return 0;
     }
   }
   wargv[argc] = NULL;
 
-  child = _wspawnv(_P_NOWAIT, wargv[0], (const wchar_t *const *)wargv);
+  child = _wspawnv(_P_NOWAIT, wprog, (const wchar_t *const *)wargv);
+  free(wprog);
   for (size_t i = 0; i < argc; ++i) free(wargv[i]);
   free(wargv);
 

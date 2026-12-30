@@ -1,15 +1,25 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("//toolchain/runtimes:cc_runtime_binary.bzl", "cc_runtime_stage1_hosted_binary")
+
+cc_library(
+    name = "win_argv",
+    srcs = ["win_argv.c"],
+    hdrs = ["win_argv.h"],
+)
 
 cc_runtime_stage1_hosted_binary(
     name = "header-parser",
     srcs = ["header_parser.c"],
     visibility = ["//visibility:public"],
+    deps = [":win_argv"],
 )
 
 cc_runtime_stage1_hosted_binary(
     name = "msvc-assembler",
     srcs = ["msvc_assembler.c"],
     visibility = ["//visibility:public"],
+    deps = [":win_argv"],
 )
 
 cc_runtime_stage1_hosted_binary(
@@ -22,6 +32,7 @@ cc_runtime_stage1_hosted_binary(
     name = "static-library-validator",
     srcs = ["static_library_validator.c"],
     visibility = ["//visibility:public"],
+    deps = [":win_argv"],
 )
 
 # rustc infers the linker flavor from the executable name. Keep the `-clang++`
@@ -31,10 +42,22 @@ cc_runtime_stage1_hosted_binary(
     srcs = ["link_wrapper.c"],
     features = ["-generate_dsym_file"],
     visibility = ["//tools/internal:__pkg__"],
+    deps = [":win_argv"],
 )
 
 alias(
     name = "link-wrapper",
     actual = ":link-wrapper-clang++",
     visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "win_argv_test",
+    size = "small",
+    srcs = ["win_argv_test.c"],
+    data = [":header-parser"],
+    env = {
+        "HEADER_PARSER_BIN": "$(rootpath :header-parser)",
+    },
+    deps = [":win_argv"],
 )
