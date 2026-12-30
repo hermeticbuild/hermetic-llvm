@@ -40,26 +40,15 @@ bootstrap_binaries(
     for target_os, target_cpu in SUPPORTED_TARGETS
 ]
 
-_CXX_WORKLOADS = {
-    "%s_linux_%s" % (mode, target_cpu): (
-        copts,
-        "//platforms:linux_" + target_cpu,
-    )
-    for mode, copts in {
-        "debug": [
-            "-O0",
-            "-g",
-            "-U_FORTIFY_SOURCE",
-        ],
-        "opt": ["-O2"],
-    }.items()
-    for target_cpu in ("aarch64", "x86_64")
-}
+_CXX_TARGETS = [
+    "linux_aarch64",
+    "linux_x86_64",
+]
 
 [
     llvm_fdo_profile_workload(
-        name = "llvm_fdo_profile_workload_%s_cxx_%s" % (executor, workload),
-        copts = copts,
+        name = "llvm_fdo_profile_workload_%s_cxx_%s" % (executor, target),
+        srcs = "@llvm-project//llvm:Support",
         exec_compatible_with = [
             "@platforms//cpu:" + executor_config["cpu"],
             "@platforms//os:linux",
@@ -67,12 +56,11 @@ _CXX_WORKLOADS = {
         exec_properties = {
             "Arch": executor_config["buildbuddy_arch"],
         },
-        target_platform = target_platform,
+        target_platform = "//platforms:" + target,
         workload_kind = "cxx",
-        deps = ["@llvm-project//llvm:Support"],
     )
     for executor, executor_config in _LLVM_FDO_EXECUTORS.items()
-    for workload, (copts, target_platform) in _CXX_WORKLOADS.items()
+    for target in _CXX_TARGETS
 ]
 
 [
@@ -82,8 +70,8 @@ _CXX_WORKLOADS = {
             "llvm_fdo_profile_workload_linux_%s_to_%s_%s" % (executor_cpu, target_os, target_cpu)
             for target_os, target_cpu in SUPPORTED_TARGETS
         ] + [
-            "llvm_fdo_profile_workload_linux_%s_cxx_%s" % (executor_cpu, workload)
-            for workload in _CXX_WORKLOADS
+            "llvm_fdo_profile_workload_linux_%s_cxx_%s" % (executor_cpu, target)
+            for target in _CXX_TARGETS
         ],
         visibility = ["//visibility:public"],
     )
