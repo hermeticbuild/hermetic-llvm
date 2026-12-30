@@ -357,6 +357,22 @@ cc_args_list(
     ],
 )
 
+# Clang defaults Linux links to PIE, but objects from other compilers need
+# not be position independent: Go's are not, outside its pie linkmode. Link
+# non-PIE executables unless the platform declares //constraints/pie:on, as
+# static_link_executable_no_pic does for static links. With force_pic,
+# rules_cc's force_pic_flags feature links -pie instead.
+cc_args(
+    name = "dynamic_link_executable_no_pic",
+    actions = ["@rules_cc//cc/toolchains/actions:link_executable_actions"],
+    args = select({
+        "//constraints/pie:unset": ["-no-pie"],
+        "//constraints/pie:on": ["-pie"],
+        "//constraints/pie:off": ["-no-pie"],
+    }),
+    requires_none = "@rules_cc//cc/toolchains/variables:force_pic",
+)
+
 cc_args(
     name = "fuse_lld",
     actions = [
