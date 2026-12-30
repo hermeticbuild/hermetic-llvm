@@ -156,6 +156,19 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
     BASE_TOOLS = TOOLS_WITHOUT_LINKER | {
         "@rules_cc//cc/toolchains/actions:link_actions": ":lld",
     }
+    PATH_MAPPED_STAGED_TOOLS = {
+        action: tool
+        for action, tool in BASE_TOOLS.items()
+        if action != "@llvm//toolchain:cpp_compile_actions_without_header_parsing"
+    } | {
+        "@rules_cc//cc/toolchains/actions:assembly_actions": ":path_mapped_clang",
+        "@rules_cc//cc/toolchains/actions:c_compile": ":path_mapped_clang",
+        "@rules_cc//cc/toolchains/actions:objc_compile": ":path_mapped_clang",
+        "@rules_cc//cc/toolchains/actions:clif_match": ":path_mapped_clang++",
+        "@rules_cc//cc/toolchains/actions:cpp_compile": ":path_mapped_clang++",
+        "@rules_cc//cc/toolchains/actions:objcpp_compile": ":path_mapped_clang++",
+        "@llvm//toolchain:unmapped_staged_cpp_compile_actions": ":clang++",
+    }
     UEFI_TOOLS_WITHOUT_LINKER = TOOLS_WITHOUT_LINKER | {
         "@rules_cc//cc/toolchains/actions:assembly_actions": ":uefi-clang",
         "@rules_cc//cc/toolchains/actions:c_compile": ":uefi-clang",
@@ -261,8 +274,16 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
     )
 
     cc_tool_map(
+        name = "path_mapped_staged_default_tools",
+        tools = PATH_MAPPED_STAGED_TOOLS | {
+            "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-ar",
+        },
+        visibility = ["//visibility:public"],
+    )
+
+    cc_tool_map(
         name = "staged_tools_with_libtool",
-        tools = BASE_TOOLS | {
+        tools = PATH_MAPPED_STAGED_TOOLS | {
             "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-libtool-darwin",
         },
         visibility = ["//visibility:public"],
@@ -348,6 +369,37 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         ],
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
         allowlist_include_directories = builtin_resource_allowlist_directories,
+    )
+
+    # Without path variable patterns, rules_cc passes include directories as
+    # unmapped strings. Compiles on Windows use a param file, which Bazel also
+    # passes by its unmapped path before
+    # https://github.com/bazelbuild/bazel/commit/682fe1bf167e0a4f2931a23c362b0cdc465e66ec.
+    if bazel_features.cc.supports_path_variable_patterns and exec_os != "windows":
+        path_mapping_tags = ["supports-path-mapping"]
+    else:
+        path_mapping_tags = []
+
+    cc_tool(
+        name = "path_mapped_clang",
+        src = "bin/clang" + suffix,
+        data = [
+            ":builtin_resource_dir",
+        ],
+        capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
+        allowlist_include_directories = builtin_resource_allowlist_directories,
+        tags = path_mapping_tags,
+    )
+
+    cc_tool(
+        name = "path_mapped_clang++",
+        src = "bin/clang++" + suffix,
+        data = [
+            ":builtin_resource_dir",
+        ],
+        capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
+        allowlist_include_directories = builtin_resource_allowlist_directories,
+        tags = path_mapping_tags,
     )
 
     cc_tool(

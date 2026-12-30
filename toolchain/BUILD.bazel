@@ -99,6 +99,25 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
+[
+    config_setting(
+        name = "linux_%s_without_fission" % stage,
+        constraint_values = [
+            "@platforms//os:linux",
+        ],
+        flag_values = {
+            ":runtime_stage": stage,
+        },
+        values = {"fission": "no"},
+        visibility = ["//visibility:public"],
+    )
+    for stage in [
+        "stage0",
+        "stage1",
+        "stage1_hosted",
+    ]
+]
+
 config_setting(
     name = "macos_complete",
     constraint_values = [
@@ -644,6 +663,17 @@ cc_action_type_set(
         "@rules_cc//cc/toolchains/actions:cpp_module_codegen",
         "@rules_cc//cc/toolchains/actions:lto_backend",
         "@rules_cc//cc/toolchains/actions:clif_match",
+        "@rules_cc//cc/toolchains/actions:objcpp_compile",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+cc_action_type_set(
+    name = "unmapped_staged_cpp_compile_actions",
+    actions = [":cpp_compile_actions_without_header_parsing"],
+    excludes = [
+        "@rules_cc//cc/toolchains/actions:clif_match",
+        "@rules_cc//cc/toolchains/actions:cpp_compile",
         "@rules_cc//cc/toolchains/actions:objcpp_compile",
     ],
     visibility = ["//visibility:public"],
