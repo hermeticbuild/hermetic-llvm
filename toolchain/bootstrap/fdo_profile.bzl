@@ -3,6 +3,7 @@
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/private/rules_impl/fdo:fdo_profile.bzl", "FdoProfileInfo")  # buildifier: disable=bzl-visibility
 load(":transition_settings.bzl", "LLVM_TOOLS", "SANITIZER_FLAGS", "disable_sanitizers")
 
@@ -53,6 +54,22 @@ _FREESTANDING_COMPILE_FLAGS = [
     "-nostdinc",
 ]
 
+# Exercise unoptimized code generation and debug info as well as the optimizer.
+_CXX_COMPILE_FLAGS = {
+    "debug": ["-O0", "-g", "-U_FORTIFY_SOURCE"],
+    "opt": ["-O2"],
+}
+
+# Real C++ from LLVM Support, which is already in the dependency graph.
+_CXX_SOURCES = ["CommandLine.cpp", "JSON.cpp", "raw_ostream.cpp"]
+
+_SourcesInfo = provider(doc = "Sources of a cc_library.", fields = ["srcs"])
+
+def _sources_aspect_impl(_target, ctx):
+    return [_SourcesInfo(srcs = ctx.rule.files.srcs)]
+
+_sources_aspect = aspect(implementation = _sources_aspect_impl)
+
 def _profile_generation_transition_impl(_settings, attr):
     transition_settings = {
         "//command_line_option:fdo_profile": None,
@@ -93,9 +110,6 @@ _profile_merge_transition = transition(
     ],
 )
 
-def _c_sources(files):
-    return [file for file in files if file.extension == "c"]
-
 def _profile_environment(feature_configuration, action_name, variables, profraw):
     env = dict(cc_common.get_environment_variables(
         feature_configuration = feature_configuration,
@@ -109,9 +123,7 @@ def _profile_environment(feature_configuration, action_name, variables, profraw)
         env["LLD_IN_TEST"] = "1"
     return env
 
-def _llvm_fdo_profile_workload_impl(ctx):
-    cc_toolchain = find_cc_toolchain(ctx)
-
+def _c_flags(ctx):
     if ctx.attr.workload_kind == "hosted":
         compile_flags = _COMMON_COMPILE_FLAGS + _HOSTED_COMPILE_FLAGS
         link_flags = list(_HOSTED_LINK_FLAGS)
@@ -130,63 +142,99 @@ def _llvm_fdo_profile_workload_impl(ctx):
         compile_flags = _COMMON_COMPILE_FLAGS + _FREESTANDING_COMPILE_FLAGS
         link_flags = []
 
-    include_dirs = {}
-    for file in ctx.files.srcs:
-        include_dirs[file.dirname] = None
+    return compile_flags, link_flags
+
+def _llvm_fdo_profile_workload_impl(ctx):
+    cc_toolchain = find_cc_toolchain(ctx)
+    sources = ctx.attr.srcs[_SourcesInfo].srcs
+    headers = ctx.attr.srcs[CcInfo].compilation_context
+
+    # ThinLTO defers code generation until the link. Only zstd links, and
+    # its compile and link flags already request ThinLTO explicitly.
+    unsupported_features = ctx.disabled_features + ["thin_lto"]
+    if ctx.attr.workload_kind == "cxx":
+        # Train on C++ with exceptions and RTTI enabled.
+        unsupported_features += ["no_exceptions", "no_rtti"]
+        compile_action = ACTION_NAMES.cpp_compile
+        by_name = {file.basename: file for file in sources}
+        sources = [by_name[name] for name in _CXX_SOURCES]
+        include_files = sources
+        quote_includes = headers.quote_includes
+        system_includes = depset(transitive = [headers.system_includes, headers.external_includes])
+        link_flags = []
+
+        # Keep the per-mode object paths stable. Clang also uses them as random seeds.
+        variants = [
+            (ctx.label.name.replace("_cxx_", "_cxx_%s_" % mode), flags)
+            for mode, flags in _CXX_COMPILE_FLAGS.items()
+        ]
+    else:
+        compile_action = ACTION_NAMES.c_compile
+
+        # C training uses the source and header directories directly. Keep
+        # Bazel's implicit repository roots out of the search path.
+        include_files = sources + headers.direct_public_headers
+        quote_includes = depset()
+        system_includes = depset()
+        compile_flags, link_flags = _c_flags(ctx)
+        variants = [(ctx.label.name, compile_flags)]
+
+    include_dirs = depset(sorted({file.dirname: None for file in include_files}), transitive = [headers.includes])
 
     feature_configuration = cc_common.configure_features(
         ctx = ctx,
         cc_toolchain = cc_toolchain,
         requested_features = ctx.features,
-        unsupported_features = ctx.disabled_features,
+        unsupported_features = unsupported_features,
     )
     compile_executable = cc_common.get_tool_for_action(
         feature_configuration = feature_configuration,
-        action_name = ACTION_NAMES.c_compile,
+        action_name = compile_action,
     )
     profraws = []
     objects = []
-    for index, source in enumerate(_c_sources(ctx.files.srcs)):
-        object_file = ctx.actions.declare_file("%s.%s.o" % (ctx.label.name, index))
-        profraw = ctx.actions.declare_file("%s.%s.profraw" % (ctx.label.name, index))
-        compile_variables = cc_common.create_compile_variables(
-            cc_toolchain = cc_toolchain,
-            feature_configuration = feature_configuration,
-            include_directories = depset(sorted(include_dirs.keys())),
-            output_file = object_file.path,
-            source_file = source.path,
-            user_compile_flags = compile_flags,
-        )
-
-        # Path mapping only rewrites File arguments. The toolchain's command
-        # line and LLVM_PROFILE_FILE are strings that keep the configuration
-        # in their paths, so this action and the link don't support it.
-        ctx.actions.run(
-            executable = compile_executable,
-            arguments = cc_common.get_memory_inefficient_command_line(
+    for name, compile_flags in variants:
+        for index, source in enumerate(sources):
+            object_file = ctx.actions.declare_file("%s.%s.o" % (name, index))
+            profraw = ctx.actions.declare_file("%s.%s.profraw" % (name, index))
+            compile_variables = cc_common.create_compile_variables(
+                cc_toolchain = cc_toolchain,
                 feature_configuration = feature_configuration,
-                action_name = ACTION_NAMES.c_compile,
-                variables = compile_variables,
-            ),
-            env = _profile_environment(feature_configuration, ACTION_NAMES.c_compile, compile_variables, profraw),
-            inputs = depset(
-                [source],
-                transitive = [ctx.attr.srcs[DefaultInfo].files],
-            ),
-            tools = cc_toolchain.all_files,
-            outputs = [
-                object_file,
-                profraw,
-            ],
-            mnemonic = "LLVMFDOProfileCompile",
-            progress_message = "Generating LLVM FDO profile input with %{label}",
-            toolchain = CC_TOOLCHAIN_TYPE,
-        )
+                include_directories = include_dirs,
+                quote_include_directories = quote_includes,
+                system_include_directories = system_includes,
+                preprocessor_defines = headers.defines,
+                output_file = object_file.path,
+                source_file = source.path,
+                user_compile_flags = compile_flags,
+            )
 
-        objects.append(object_file)
-        profraws.append(profraw)
+            # Path mapping only rewrites File arguments. The toolchain's command
+            # line and LLVM_PROFILE_FILE are strings that keep the configuration
+            # in their paths, so this action and the link don't support it.
+            ctx.actions.run(
+                executable = compile_executable,
+                arguments = cc_common.get_memory_inefficient_command_line(
+                    feature_configuration = feature_configuration,
+                    action_name = compile_action,
+                    variables = compile_variables,
+                ),
+                env = _profile_environment(feature_configuration, compile_action, compile_variables, profraw),
+                inputs = depset([source], transitive = [headers.headers]),
+                tools = cc_toolchain.all_files,
+                outputs = [
+                    object_file,
+                    profraw,
+                ],
+                mnemonic = "LLVMFDOProfileCompile",
+                progress_message = "Generating LLVM FDO profile input with %{label}",
+                toolchain = CC_TOOLCHAIN_TYPE,
+            )
 
-    if ctx.attr.workload_kind == "freestanding":
+            objects.append(object_file)
+            profraws.append(profraw)
+
+    if ctx.attr.workload_kind != "hosted":
         profraws_depset = depset(profraws)
         return [
             DefaultInfo(files = profraws_depset),
@@ -239,9 +287,10 @@ llvm_fdo_profile_workload = rule(
     implementation = _llvm_fdo_profile_workload_impl,
     attrs = {
         "srcs": attr.label(
-            allow_files = [".c", ".h"],
+            aspects = [_sources_aspect],
             mandatory = True,
-            doc = "Training sources compiled for target_platform.",
+            providers = [CcInfo],
+            doc = "Training sources and their compilation context.",
         ),
         "target_platform": attr.label(
             mandatory = True,
@@ -250,6 +299,7 @@ llvm_fdo_profile_workload = rule(
         "workload_kind": attr.string(
             mandatory = True,
             values = [
+                "cxx",
                 "freestanding",
                 "hosted",
             ],
