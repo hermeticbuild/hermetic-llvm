@@ -13,6 +13,8 @@ LLVM_TARGET_TRIPLE = select({
     "@llvm//platforms/config:linux_riscv64_musl": ["riscv64-linux-musl"],
     "@llvm//platforms/config:linux_s390x_musl": ["s390x-linux-musl"],
     "@llvm//platforms/config:linux_armv7_musl": ["armv7-linux-musleabihf"],
+    "@llvm//platforms/config:linux_ppc_musl": ["powerpc64-linux-musl"],
+    "@llvm//platforms/config:linux_ppc64le_musl": ["powerpc64le-linux-musl"],
     "@llvm//platforms/config:macos_x86_64": ["x86_64-apple-darwin"],
     "@llvm//platforms/config:macos_aarch64": ["aarch64-apple-darwin"],
     "@llvm//platforms/config:uefi_x86_64": ["x86_64-unknown-windows"],
