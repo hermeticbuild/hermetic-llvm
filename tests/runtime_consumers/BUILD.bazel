@@ -1,13 +1,19 @@
 load(
     ":runtime_consumers_test.bzl",
     "consumer_roots",
+    "mingw_crt_variant_roots",
     "runtime_bin_dir_probe",
     "runtime_config_probe",
     "runtime_consumers_test",
     "runtime_features_test",
+    "runtime_macos_minimum_os_test",
     "runtime_msvc_crt_test",
     "runtime_msvc_debug_crt_test",
+    "runtime_other_os_macos_minimum_os_test",
+    "runtime_other_os_msvc_crt_test",
     "runtime_sanitizer_test",
+    "shared_runtime_test",
+    "xcode_variant_roots",
 )
 
 runtime_bin_dir_probe(name = "runtime_probe")
@@ -49,4 +55,44 @@ runtime_features_test(
 runtime_sanitizer_test(
     name = "runtime_sanitizer_test",
     target_under_test = ":config_probe",
+)
+
+runtime_other_os_msvc_crt_test(
+    name = "runtime_other_os_msvc_crt_test",
+    target_under_test = ":config_probe",
+)
+
+runtime_macos_minimum_os_test(
+    name = "runtime_macos_minimum_os_test",
+    target_under_test = ":config_probe",
+)
+
+runtime_other_os_macos_minimum_os_test(
+    name = "runtime_other_os_macos_minimum_os_test",
+    target_under_test = ":config_probe",
+)
+
+# The runtimes never read Xcode, so any label stands in for another Xcode config.
+filegroup(name = "xcodes")
+
+xcode_variant_roots(
+    name = "xcode_roots",
+    runtime = ":runtime_probe",
+    tags = ["manual"],
+)
+
+shared_runtime_test(
+    name = "xcode_shared_runtime_test",
+    target_under_test = ":xcode_roots",
+)
+
+mingw_crt_variant_roots(
+    name = "mingw_crt_roots",
+    runtime = ":runtime_probe",
+    tags = ["manual"],
+)
+
+shared_runtime_test(
+    name = "mingw_crt_shared_runtime_test",
+    target_under_test = ":mingw_crt_roots",
 )

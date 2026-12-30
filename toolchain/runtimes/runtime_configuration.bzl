@@ -22,8 +22,17 @@ _HOST_PLATFORM = "//command_line_option:host_platform"
 _IS_EXEC = "//command_line_option:is exec configuration"
 _MACOS_MINIMUM_OS = "//command_line_option:macos_minimum_os"
 _PLATFORMS = "//command_line_option:platforms"
+_XCODE_VERSION = "//command_line_option:xcode_version"
+_XCODE_VERSION_CONFIG = "//command_line_option:xcode_version_config"
 
 _HOST_PLATFORM_ALIAS = str(Label("@bazel_tools//tools:host_platform"))
+
+_MSVC_CRT_FEATURES = [
+    "dynamic_link_msvcrt",
+    "-dynamic_link_msvcrt",
+    "static_link_msvcrt",
+    "-static_link_msvcrt",
+]
 
 _SANITIZER_SETTINGS = ["//config:" + sanitizer for sanitizer in INSTRUMENTATION_SETTINGS]
 _HOST_SANITIZER_SETTINGS = ["//config:host_" + sanitizer for sanitizer in INSTRUMENTATION_SETTINGS]
@@ -35,7 +44,7 @@ def _platform(platform, host_platform):
         return str(host_platform)
     return str(Label("@platforms//host"))
 
-def _record_consumer_impl(settings, _attr):
+def _record_consumer_impl(settings, attr):
     host_platform = settings[_HOST_PLATFORM]
 
     # An exec consumer builds with the host_ sanitizers.
@@ -45,11 +54,17 @@ def _record_consumer_impl(settings, _attr):
     # host_ values, so both are recorded: MSVC picks the debug CRT from the
     # compilation mode and the static CRT from the features, and the runtimes
     # must link with the consumer. The sanitizers are recorded too, so that
-    # only this flag has to survive the exec transition.
+    # only this flag has to survive the exec transition. The macOS minimum and
+    # the MSVC CRT are dropped for consumers that do not read them, so
+    # that those consumers share one runtime.
     result = {_CONSUMER: json.encode({
         "compilation_mode": str(settings[_COMPILATION_MODE]),
-        "features": settings[_FEATURES],
-        "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if settings[_MACOS_MINIMUM_OS] != None else None,
+        "features": [
+            feature
+            for feature in settings[_FEATURES]
+            if attr.consumer_target == "msvc" or feature not in _MSVC_CRT_FEATURES
+        ],
+        "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if attr.consumer_target == "macos" and settings[_MACOS_MINIMUM_OS] != None else None,
         "platforms": [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
         "sanitizers": [
             sanitizer
@@ -59,6 +74,11 @@ def _record_consumer_impl(settings, _attr):
     })}
     for setting in _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS:
         result[setting] = False
+
+    # The runtimes never read Xcode, so they all keep the Bazel defaults. The
+    # reset is here because with_cfg would make the config a dependency.
+    result[_XCODE_VERSION] = None
+    result[_XCODE_VERSION_CONFIG] = str(Label("@bazel_tools//tools/cpp:host_xcodes"))
     return result
 
 _record_consumer = transition(
@@ -71,7 +91,7 @@ _record_consumer = transition(
         _MACOS_MINIMUM_OS,
         _PLATFORMS,
     ] + _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS,
-    outputs = [_CONSUMER] + _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS,
+    outputs = [_CONSUMER, _XCODE_VERSION, _XCODE_VERSION_CONFIG] + _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS,
 )
 
 _MISSING_CONSUMER = """\
@@ -152,6 +172,7 @@ _runtime_exec = rule(
     cfg = _record_consumer,
     attrs = {
         "actual": attr.label(cfg = "exec", mandatory = True),
+        "consumer_target": attr.string(doc = "`macos` for a consumer that reads the macOS minimum, `msvc` for one that reads the MSVC CRT, else empty."),
     },
 )
 
@@ -193,6 +214,13 @@ def _runtime_target(*, rule, name, visibility, tags, testonly, kwargs):
     _runtime_exec(
         name = name,
         actual = ":" + name + ".restore",
+        # Resolved in the consumer configuration, which _record_consumer reads.
+        # The labels are resolved here, not in the module of the caller.
+        consumer_target = select({
+            Label("@platforms//os:macos"): "macos",
+            Label("//constraints/windows/abi:msvc"): "msvc",
+            "//conditions:default": "",
+        }),
         visibility = visibility,
         tags = tags,
         testonly = testonly,

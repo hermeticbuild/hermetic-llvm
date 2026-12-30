@@ -76,12 +76,92 @@ runtime_consumers_test = analysistest.make(
     },
 )
 
+def _xcode_variants_impl(_settings, _attr):
+    return {
+        "custom": {
+            "//command_line_option:xcode_version": "26.0",
+            "//command_line_option:xcode_version_config": str(Label("//tests/runtime_consumers:xcodes")),
+        },
+        "default": {
+            "//command_line_option:xcode_version": None,
+            "//command_line_option:xcode_version_config": str(Label("@bazel_tools//tools/cpp:host_xcodes")),
+        },
+    }
+
+_xcode_variants = transition(
+    implementation = _xcode_variants_impl,
+    inputs = [],
+    outputs = [
+        "//command_line_option:xcode_version",
+        "//command_line_option:xcode_version_config",
+    ],
+)
+
+def _mingw_crt_variants_impl(_settings, _attr):
+    platforms = [str(Label("//platforms:windows_x86_64"))]
+    return {
+        name: {
+            "//command_line_option:features": features,
+            "//command_line_option:platforms": platforms,
+        }
+        for name, features in {
+            "default": [],
+            "dynamic": ["dynamic_link_msvcrt"],
+            "static": ["-dynamic_link_msvcrt", "static_link_msvcrt"],
+        }.items()
+    }
+
+_mingw_crt_variants = transition(
+    implementation = _mingw_crt_variants_impl,
+    inputs = [],
+    outputs = [
+        "//command_line_option:features",
+        "//command_line_option:platforms",
+    ],
+)
+
+VariantRootsInfo = provider(
+    doc = "Output roots of a runtime, by the variant of the consumer that reaches it.",
+    fields = ["roots"],
+)
+
+def _variant_roots_impl(ctx):
+    return [VariantRootsInfo(roots = {
+        variant: _roots([target])
+        for variant, target in ctx.split_attr.runtime.items()
+    })]
+
+xcode_variant_roots = rule(
+    implementation = _variant_roots_impl,
+    attrs = {"runtime": attr.label(cfg = _xcode_variants)},
+)
+
+mingw_crt_variant_roots = rule(
+    implementation = _variant_roots_impl,
+    attrs = {"runtime": attr.label(cfg = _mingw_crt_variants)},
+)
+
+def _shared_runtime_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    roots = analysistest.target_under_test(env)[VariantRootsInfo].roots
+
+    # Bazel keeps only the first of the variants that reach the runtime in the
+    # same configuration, so a shared runtime can leave any one of the keys.
+    shared_roots = roots.values()[0]
+    for variant, variant_roots in roots.items():
+        asserts.true(env, len(variant_roots) > 0, "no runtime outputs for " + variant)
+        asserts.equals(env, shared_roots, variant_roots, variant)
+    return analysistest.end(env)
+
+shared_runtime_test = analysistest.make(_shared_runtime_test_impl)
+
 def _config_probe_impl(ctx):
     # The runtime wrappers forward only files, so each observed setting is a
     # file name.
     facts = [
         "compilation_mode=" + ctx.var["COMPILATION_MODE"],
         "crt=" + ctx.attr.crt,
+        "macos_minimum_os=" + str(ctx.fragments.apple.macos_minimum_os_flag),
         "windows_msvc=" + ctx.attr.windows_msvc,
     ] + ["feature=" + feature for feature in ctx.features] + ["sanitizer=" + sanitizer for sanitizer in ctx.attr.sanitizers]
     outs = []
@@ -93,6 +173,7 @@ def _config_probe_impl(ctx):
 
 _config_probe = rule(
     implementation = _config_probe_impl,
+    fragments = ["apple"],
     attrs = {
         "crt": attr.string(mandatory = True),
         "sanitizers": attr.string_list(),
@@ -152,6 +233,48 @@ runtime_msvc_crt_test = analysistest.make(
     config_settings = {
         "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"],
         "//command_line_option:platforms": [str(Label("//platforms:windows_x86_64_msvc"))],
+    },
+)
+
+# Consumers without the MSVC ABI do not read the MSVC CRT, so they share a runtime
+# whichever CRT they carry.
+def _runtime_other_os_msvc_crt_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    _assert_facts(env, ["crt=dynamic"], ["feature=static_link_msvcrt"])
+    return analysistest.end(env)
+
+runtime_other_os_msvc_crt_test = analysistest.make(
+    _runtime_other_os_msvc_crt_test_impl,
+    config_settings = {
+        "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"],
+        "//command_line_option:platforms": [str(Label("//platforms:linux_x86_64"))],
+    },
+)
+
+def _runtime_macos_minimum_os_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    _assert_facts(env, ["macos_minimum_os=14.0"])
+    return analysistest.end(env)
+
+runtime_macos_minimum_os_test = analysistest.make(
+    _runtime_macos_minimum_os_test_impl,
+    config_settings = {
+        "//command_line_option:macos_minimum_os": "14.0",
+        "//command_line_option:platforms": [str(Label("//platforms:macos_aarch64"))],
+    },
+)
+
+# Consumers of other OSes do not read the macOS minimum either.
+def _runtime_other_os_macos_minimum_os_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    _assert_facts(env, ["macos_minimum_os=None"])
+    return analysistest.end(env)
+
+runtime_other_os_macos_minimum_os_test = analysistest.make(
+    _runtime_other_os_macos_minimum_os_test_impl,
+    config_settings = {
+        "//command_line_option:macos_minimum_os": "14.0",
+        "//command_line_option:platforms": [str(Label("//platforms:linux_x86_64"))],
     },
 )
 
