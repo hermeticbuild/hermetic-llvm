@@ -1,14 +1,22 @@
+load("@bazel_lib_host//:defs.bzl", "host")
+load("@bazel_skylib//lib:versions.bzl", "versions")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load(":contract.bzl", "both", "defaults", "headers_only", "libraries_only", "scope_probe", "stdlib_contract")
 
 package(default_visibility = ["//visibility:public"])
 
+_BAZEL_VERSION = versions.parse(host.bazel_version)
+
+# Bazel 8 propagates nostdincxx and nostdlibxx to execution tools.
+_TARGET_SCOPE_COMPATIBLE = [] if _BAZEL_VERSION >= (9, 0, 0) else ["@platforms//:incompatible"]
+
 cc_library(
     name = "explicit_runtime",
     srcs = ["replacement.cc"],
     hdrs = ["replacement.h"],
     strip_include_prefix = ".",
+    target_compatible_with = _TARGET_SCOPE_COMPATIBLE,
 )
 
 cc_binary(
@@ -21,9 +29,12 @@ cc_binary(
     deps = ["explicit_runtime"],
 )
 
-scope_probe(name = "exec_scope")
+scope_probe(
+    name = "exec_scope",
+    target_compatible_with = _TARGET_SCOPE_COMPATIBLE,
+)
 
-# Module consumption must not reintroduce the default libc++ headers.
+# On Bazel 9.3+, module consumption must not reintroduce the default libc++ headers.
 cc_binary(
     name = "module_binary",
     srcs = ["main.cc"],
@@ -35,7 +46,7 @@ cc_binary(
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
-    }),
+    }) if _BAZEL_VERSION >= (9, 3, 0) else ["@platforms//:incompatible"],
     deps = ["explicit_runtime"],
 )
 
@@ -64,4 +75,16 @@ libraries_only(
 both(
     name = "both",
     srcs = ["contract"],
+)
+
+filegroup(
+    name = "policies",
+    testonly = True,
+    srcs = [
+        "both",
+        "defaults",
+        "headers_only",
+        "libraries_only",
+    ],
+    tags = ["manual"],
 )

@@ -5,6 +5,11 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//visibility:public"])
 
+test_suite(
+    name = "tests",
+    visibility = ["//tests:__pkg__"],
+)
+
 # Keep generated-DEF support available while constructing the C++ runtime:
 # this adapter uses only the hosted C runtime and a declared llvm-nm binary.
 cc_runtime_stage1_hosted_binary(

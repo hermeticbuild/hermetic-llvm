@@ -155,6 +155,13 @@ filegroup(
     tags = ["manual"],
 )
 
+# //... does not discover the external repository's native Windows check.
+filegroup(
+    name = "external_builtin_precedence",
+    srcs = ["@external_include_paths_test//:builtin_header_precedence"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
 # An external include directory must precede clang-cl's resource headers.
 _MSVC_PLATFORMS = [
     "windows_x86_64_msvc",
@@ -174,6 +181,16 @@ _MSVC_PLATFORMS = [
 filegroup(
     name = "all_external_builtin_precedence",
     srcs = [":external_builtin_precedence_" + platform for platform in _MSVC_PLATFORMS],
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "compile_checks",
+    srcs = [
+        "all_external_builtin_precedence",
+        "all_libcxx_c_wrappers",
+        "all_precedence",
+    ],
     tags = ["manual"],
 )
 
@@ -284,6 +301,17 @@ test_suite(
     ] + [
         ":search_cuda_host_linux_x86_64_test",
         ":search_external_windows_x86_64_msvc_test",
+    ],
+)
+
+# Both Mac hosts check the same representative Darwin search paths. The
+# smoke build separately compiles the header fixtures for the host CPU.
+test_suite(
+    name = "macos_search_tests",
+    tags = ["manual"],
+    tests = [
+        "search_c_macos_x86_64_test",
+        "search_cxx_macos_x86_64_test",
     ],
 )
 

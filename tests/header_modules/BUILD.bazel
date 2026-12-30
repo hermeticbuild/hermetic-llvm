@@ -1,3 +1,5 @@
+load("@bazel_lib_host//:defs.bzl", "host")
+load("@bazel_skylib//lib:versions.bzl", "versions")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
@@ -7,6 +9,12 @@ package(features = [
     "use_header_modules",
     "layering_check",
 ])
+
+# Bazel 9.3 added imported modules to the inputs of module codegen actions.
+_HEADER_MODULES_COMPATIBLE = [] if versions.is_at_least(
+    "9.3.0",
+    host.bazel_version,
+) else ["@platforms//:incompatible"]
 
 # Treat module warnings as toolchain configuration errors.
 _COPTS = ["-Werror"]
@@ -22,6 +30,7 @@ cc_library(
     srcs = ["counter.cc"],
     hdrs = ["counter.h"],
     copts = _COPTS,
+    target_compatible_with = _HEADER_MODULES_COMPATIBLE,
 )
 
 cc_library(
@@ -45,6 +54,7 @@ cc_library(
     srcs = ["greeter.cc"],
     hdrs = ["greeter.h"],
     copts = _COPTS,
+    target_compatible_with = _HEADER_MODULES_COMPATIBLE,
 )
 
 cc_test(
@@ -62,6 +72,7 @@ cc_library(
     hdrs = ["greeter.h"],
     copts = _COPTS,
     features = ["-header_modules"],
+    target_compatible_with = _HEADER_MODULES_COMPATIBLE,
 )
 
 cc_test(
@@ -87,6 +98,7 @@ cc_library(
     hdrs = ["item_store.h"],
     copts = _COPTS,
     features = _CODEGEN_FEATURES,
+    target_compatible_with = _HEADER_MODULES_COMPATIBLE,
 )
 
 cc_test(

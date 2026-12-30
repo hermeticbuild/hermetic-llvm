@@ -1,0 +1,8 @@
+# Include the tool tests without building every tool in the target configuration.
+test_suite(
+    name = "tools",
+    tests = [
+        "//tools/case_insensitive_vfs:tests",
+        "//tools/def_file_generator:tests",
+    ],
+)

@@ -187,8 +187,8 @@ cc_library(
     deps = ["@llvm-project//compiler-rt:sanitizers_interface_headers"],
 )
 
-# Windows CI builds these analysis tests until result-stub execution uses the
-# same execution platform as stub generation.
+# Windows CI uses --test_tag_filters=-analysis to build these tests without
+# running their result stubs on a different platform than generated them.
 thin_lto_features_test(
     name = "thin_lto_shared_backends_disabled_test",
     tags = ["analysis"],
@@ -526,6 +526,17 @@ exec_test(
 cc_binary(
     name = "main_default",
     srcs = ["main.cc"],
+)
+
+filegroup(
+    name = "macos_smoke",
+    testonly = True,
+    srcs = [
+        "main_default",
+        "//header_order:libcxx_c_wrappers",
+        "//header_order:precedence",
+    ],
+    tags = ["manual"],
 )
 
 cc_library(
@@ -1758,6 +1769,29 @@ sh_test(
         "@platforms//os:macos": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+)
+
+test_suite(
+    name = "macos_sanitizer_tests",
+    tags = ["manual"],
+    tests = [
+        "asan_output_test",
+        "fuzzer_asan_output_test",
+        "fuzzer_output_test",
+        "fuzzer_ubsan_output_test",
+        "ubsan_output_test",
+    ],
+)
+
+# TSan and LSan link on macOS, but their runtime checks require Linux.
+filegroup(
+    name = "macos_sanitizer_binaries",
+    testonly = True,
+    srcs = [
+        "lsan_fail",
+        "tsan_fail",
+    ],
+    tags = ["manual"],
 )
 
 fdo_instrument_cc_binary(

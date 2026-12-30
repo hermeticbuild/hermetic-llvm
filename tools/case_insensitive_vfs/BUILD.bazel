@@ -7,6 +7,11 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//visibility:public"])
 
+test_suite(
+    name = "tests",
+    visibility = ["//tests:__pkg__"],
+)
+
 alias(
     name = "clang_for_test",
     actual = platform_llvm_binary("clang"),

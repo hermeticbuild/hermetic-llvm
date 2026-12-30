@@ -159,9 +159,7 @@ jobs:
             --config="$RBE_CONFIG" \
             --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1 \
             --repo_env=BAZEL_WINDOWS_SDK_EULA=1 \
-            //header_order:all_precedence \
-            //header_order:all_libcxx_c_wrappers \
-            //header_order:all_external_builtin_precedence \
+            //header_order:compile_checks \
             //header_order:search_tests
 
       - name: bazel coverage e2e (lcov)
@@ -263,26 +261,6 @@ jobs:
             "${extra_args[@]}" \
             "${test_targets[@]}"
 
-          if [[ "${{ matrix.folder }}" == "e2e/rules_cc" ]]; then
-            bazel \
-              --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
-              --bazelrc=.bazelrc \
-              --noexperimental_remote_repo_contents_cache \
-              build \
-              --config="$RBE_CONFIG" \
-              --repository_cache= \
-              --repo_contents_cache= \
-              --jobs=100 \
-              //:thin_lto_shared_backends_disabled_test \
-              //:thin_lto_linkstatic_tests_shared_backends_test \
-              //:thin_lto_all_linkstatic_shared_backends_test \
-              //:fdo_optimize_test \
-              //:cs_fdo_optimize_test \
-              //header_order:precedence \
-              //header_order:libcxx_c_wrappers \
-              @external_include_paths_test//:builtin_header_precedence
-          fi
-
       - name: Check native Windows MSVC actions
         if: matrix.folder == 'e2e/rules_cc'
         working-directory: e2e/rules_cc
@@ -308,7 +286,6 @@ jobs:
             --jobs=100 \
             //tests/header_modules/...
 
-  # macOS: smoke build (//:main_default) plus the supported sanitizer e2e tests.
   test_macos:
     if: *run_ci
     strategy:
@@ -339,11 +316,8 @@ jobs:
           bazel \
             --bazelrc=.bazelrc \
             test \
-            //:main_default \
-            //header_order:precedence \
-            //header_order:libcxx_c_wrappers \
-            //header_order:search_c_macos_x86_64_test \
-            //header_order:search_cxx_macos_x86_64_test
+            //:macos_smoke \
+            //header_order:macos_search_tests
 
       # On macOS, the toolchain uses split copies of the SDK's libc++ headers
       # and links the system libc++ dylib. Check that nostdincxx and
@@ -355,17 +329,8 @@ jobs:
           bazel \
             --bazelrc=.bazelrc \
             build \
-            @llvm//tests/cxxstdlib_settings:defaults \
-            @llvm//tests/cxxstdlib_settings:headers_only \
-            @llvm//tests/cxxstdlib_settings:libraries_only \
-            @llvm//tests/cxxstdlib_settings:both
+            @llvm//tests/cxxstdlib_settings:policies
 
-      # ASan, UBSan and libFuzzer are fully supported on macOS: run their e2e
-      # tests (they execute locally — no remote executor is configured for
-      # macOS).
-      # TSan and LSan build, link and load on macOS, but their runtime support
-      # is a follow-up, so we only validate that their instrumented binaries
-      # build (the runtime e2e tests stay Linux-only).
       - name: bazel test macOS sanitizers
         working-directory: ${{ matrix.folder }}
         shell: bash
@@ -373,16 +338,8 @@ jobs:
           bazel \
             --bazelrc=.bazelrc \
             test \
-            //:asan_output_test \
-            //:ubsan_output_test \
-            //:fuzzer_output_test \
-            //:fuzzer_asan_output_test \
-            //:fuzzer_ubsan_output_test
-          bazel \
-            --bazelrc=.bazelrc \
-            build \
-            //:tsan_fail \
-            //:lsan_fail
+            //:macos_sanitizer_tests \
+            //:macos_sanitizer_binaries
 
       - name: bazel coverage macOS e2e (lcov)
         working-directory: ${{ matrix.folder }}
@@ -473,6 +430,9 @@ jobs:
         os: [ubuntu-latest, ubuntu-24.04-arm]
         bazel_version: [8.x, 9.x]
         include:
+          # Preparing 800 remote actions in parallel exhausts Bazel 8's Java heap.
+          - bazel_version: 8.x
+            extra_flags: "--jobs=100"
           - os: ubuntu-latest
             bazel_version: last_rc
     runs-on: ${{ matrix.os }}
@@ -502,41 +462,16 @@ jobs:
         working-directory: e2e/toolchain_registration
         run: bazel --bazelrc=/dev/null build //:smoke --lockfile_mode=off
 
-      - name: bazel query kernel headers and test root targets
+      - name: bazel test //tests/...
         shell: bash
         run: |
           bazel \
             --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
             --bazelrc=.bazelrc \
-            query \
-            --output=package \
-            'deps(set(@kernel_headers//:3.6_kernel_headers @kernel_headers//:3.6_kernel_headers_directory @kernel_headers//:4.14_kernel_headers @kernel_headers//:4.14_kernel_headers_directory))'
-
-          # Header modules require the Starlark implementation of the C++
-          # rules (Bazel 9+).
-          excluded_tests=()
-          test_flags=()
-          if [[ "${{ matrix.bazel_version }}" == "8.x" ]]; then
-            excluded_tests+=(-//tests/header_modules/...)
-            # The target-scoped C++ stdlib settings are supported on Bazel 9+ only.
-            excluded_tests+=(-//tests/cxxstdlib_settings/...)
-            # Preparing remote inputs for 800 concurrent actions exhausts
-            # Bazel 8's Java heap in the root test suite.
-            test_flags+=(--jobs=100)
-          fi
-
-          bazel \
-            --bazelrc=$GITHUB_WORKSPACE/.github/workflows/ci.bazelrc \
-            --bazelrc=.bazelrc \
             test \
             --config="$RBE_CONFIG" \
-            "${test_flags[@]}" \
-            -- \
-            //tests/... \
-            "${excluded_tests[@]}" \
-            //tools/case_insensitive_vfs:cli_test \
-            //tools/case_insensitive_vfs:test \
-            //tools/def_file_generator:test
+            ${{ matrix.extra_flags }} \
+            //tests/...
 
       - name: Stop Bazel before saving repository cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bazel-repository-cache.outputs.cache-hit != 'true'

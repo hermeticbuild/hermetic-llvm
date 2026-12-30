@@ -1,5 +1,11 @@
 # Header search order checks
 
+From `e2e/rules_cc`, run a single comparison by label, for example
+`bazel test //header_order:search_c_macos_x86_64_test`. The full CI set includes
+MSVC fixtures. Run `bazel test //header_order:compile_checks //header_order:search_tests`
+with the [Microsoft license settings](../../../README.md#windows) to include them.
+CI runs this command separately without path mapping.
+
 The compile fixtures check real headers and `#include_next` behavior. The
 `search_*_test` targets compare Clang's **effective** `-E -v` search list with
 ordered goldens of version-independent directory roles. Each configured
@@ -47,6 +53,6 @@ and does not claim device compilation.
 Musl's C-before-builtin placement is intentional, but its current `-isystem`
 C components appear **before** target system includes. The two
 `musl_search_tests` compare against the desired user-first order and are
-marked `manual`; they currently fail for that known defect. Remove the manual
-exclusion and include them in `search_tests` after the musl ordering fix.
+marked `manual`; they currently fail for that known defect. Move the musl cases
+into `_SEARCH_CASES` after the fix to include them in `search_tests`.
 WASI and UEFI are outside this matrix.
