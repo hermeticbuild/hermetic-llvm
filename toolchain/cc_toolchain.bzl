@@ -123,7 +123,6 @@ def cc_toolchain(
             "@llvm//toolchain/features:parse_headers",
             "@llvm//toolchain/features/header_modules:all_header_module_features",
             "@llvm//toolchain/features:external_include_paths",
-            "@llvm//toolchain/features:generate_pdb_file",
             "@llvm//toolchain/features:fdo_instrument",
             "@llvm//toolchain/features:cs_fdo_instrument",
             "@llvm//toolchain/features:fdo_optimize",
@@ -142,6 +141,11 @@ def cc_toolchain(
             ],
             "@platforms//os:macos": [
                 "@llvm//toolchain/features/interface_libraries:feature",
+            ],
+            # PDB output needs a COFF linker. Elsewhere the feature stays
+            # unknown, so a request for it is ignored like in rules_cc.
+            "@platforms//os:windows": [
+                "@llvm//toolchain/features:generate_pdb_file",
             ],
             "//conditions:default": [],
         }) + select({
