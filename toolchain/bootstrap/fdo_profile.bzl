@@ -70,12 +70,9 @@ _CXX_SOURCES = ["CommandLine.cpp", "JSON.cpp", "raw_ostream.cpp"]
 _SourcesInfo = provider(doc = "Sources of a cc_library.", fields = ["srcs"])
 
 def _sources_aspect_impl(_target, ctx):
-    return [_SourcesInfo(srcs = [file for file in ctx.rule.files.srcs if file.basename in _CXX_SOURCES])]
+    return [_SourcesInfo(srcs = ctx.rule.files.srcs)]
 
-_sources_aspect = aspect(
-    implementation = _sources_aspect_impl,
-    required_providers = [CcInfo],
-)
+_sources_aspect = aspect(implementation = _sources_aspect_impl)
 
 def _profile_generation_transition_impl(_settings, attr):
     transition_settings = {
@@ -153,13 +150,16 @@ def _c_flags(ctx):
 
 def _llvm_fdo_profile_workload_impl(ctx):
     cc_toolchain = find_cc_toolchain(ctx)
+    sources = ctx.attr.srcs[_SourcesInfo].srcs
+    headers = ctx.attr.srcs[CcInfo].compilation_context
     is_cxx = ctx.attr.workload_kind == "cxx"
     if is_cxx:
         compile_action = ACTION_NAMES.cpp_compile
-        files = ctx.attr.srcs[_SourcesInfo].srcs
-        sources = files
-        headers = ctx.attr.srcs[CcInfo].compilation_context
-        src_inputs = headers.headers
+        by_name = {file.basename: file for file in sources}
+        sources = [by_name[name] for name in _CXX_SOURCES]
+        include_files = sources
+        quote_includes = headers.quote_includes
+        system_includes = depset(transitive = [headers.system_includes, headers.external_includes])
         link_flags = []
 
         # Keep the per-mode object paths stable. Clang also uses them as random seeds.
@@ -169,14 +169,16 @@ def _llvm_fdo_profile_workload_impl(ctx):
         ]
     else:
         compile_action = ACTION_NAMES.c_compile
-        files = ctx.files.srcs
-        sources = [file for file in files if file.extension == "c"]
-        headers = cc_common.create_compilation_context()
-        src_inputs = ctx.attr.srcs[DefaultInfo].files
+
+        # C training uses the source and header directories directly. Keep
+        # Bazel's implicit repository roots out of the search path.
+        include_files = sources + headers.direct_public_headers
+        quote_includes = depset()
+        system_includes = depset()
         compile_flags, link_flags = _c_flags(ctx)
         variants = [(ctx.label.name, compile_flags)]
 
-    include_dirs = depset(sorted({file.dirname: None for file in files}), transitive = [headers.includes])
+    include_dirs = depset(sorted({file.dirname: None for file in include_files}), transitive = [headers.includes])
 
     feature_configuration = cc_common.configure_features(
         ctx = ctx,
@@ -198,8 +200,8 @@ def _llvm_fdo_profile_workload_impl(ctx):
                 cc_toolchain = cc_toolchain,
                 feature_configuration = feature_configuration,
                 include_directories = include_dirs,
-                quote_include_directories = headers.quote_includes,
-                system_include_directories = depset(transitive = [headers.system_includes, headers.external_includes]),
+                quote_include_directories = quote_includes,
+                system_include_directories = system_includes,
                 preprocessor_defines = headers.defines,
                 output_file = object_file.path,
                 source_file = source.path,
@@ -217,7 +219,7 @@ def _llvm_fdo_profile_workload_impl(ctx):
                     variables = compile_variables,
                 ),
                 env = _profile_environment(feature_configuration, compile_action, compile_variables, profraw),
-                inputs = depset([source], transitive = [src_inputs]),
+                inputs = depset([source], transitive = [headers.headers]),
                 tools = cc_toolchain.all_files,
                 outputs = [
                     object_file,
@@ -284,10 +286,10 @@ llvm_fdo_profile_workload = rule(
     implementation = _llvm_fdo_profile_workload_impl,
     attrs = {
         "srcs": attr.label(
-            allow_files = True,
             aspects = [_sources_aspect],
             mandatory = True,
-            doc = "C training files or the LLVM Support library for C++ training.",
+            providers = [CcInfo],
+            doc = "Training sources and their compilation context.",
         ),
         "target_platform": attr.label(
             mandatory = True,

@@ -1,3 +1,4 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//platforms:common.bzl", "SUPPORTED_TARGETS")
 load("//toolchain/bootstrap:bootstrap_binary.bzl", "bootstrap_binaries")
 load("//toolchain/bootstrap:fdo_profile.bzl", "llvm_fdo_profile_data", "llvm_fdo_profile_workload")
@@ -22,10 +23,15 @@ bootstrap_binaries(
     source_backed = True,
 )
 
+cc_library(
+    name = "fdo_freestanding",
+    srcs = ["fdo_freestanding.c"],
+)
+
 [
     llvm_fdo_profile_workload(
         name = "llvm_fdo_profile_workload_%s_to_%s_%s" % (executor, target_os, target_cpu),
-        srcs = ":fdo_freestanding.c" if target_os in ("none", "uefi") else "@llvm_fdo_zstd//:zstd_compress_files",
+        srcs = "fdo_freestanding" if target_os in ("none", "uefi") else "@llvm_fdo_zstd//:zstd_compress_files",
         exec_compatible_with = [
             "@platforms//cpu:" + executor_config["cpu"],
             "@platforms//os:linux",
