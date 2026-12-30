@@ -603,6 +603,27 @@ cc_args(
     ],
 )
 
+# ThinLTO backends get the compiler and these files instead of the compiler
+# files, which carry every header. List each file that an argument applied to
+# lto_backend (compile_actions includes it) makes clang read.
+filegroup(
+    name = "lto_backend_data",
+    srcs = select({
+        # From the -isysroot of //toolchain/args/macos:macos_sdk_sysroot.
+        "@platforms//os:macos": ["@macos_sdk//sysroot:SDKSettings.json"],
+        "//conditions:default": [],
+    }) + select({
+        "//config:ubsan_enabled": ["//sanitizers:ubsan_ignore"],
+        "//conditions:default": [],
+    }) + select({
+        "//config:cfi_enabled": ["//sanitizers:cfi_ignore"],
+        "//conditions:default": [],
+    }) + select({
+        "//config:dfsan_enabled": ["//runtimes/compiler-rt:clang_rt.dfsan_abilist"],
+        "//conditions:default": [],
+    }),
+)
+
 cc_args_list(
     name = "dfsan_flags",
     args = select({
