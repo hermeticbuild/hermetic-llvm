@@ -1,6 +1,7 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@llvm//3rd_party/libc/glibc:helpers.bzl", "GLIBC_HEADER_DIRS", "GLIBC_IO_COMPAT_SRCS", "glibc_includes")
+load("@llvm//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS")
 load("@llvm//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
 load("@llvm//toolchain/runtimes:cc_runtime_library.bzl", "cc_runtime_stage0_library")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_static_library")
@@ -17,10 +18,7 @@ alias(
 )
 
 HDRS = glob(
-    [d + "/**/*.h" for d in GLIBC_HEADER_DIRS] + [
-        "csu/**",
-        "sysdeps/**/*.h",
-    ],
+    [d + "/**/*.h" for d in GLIBC_HEADER_DIRS] + ["csu/**"],
     exclude = [
         # These are template stubs with unconditional #error directives.
         # The real versions come from arch-specific sysdeps/ or system headers.
@@ -29,10 +27,14 @@ HDRS = glob(
         "bits/link.h",
         "bits/wordsize.h",
     ],
-) + glob(
-    ["ports/sysdeps/**/*.h"],
-    allow_empty = True,
-)
+) + select({
+    "@platforms//cpu:" + cpu: glob(
+        [d + "/**/*.h" for d in glibc_includes(cpu) if "sysdeps/" in d],
+        allow_empty = True,
+    )
+    for os, cpu in LIBC_SUPPORTED_TARGETS
+    if os == "linux"
+})
 
 # The three bootstrap libraries use the same header set.
 filegroup(
