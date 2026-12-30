@@ -8,7 +8,7 @@ SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior ubsan_fail.cc:14:15
 ubsan_fail.cc:17:17: runtime error: division by zero
 SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior ubsan_fail.cc:17:17"
 
-OUTPUT="$($BINARY 2>&1)"
+OUTPUT="$("$BIN" 2>&1)"
 
 # Strip trailing newlines for consistency
 trim() {
