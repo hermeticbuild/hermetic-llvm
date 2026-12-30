@@ -1,5 +1,6 @@
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+load("//private:root_versions.bzl", "keep_versions", "root_versions", "versions_tag")
 
 def _kernel_headers_trampoline_repository_impl(repository_ctx):
     repository_ctx.template("BUILD.bazel", repository_ctx.attr._build_file)
@@ -100,6 +101,18 @@ def _kernel_headers_impl(module_ctx):
             file_content = module_ctx.read(file_path)
             decoded_index = json.decode(file_content, default = None)
 
+    kept = keep_versions(
+        sorted(_linux_kernel_version_map(decoded_index).keys()),
+        root_versions(module_ctx, "Linux headers"),
+        None,
+        "Linux headers",
+    )
+    decoded_index = {
+        version: archs
+        for version, archs in decoded_index.items()
+        if _major_minor(version) in kept
+    }
+
     if default_version != None and default_version not in _linux_kernel_version_map(decoded_index):
         fail("Unknown default Linux headers version: {}".format(default_version))
 
@@ -161,5 +174,6 @@ kernel_headers = module_extension(
     tag_classes = {
         "configure": kernel_headers_configure,
         "index": kernel_headers_index,
+        "versions": versions_tag("Linux headers", "4.19"),
     },
 )

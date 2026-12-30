@@ -14,6 +14,7 @@ bzl_library(
         "//3rd_party/libc/glibc:helpers",
         "//constraints/libc:libc_versions",
         "//platforms:common",
+        "//private:root_versions",
         "@bazel_features//:features",
         "@bazel_tools//tools/build_defs/repo:cache.bzl",
         "@bazel_tools//tools/build_defs/repo:http.bzl",
@@ -28,5 +29,6 @@ bzl_library(
     deps = [
         "//constraints/libc:libc_versions",
         "//platforms:common",
+        "@glibc//:glibc_versions",
     ],
 )
