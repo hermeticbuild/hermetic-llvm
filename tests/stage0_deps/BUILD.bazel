@@ -1,0 +1,32 @@
+load("//toolchain/runtimes:cc_runtime_stage0_deps.bzl", "cc_runtime_stage0_deps")
+load(":stage0_deps_test.bzl", "cc_probe", "stage0_deps_roots", "stage0_deps_test", "stage0_static_deps", "stage1_shared_deps")
+
+cc_probe(name = "probe")
+
+cc_runtime_stage0_deps(
+    name = "probe.stage0_deps",
+    linkmode = "static",
+    deps = [":probe"],
+)
+
+stage0_static_deps(
+    name = "static",
+    deps = [":probe"],
+)
+
+stage1_shared_deps(
+    name = "shared",
+    deps = [":probe.stage0_deps"],
+)
+
+stage0_deps_roots(
+    name = "roots",
+    shared = ":shared",
+    static = ":static",
+    tags = ["manual"],
+)
+
+stage0_deps_test(
+    name = "stage0_deps_test",
+    target_under_test = ":roots",
+)

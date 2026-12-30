@@ -1,6 +1,7 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_shared_library")
+load("@llvm//toolchain/runtimes:cc_runtime_stage0_deps.bzl", "cc_runtime_stage0_deps")
 load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_static_library")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
@@ -191,6 +192,19 @@ copy_file(
     visibility = ["//visibility:public"],
 )
 
+cc_runtime_stage0_deps(
+    # Only :windows_static reads the linkmode, so elsewhere the shared runtime
+    # links the objects of the static one.
+    name = "libunwind.stage0_deps",
+    linkmode = select({
+        "@platforms//os:windows": "dynamic",
+        "//conditions:default": "static",
+    }),
+    deps = [
+        ":libunwind",
+    ],
+)
+
 # Stage1 because libunwind.so must have CRTs
 cc_runtime_stage1_shared_library(
     name = "libunwind.shared",
@@ -206,6 +220,6 @@ cc_runtime_stage1_shared_library(
     }),
     visibility = ["//visibility:public"],
     deps = [
-        ":libunwind",
+        ":libunwind.stage0_deps",
     ],
 )
