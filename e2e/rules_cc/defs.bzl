@@ -243,6 +243,13 @@ fuzzer_cc_binary = _with_macos_sanitizer_runtime(
     "@llvm//runtimes/compiler-rt:clang_rt.ubsan_standalone.shared",
 )
 
+# libFuzzer alone, for targets such as Windows MSVC that do not support the
+# UBSan that fuzzer_cc_binary adds.
+libfuzzer_cc_binary, _libfuzzer_cc_binary_internal = with_cfg(cc_binary).set(
+    Label("@llvm//config:fuzzer"),
+    True,
+).build()
+
 # buildifier: disable=unused-variable
 _fuzzer_asan_cc_binary, _fuzzer_asan_cc_binary_internal = with_cfg(cc_binary).set(
     Label("@llvm//config:fuzzer"),
