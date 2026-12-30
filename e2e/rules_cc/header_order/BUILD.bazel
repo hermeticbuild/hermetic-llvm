@@ -155,6 +155,39 @@ filegroup(
     tags = ["manual"],
 )
 
+# glibc 2.31 to 2.40 reject Clang in their tgmath.h, so Clang's builtin
+# tgmath.h must come before the libc headers. Check the default glibc and both
+# ends of that range. linkstatic skips the shared library, whose link would
+# build compiler-rt and libc++ for each glibc version.
+cc_library(
+    name = "tgmath",
+    srcs = ["tgmath.c"],
+    linkstatic = True,
+    tags = ["manual"],
+)
+
+_TGMATH_PLATFORMS = [
+    "linux_x86_64",
+    "linux_x86_64_gnu.2.31",
+    "linux_x86_64_gnu.2.40",
+]
+
+[
+    platform_transition_filegroup(
+        name = "tgmath_" + platform,
+        srcs = [":tgmath"],
+        tags = ["manual"],
+        target_platform = "@llvm//platforms:" + platform,
+    )
+    for platform in _TGMATH_PLATFORMS
+]
+
+filegroup(
+    name = "all_tgmath",
+    srcs = [":tgmath_" + platform for platform in _TGMATH_PLATFORMS],
+    tags = ["manual"],
+)
+
 # An external include directory must precede clang-cl's resource headers.
 _MSVC_PLATFORMS = [
     "windows_x86_64_msvc",
