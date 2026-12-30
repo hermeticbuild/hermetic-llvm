@@ -642,6 +642,7 @@ cc_feature_constraint(
 cc_feature(
     name = "llvm_coverage_map_format",
     args = [
+        "//toolchain/args:llvm_coverage_generate",
         "//toolchain/args:llvm_coverage_map_format_compile_args",
         "//toolchain/args:llvm_coverage_map_format_link_args",
     ],
@@ -702,11 +703,19 @@ cc_feature(
     feature_name = "emit_relocs",
 )
 
+cc_feature_constraint(
+    name = "no_local_instrumentation",
+    none_of = [
+        ":fdo_instrument",
+        ":cs_fdo_instrument",
+    ],
+)
+
 cc_feature(
     name = "fdo_instrument",
     args = [
         "//toolchain/args:fdo_instrument_args",
-        "//toolchain/args:profile_runtime_windows_linker_flags",
+        "//toolchain/args:fdo_linkstamp",
     ] + select({
         "//config:fdo_instrumentation_ir_temporal": ["//toolchain/args:temporal_profile"],
         "//conditions:default": [],
@@ -719,7 +728,6 @@ cc_feature(
     args = [
         "//toolchain/args:cs_fdo_instrument_args",
         "//toolchain/args:cs_fdo_instrument_macos_linker_flags",
-        "//toolchain/args:profile_runtime_windows_linker_flags",
     ],
     overrides = "@rules_cc//cc/toolchains/features/legacy:cs_fdo_instrument",
 )

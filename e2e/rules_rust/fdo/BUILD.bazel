@@ -1,0 +1,43 @@
+load("@llvm//rules/experimental:llvm_fdo_profile.bzl", "llvm_fdo_profile")
+load("@llvm//rules/experimental:llvm_workload.bzl", "llvm_workload")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+cc_library(
+    name = "native",
+    srcs = ["native.c"],
+)
+
+rust_binary(
+    name = "driver",
+    srcs = ["main.rs"],
+    link_deps = [":native"],
+)
+
+llvm_workload(name = "run")
+
+llvm_fdo_profile(
+    name = "counts",
+    program = ":driver",
+    tags = ["manual"],
+    workloads = [":run"],
+)
+
+sh_test(
+    name = "native_counts_test",
+    size = "small",
+    srcs = ["native_counts_test.sh"],
+    args = [
+        "$(rootpath @llvm//tools:llvm-profdata)",
+        "$(rootpath :counts)",
+    ],
+    data = [
+        ":counts",
+        "@llvm//tools:llvm-profdata",
+    ],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)

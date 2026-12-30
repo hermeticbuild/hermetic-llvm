@@ -119,6 +119,10 @@ bazel build //:word_count_optimized --output_groups=+fdo_profile
 * Choose inputs that represent real use. For example, if the program runs
   as a service, give it a bounded request sequence and a way to exit.
 
+Separately built runtime libraries, startup objects and the implicit
+libc++ module stay outside application profiling. Calls into those
+libraries do not train their implementations.
+
 ### Cross-language builds
 
 A workload runs an executable, regardless of which languages produced it.

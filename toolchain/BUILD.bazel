@@ -428,6 +428,7 @@ cc_args_list(
         "//toolchain/args:lsan_flags",
         "//toolchain/args:xray_flags",
         "//toolchain/args:fuzzer_flags",
+        "//toolchain/args:profile_runtime",
 
         # Common default link flags.
         ":deterministic_link_flags",
@@ -487,6 +488,7 @@ cc_args_list(
         "//toolchain/args:lsan_flags",
         "//toolchain/args:xray_flags",
         "//toolchain/args:fuzzer_flags",
+        "//toolchain/args:profile_runtime",
 
         # Common default link flags.
         ":deterministic_link_flags",
@@ -632,6 +634,14 @@ cc_action_type_set(
     actions = ["@rules_cc//cc/toolchains/actions:source_compile_actions"],
     excludes = ["@rules_cc//cc/toolchains/actions:cpp_module_codegen"],
     visibility = ["//visibility:public"],
+)
+
+# rules_cc only declares profile inputs on actions producing objects.
+# Compiling the module map produces a PCM. Its codegen still needs feedback.
+cc_action_type_set(
+    name = "profile_use_actions",
+    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    excludes = ["@rules_cc//cc/toolchains/actions:cpp_module_compile"],
 )
 
 cc_action_type_set(

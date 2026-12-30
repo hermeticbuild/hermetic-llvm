@@ -1,6 +1,7 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
+load("//toolchain/args:cs_profile.bzl", "cs_profile")
 load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
 
 package(default_visibility = ["//visibility:public"])
@@ -523,12 +524,41 @@ cc_args(
     },
 )
 
+cs_profile(
+    name = "link_profile",
+    tags = ["manual"],
+)
+
+config_setting(
+    name = "has_link_profile",
+    flag_values = {":link_profile": "true"},
+)
+
+cc_args(
+    name = "cfi_profile_use",
+    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    args = ["-fprofile-use={profile}"],
+    data = [":link_profile"],
+    format = {"profile": ":link_profile"},
+    requires_any_of = ["//toolchain/features:cs_fdo_optimize"],
+    tags = ["manual"],
+)
+
+cc_args_list(
+    name = "cfi_profile",
+    args = select({
+        ":has_link_profile": [":cfi_profile_use"],
+        "//conditions:default": [],
+    }),
+)
+
 cc_args_list(
     name = "cfi_flags",
     args = select({
         "//config:cfi_enabled": [
             ":cfi_compiler_flags",
             ":cfi_linker_flags",
+            ":cfi_profile",
         ],
         "//conditions:default": [],
     }),
@@ -942,6 +972,38 @@ cc_args(
     }),
 )
 
+# A foreign-language linker can disable local FDO even when its native
+# dependencies contain counters. The runtime still has to be linked.
+cc_args_list(
+    name = "profile_runtime",
+    args = select({
+        "//config:bazel_fdo_instrument_enabled": [
+            ":profile_runtime_link",
+            ":profile_runtime_windows_linker_flags",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+cc_args(
+    name = "profile_runtime_link",
+    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    args = ["-fprofile-instr-generate"],
+    requires_any_of = ["//toolchain/features:no_local_instrumentation"],
+)
+
+# rules_cc 0.2.29 does not set fdo_instrument_path on linkstamp compiles.
+# Use the filename provided by the other objects in the same link.
+cc_args(
+    name = "fdo_linkstamp",
+    actions = ["@rules_cc//cc/toolchains/actions:linkstamp_compile"],
+    args = select({
+        "//config:fdo_instrumentation_frontend": ["-fprofile-instr-generate"],
+        "//conditions:default": [],
+    }),
+    requires_none = "@rules_cc//cc/toolchains/variables:fdo_instrument_path",
+)
+
 # --fdo_instrument supplies a directory. Clang's frontend takes a filename,
 # so use the same auto-merging pattern as IR instrumentation.
 cc_args(
@@ -1012,9 +1074,7 @@ cc_args(
 # --fdo_optimize. The LLVM bootstrap already uses this path for its merged data.
 cc_args(
     name = "fdo_optimize_compile_args",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:compile_actions",
-    ],
+    actions = ["//toolchain:profile_use_actions"],
     args = [
         "-fprofile-use={fdo_profile_path}",
         "-Wno-profile-instr-unprofiled",
@@ -1026,14 +1086,22 @@ cc_args(
     requires_not_none = "@rules_cc//cc/toolchains/variables:fdo_profile_path",
 )
 
-# Bazel coverage selects llvm_coverage_map_format independently of FDO.
+# Do not override the frontend FDO filename with a second, bare flag.
+cc_args(
+    name = "llvm_coverage_generate",
+    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    args = ["-fprofile-instr-generate"],
+    requires_any_of = [
+        "//toolchain/features:coverage_instrumented",
+        "//toolchain/features:coverage_instrumentation_unknown",
+    ],
+    requires_none = "@rules_cc//cc/toolchains/variables:fdo_instrument_path",
+)
+
 cc_args(
     name = "llvm_coverage_map_format_compile_args",
     actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
-    args = [
-        "-fprofile-instr-generate",
-        "-fcoverage-mapping",
-    ],
+    args = ["-fcoverage-mapping"],
     requires_any_of = [
         "//toolchain/features:coverage_instrumented",
         "//toolchain/features:coverage_instrumentation_unknown",
@@ -1050,6 +1118,7 @@ cc_args(
         ],
         "//conditions:default": [],
     }),
+    requires_none = "@rules_cc//cc/toolchains/variables:fdo_instrument_path",
 )
 
 cc_args_list(
@@ -1291,5 +1360,14 @@ bzl_library(
     deps = [
         "//constraints/wasi:variants",
         "//constraints/windows/abi:abis",
+    ],
+)
+
+bzl_library(
+    name = "cs_profile",
+    srcs = ["cs_profile.bzl"],
+    deps = [
+        "@bazel_features//:features",
+        "@rules_cc//cc/private/rules_impl/fdo:fdo_profile",
     ],
 )

@@ -21,6 +21,7 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
 
     for option in FDO_OPTIONS:
         builder.set(option, None)
+    builder.set(Label("//config:fdo_instrumentation"), "ir")
 
     # Release policy is expressed through compiler-personality features rather
     # than user compile options. Reset it at the same runtime boundary as the
