@@ -43,6 +43,9 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
         runtime_stage,
     )
 
+    # Share runtime builds between the linker and ordinary execution tools.
+    builder.set(Label("//toolchain:builtin_linker_only"), True)
+
     builder.set(
         Label("//runtimes:linkmode"),
         linkmode,

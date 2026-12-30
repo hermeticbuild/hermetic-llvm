@@ -1,5 +1,5 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
-load("@bazel_skylib//rules:common_settings.bzl", "string_flag", "string_setting")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_setting", "string_flag", "string_setting")
 load("@rules_cc//cc/toolchains:actions.bzl", "cc_action_type_set")
 load("@rules_cc//cc/toolchains:artifacts.bzl", "cc_artifact_name_pattern")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
@@ -53,6 +53,25 @@ string_flag(
     build_setting_default = "stage0_prebuilt_seed",
     scope = "universal",
     values = BOOTSTRAP_STAGES,
+    visibility = ["//visibility:public"],
+)
+
+# A source-built linker must never select itself, even via a nested exec tool.
+bool_setting(
+    name = "builtin_linker_only",
+    build_setting_default = False,
+    scope = "universal",
+)
+
+config_setting(
+    name = "external_linker_allowed",
+    flag_values = {
+        ":bootstrap_stage": "stage0_prebuilt_seed",
+        ":builtin_linker_only": "false",
+        ":runtime_stage": "complete",
+        # CFI uses full LTO even when the thin_lto feature is off.
+        "//config:cfi_selected_config": "false",
+    },
     visibility = ["//visibility:public"],
 )
 
@@ -668,10 +687,17 @@ bzl_library(
 )
 
 bzl_library(
+    name = "external_linker",
+    srcs = ["external_linker.bzl"],
+    deps = ["@rules_cc//cc/toolchains:toolchain_rules"],
+)
+
+bzl_library(
     name = "declare_toolchains",
     srcs = ["declare_toolchains.bzl"],
     deps = [
         ":cc_toolchain",
+        ":external_linker",
         ":merged_resource_directory",
         ":selects",
         "//platforms:common",

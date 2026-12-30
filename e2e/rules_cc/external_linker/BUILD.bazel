@@ -1,0 +1,71 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_setting")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load(":linker_test.bzl", "cfi_linker_test", "default_linker_test", "external_linker_test")
+
+bool_setting(
+    name = "enabled",
+    build_setting_default = False,
+    scope = "universal",
+)
+
+config_setting(
+    name = "selected",
+    flag_values = {"enabled": "true"},
+    visibility = ["//visibility:public"],
+)
+
+# The linker needs the very same generator we want to link with it. Losing
+# the bootstrap guard on either exec edge causes a cycle during analysis.
+cc_binary(
+    name = "generator",
+    srcs = ["generator.c"],
+    tags = ["manual"],
+)
+
+run_binary(
+    name = "generate_linker",
+    outs = ["linker.c"],
+    args = ["$(execpath linker.c)"],
+    tags = ["manual"],
+    tool = "generator",
+)
+
+cc_binary(
+    name = "linker",
+    srcs = ["linker.c"],
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+external_linker_test(
+    name = "selected_test",
+    expect_external = True,
+    tags = ["analysis"],
+    target_under_test = "generator",
+)
+
+default_linker_test(
+    name = "default_test",
+    tags = ["analysis"],
+    target_under_test = "generator",
+)
+
+cfi_linker_test(
+    name = "cfi_test",
+    tags = ["analysis"],
+    target_under_test = "generator",
+)
+
+cc_binary(
+    name = "thin_lto",
+    srcs = ["generator.c"],
+    features = ["thin_lto"],
+    tags = ["manual"],
+)
+
+external_linker_test(
+    name = "thin_lto_test",
+    tags = ["analysis"],
+    target_under_test = "thin_lto",
+)
