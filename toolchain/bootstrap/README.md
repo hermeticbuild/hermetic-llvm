@@ -35,8 +35,10 @@ Stage 1 for both the instrumented Stage 2 and source-backed Stage 3 builds.
 The `bootstrap_stage` build setting selects the matching source-built toolchain
 registration declared by `declare_toolchains.bzl`.
 
-The workloads compile and link zstd as C with ThinLTO, and compile a few files of
-LLVM Support as C++ at `-O0 -g` and at `-O2`.
+Only the zstd workload compiles and links with ThinLTO. The freestanding C
+and LLVM Support C++ workloads compile without linking, so they disable
+ThinLTO to exercise code generation. The C++ workload runs at `-O0 -g` and
+`-O2`.
 
 Only hosted training links pass `--threads=1` to LLD. This prevents lost
 counter updates during bitcode symbol checks while keeping Stage 2's default

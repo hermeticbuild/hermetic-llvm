@@ -60,10 +60,6 @@ _CXX_COMPILE_FLAGS = {
     "opt": ["-O2"],
 }
 
-# Release features meant for LLVM itself. Most C++ keeps exceptions and RTTI, and
-# zstd already covers ThinLTO.
-_CXX_DISABLED_FEATURES = ["no_exceptions", "no_rtti", "thin_lto"]
-
 # Real C++ from LLVM Support, which is already in the dependency graph.
 _CXX_SOURCES = ["CommandLine.cpp", "JSON.cpp", "raw_ostream.cpp"]
 
@@ -152,8 +148,13 @@ def _llvm_fdo_profile_workload_impl(ctx):
     cc_toolchain = find_cc_toolchain(ctx)
     sources = ctx.attr.srcs[_SourcesInfo].srcs
     headers = ctx.attr.srcs[CcInfo].compilation_context
-    is_cxx = ctx.attr.workload_kind == "cxx"
-    if is_cxx:
+
+    # ThinLTO defers code generation until the link. Only zstd links, and
+    # its compile and link flags already request ThinLTO explicitly.
+    unsupported_features = ctx.disabled_features + ["thin_lto"]
+    if ctx.attr.workload_kind == "cxx":
+        # Train on C++ with exceptions and RTTI enabled.
+        unsupported_features += ["no_exceptions", "no_rtti"]
         compile_action = ACTION_NAMES.cpp_compile
         by_name = {file.basename: file for file in sources}
         sources = [by_name[name] for name in _CXX_SOURCES]
@@ -184,7 +185,7 @@ def _llvm_fdo_profile_workload_impl(ctx):
         ctx = ctx,
         cc_toolchain = cc_toolchain,
         requested_features = ctx.features,
-        unsupported_features = ctx.disabled_features + (_CXX_DISABLED_FEATURES if is_cxx else []),
+        unsupported_features = unsupported_features,
     )
     compile_executable = cc_common.get_tool_for_action(
         feature_configuration = feature_configuration,
