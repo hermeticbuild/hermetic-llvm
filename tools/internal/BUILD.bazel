@@ -1,4 +1,8 @@
-load("//toolchain/runtimes:cc_runtime_binary.bzl", "cc_runtime_stage1_hosted_binary")
+load(
+    "//toolchain/runtimes:cc_runtime_binary.bzl",
+    "cc_runtime_stage1_hosted_binary",
+    "cc_runtime_stage1_hosted_binary_without_msvc_assembler",
+)
 
 cc_runtime_stage1_hosted_binary(
     name = "header-parser",
@@ -6,7 +10,7 @@ cc_runtime_stage1_hosted_binary(
     visibility = ["//visibility:public"],
 )
 
-cc_runtime_stage1_hosted_binary(
+cc_runtime_stage1_hosted_binary_without_msvc_assembler(
     name = "msvc-assembler",
     srcs = ["msvc_assembler.c"],
     visibility = ["//visibility:public"],

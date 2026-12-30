@@ -123,8 +123,8 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
         },
     )
 
-    MSVC_CONSTRUCTION_TOOLS = {
-        "@rules_cc//cc/toolchains/actions:assemble": prefix + "/msvc-assembler",
+    MSVC_CONSTRUCTION_TOOLS_WITHOUT_ASSEMBLER = {
+        "@rules_cc//cc/toolchains/actions:assemble": prefix + "/clang-cl",
         "@rules_cc//cc/toolchains/actions:c_compile": prefix + "/clang-cl",
         "@rules_cc//cc/toolchains/actions:cpp_compile": prefix + "/clang-cl",
         "@rules_cc//cc/toolchains/actions:linkstamp_compile": prefix + "/clang-cl",
@@ -143,6 +143,10 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
         "@rules_cc//cc/toolchains/actions:strip": prefix + "/llvm-strip",
     }
 
+    MSVC_CONSTRUCTION_TOOLS = MSVC_CONSTRUCTION_TOOLS_WITHOUT_ASSEMBLER | {
+        "@rules_cc//cc/toolchains/actions:assemble": prefix + "/msvc-assembler",
+    }
+
     MSVC_COMPLETE_TOOLS = MSVC_CONSTRUCTION_TOOLS | {
         "@rules_cc//cc/toolchains/actions:generate_def_file": prefix + "/def-file-generator",
     } | _validate_static_library_tool(prefix)
@@ -157,11 +161,24 @@ def declare_tool_map(exec_os, exec_cpu, prefix = None, fdo_profile = None, fdo_i
         tools = MSVC_CONSTRUCTION_TOOLS,
     )
 
+    cc_tool_map(
+        name = prefix + "/construction_tools_for_msvc_without_assembler",
+        tools = MSVC_CONSTRUCTION_TOOLS_WITHOUT_ASSEMBLER,
+    )
+
+    native.alias(
+        name = prefix + "/construction_tools_for_msvc_for_runtime",
+        actual = select({
+            "@llvm//toolchain:use_msvc_assembler_enabled": prefix + "/construction_tools_for_msvc",
+            "//conditions:default": prefix + "/construction_tools_for_msvc_without_assembler",
+        }),
+    )
+
     native.alias(
         name = prefix + "/tools_for_msvc_for_runtime",
         actual = select({
             "@llvm//toolchain:runtimes_all": prefix + "/complete_tools_for_msvc",
-            "//conditions:default": prefix + "/construction_tools_for_msvc",
+            "//conditions:default": prefix + "/construction_tools_for_msvc_for_runtime",
         }),
     )
 

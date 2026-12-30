@@ -142,4 +142,30 @@ for target_cpu in x86_64 aarch64; do
   assert_contains "${link_report}" "/clang:-fuse-ld=lld"
 done
 
+# Cross-compiling from a Windows MSVC host to Linux builds tools/internal
+# wrappers (such as link-wrapper) with the host MSVC stage1_hosted toolchain.
+# Verify that this resolves without cycling through msvc-assembler.
+msvc_host_platform="@llvm//platforms:windows_${exec_cpu}_msvc"
+linux_cross_link_report="${validation_dir}/msvc-host-linux-cross-link.txt"
+query_actions \
+  "--host_platform=${msvc_host_platform}" \
+  "--platforms=@llvm//platforms:linux_x86_64" \
+  --output=text \
+  'mnemonic("CppLink", //:cxx_shared_library)' \
+  >"${linux_cross_link_report}"
+assert_contains "${linux_cross_link_report}" "Execution platform:"
+assert_contains "${linux_cross_link_report}" "link-wrapper-clang++.exe"
+
+# Staged runtime libraries targeting Windows MSVC must still assemble MASM
+# (.asm) sources through msvc-assembler without cycling on an MSVC host.
+stage0_masm_report="${validation_dir}/msvc-host-stage0-masm.txt"
+query_actions \
+  "--host_platform=${msvc_host_platform}" \
+  "--platforms=@llvm//platforms:windows_x86_64_msvc" \
+  --output=text \
+  'mnemonic("CppCompile", //:windows_msvc_stage0_masm_probe)' \
+  >"${stage0_masm_report}"
+assert_contains "${stage0_masm_report}" "Execution platform:"
+assert_contains "${stage0_masm_report}" "msvc-assembler.exe"
+
 echo "Native Windows GNU/MinGW-built clang-cl MSVC action checks passed."
