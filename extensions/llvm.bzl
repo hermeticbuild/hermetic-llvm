@@ -41,7 +41,7 @@ _LLVM_21_SOURCE_PATCHES = [
     "llvm-bazel-blake3-windows-gnu.patch",
     # Merged llvm/llvm-project#217557 on 2026-08-20.
     "llvm-bazel-windows-arm64-config.patch",
-    # Merged llvm/llvm-project#169146, llvm/llvm-project#169450. Included since LLVM 22.1.0.
+    # Merged llvm/llvm-project#169146, llvm/llvm-project#169450. Included since LLVM 22.1.0. Open llvm/llvm-project#255701.
     "llvm-compression-defines.patch",
     # Merged llvm/llvm-project#187023. Included since LLVM 23.1.0.
     "llvm-loop-invariant-dependence.patch",
@@ -87,7 +87,7 @@ _LLVM_21_SOURCE_PATCHES = [
     "llvm-bazel-msvc-trapping-math.patch",
     # Merged llvm/llvm-project#240594 on 2026-11-10.
     "clang-modules-codegen-exclude-from-explicit-instantiation.patch",
-    # Merged llvm/llvm-project#251337 on 2026-12-14.
+    # Merged llvm/llvm-project#251337 on 2026-12-14. Open llvm/llvm-project#255701.
     "llvm-enable-threads-flag.patch",
 ]
 
@@ -128,6 +128,8 @@ _LLVM_22_SOURCE_PATCHES = [
     "llvm-bazel-windows-arm64-config.patch",
     # Open llvm/llvm-project#224917.
     "llvm-bazel-libxml2.patch",
+    # Open llvm/llvm-project#255701.
+    "llvm-zstd-flag-scope.patch",
     # Merged llvm/llvm-project#187023. Included since LLVM 23.1.0.
     "llvm-loop-invariant-dependence.patch",
     # Merged llvm/llvm-project#67757, llvm/llvm-project#207295 + local changes.
@@ -172,7 +174,7 @@ _LLVM_22_SOURCE_PATCHES = [
     "llvm-bazel-msvc-trapping-math.patch",
     # Merged llvm/llvm-project#240594 on 2026-11-10.
     "clang-modules-codegen-exclude-from-explicit-instantiation.patch",
-    # Merged llvm/llvm-project#251337 on 2026-12-14.
+    # Merged llvm/llvm-project#251337 on 2026-12-14. Open llvm/llvm-project#255701.
     "llvm-enable-threads-flag.patch",
 ]
 
@@ -233,6 +235,8 @@ _LLVM_23_SOURCE_PATCHES = [
     "thinlto-roundtrip-before-codegen.patch",
     # Open llvm/llvm-project#224917.
     "llvm-bazel-libxml2.patch",
+    # Open llvm/llvm-project#255701.
+    "llvm-zstd-flag-scope.patch",
     # Local.
     "llvm-mimalloc.patch",
     # Merged llvm/llvm-project#223989 on 2026-09-21.
@@ -253,7 +257,7 @@ _LLVM_23_SOURCE_PATCHES = [
     "llvm-bazel-msvc-trapping-math.patch",
     # Merged llvm/llvm-project#240594 on 2026-11-10.
     "clang-modules-codegen-exclude-from-explicit-instantiation.patch",
-    # Merged llvm/llvm-project#251337 on 2026-12-14.
+    # Merged llvm/llvm-project#251337 on 2026-12-14. Open llvm/llvm-project#255701.
     "llvm-enable-threads-flag.patch",
 ]
 
@@ -288,6 +292,10 @@ _LLVM_24_SOURCE_PATCHES = [
     "thinlto-roundtrip-before-codegen.patch",
     # Local.
     "llvm-bazel-libxml2.patch",
+    # Open llvm/llvm-project#255701.
+    "llvm-zstd-flag-scope.patch",
+    # Open llvm/llvm-project#255701.
+    "llvm-threads-flag-scope.patch",
     # Local.
     "llvm-mimalloc.patch",
     # Local.

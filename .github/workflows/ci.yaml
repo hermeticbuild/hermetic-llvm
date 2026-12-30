@@ -502,6 +502,12 @@ jobs:
         working-directory: e2e/toolchain_registration
         run: bazel --bazelrc=/dev/null build //:smoke --lockfile_mode=off
 
+      - name: Verify replacing LLVM patches that declare flags
+        working-directory: e2e/llvm_source_override
+        run: >-
+          bazel --bazelrc=/dev/null query --lockfile_mode=off
+          'set(@llvm-project//llvm:enable_threads @llvm-project//third-party:llvm_enable_zstd)'
+
       - name: bazel query kernel headers and test root targets
         shell: bash
         run: |
@@ -518,8 +524,8 @@ jobs:
           test_flags=()
           if [[ "${{ matrix.bazel_version }}" == "8.x" ]]; then
             excluded_tests+=(-//tests/header_modules/...)
-            # The target-scoped C++ stdlib settings are supported on Bazel 9+ only.
-            excluded_tests+=(-//tests/cxxstdlib_settings/...)
+            # Target-scoped settings are supported on Bazel 9+ only.
+            excluded_tests+=(-//tests/cxxstdlib_settings/... -//tests/exec_settings/...)
             # Preparing remote inputs for 800 concurrent actions exhausts
             # Bazel 8's Java heap in the root test suite.
             test_flags+=(--jobs=100)
