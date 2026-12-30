@@ -97,6 +97,13 @@ bazel --bazelrc=.bazelrc build \
   --platforms=@llvm//platforms:windows_x86_64_msvc \
   //:windows_msvc_generated_def_thinlto_binary
 
+bazel --bazelrc=.bazelrc build \
+  --nobuild \
+  "${common_flags[@]}" \
+  --host_platform=@llvm//platforms:windows_x86_64_msvc \
+  --platforms=@llvm//platforms:linux_x86_64 \
+  //:cxx_shared_library
+
 expect_failure \
   windows-msvc-header-parsing \
   "MSVC ABI Layer 1 does not support feature(s): parse_headers" \
