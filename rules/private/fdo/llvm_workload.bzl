@@ -36,6 +36,8 @@ def _argument(ctx, arg, files):
 def _llvm_workload_impl(ctx):
     if "LLVM_PROFILE_FILE" in ctx.attr.env:
         fail("LLVM_PROFILE_FILE is reserved for profile collection")
+    if ctx.attr.weight < 1:
+        fail("weight must be a positive integer, got %d" % ctx.attr.weight)
 
     files = {f.path: f for f in ctx.files.data}
     return [WorkloadInfo(
@@ -43,6 +45,7 @@ def _llvm_workload_impl(ctx):
         env = ctx.attr.env,
         inputs = depset(ctx.files.data),
         key = _escape_label(ctx.label),
+        weight = ctx.attr.weight,
     )]
 
 llvm_workload = rule(
@@ -58,6 +61,10 @@ environment variables. Reuse a workload across programs and rounds.
         "args": attr.string_list(doc = "One argument per item. Use $(execpath label) for a file in data."),
         "data": attr.label_list(allow_files = True, doc = "Inputs available to the program."),
         "env": attr.string_dict(doc = "Environment variables for this run. Training reserves LLVM_PROFILE_FILE for the raw profiles."),
+        "weight": attr.int(
+            default = 1,
+            doc = "Positive integer multiplying this run's compiler profile counts, as if it ran that many times. llvm_bolt_profile accepts only 1.",
+        ),
     },
     provides = [WorkloadInfo],
 )

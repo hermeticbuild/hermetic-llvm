@@ -118,6 +118,17 @@ bazel build //:word_count_optimized --output_groups=+fdo_profile
   path because LLVM interprets it in profile filenames.
 * Choose inputs that represent real use. For example, if the program runs
   as a service, give it a bounded request sequence and a way to exit.
+* `weight` multiplies a workload's compiler profile counts, as if it ran
+  that many times. It must be a positive integer and defaults to 1. A count
+  of 2 with weight 3 plus a count of 3 with weight 1 gives 9. Weights are not
+  normalized into percentages. BOLT profiles reject any other weight than 1.
+  When only a weight changes, Bazel can reuse the training run if its
+  executable is unchanged. It can also reuse the unweighted index unless
+  a lone workload switches to or from 1. With `context_sensitive = True`,
+  the weighted base profile can change the second-round executable.
+  Counts can overflow silently: LLVM's 64-bit summary total can wrap even
+  when every counter fits, which skews hot/cold placement. Prefer small
+  integer ratios such as 3:1, not large scale factors.
 
 ### Cross-language builds
 

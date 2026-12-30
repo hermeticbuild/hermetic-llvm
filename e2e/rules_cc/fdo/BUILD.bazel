@@ -16,6 +16,7 @@ load(":bolt_tests.bzl", "bolt_tests")
 load(":cs_fdo_tests.bzl", "cs_fdo_tests")
 load(":failure_test.bzl", "failure_test")
 load(":temporal.bzl", "temporal_profile")
+load(":weights_test.bzl", "weights_test")
 
 _COMPATIBLE = select({
     "@platforms//os:linux": [],
@@ -425,3 +426,212 @@ cs_fdo_tests(
 )
 
 bolt_tests(compatible = _SHARED_COMPATIBLE)
+
+llvm_workload(
+    name = "heavy",
+    args = ["$(execpath one.txt)"],
+    data = ["one.txt"],
+    env = {"EXPECTED": "8"},
+    weight = 3,
+)
+
+llvm_workload(
+    name = "light",
+    args = ["$(execpath :numbers)"],
+    data = [":numbers"],
+    env = {"EXPECTED": "10"},
+)
+
+llvm_fdo_binary(
+    name = "weighted",
+    target = ":app",
+    target_compatible_with = _COMPATIBLE,
+    workloads = [
+        ":heavy",
+        ":light",
+    ],
+)
+
+llvm_fdo_binary(
+    name = "weighted_single",
+    tags = ["manual"],
+    target = ":app",
+    target_compatible_with = _COMPATIBLE,
+    workloads = [":heavy"],
+)
+
+llvm_fdo_profile(
+    name = "heavy_light_profile",
+    program = ":app",
+    tags = ["manual"],
+    target_compatible_with = _COMPATIBLE,
+    workloads = [
+        ":heavy",
+        ":light",
+    ],
+)
+
+llvm_fdo_profile(
+    name = "heavy_profile",
+    program = ":app",
+    tags = ["manual"],
+    target_compatible_with = _COMPATIBLE,
+    workloads = [":heavy"],
+)
+
+# Each index stays unweighted and reusable. Only the weighted one is scaled.
+weights_test(
+    name = "weighted_merge_test",
+    actions = [
+        "FdoIndex heavy",
+        "FdoWeight --weighted-input 3,heavy",
+        "FdoIndex light",
+        "FdoMerge heavy light",
+    ],
+    target_compatible_with = _COMPATIBLE,
+    target_under_test = ":heavy_light_profile",
+)
+
+weights_test(
+    name = "weighted_single_test",
+    actions = [
+        "FdoIndex heavy",
+        "FdoWeight --weighted-input 3,heavy",
+    ],
+    target_compatible_with = _COMPATIBLE,
+    target_under_test = ":heavy_profile",
+)
+
+# Without weights the actions match unweighted training. two_%m is escaped in paths.
+weights_test(
+    name = "unweighted_merge_test",
+    actions = [
+        "FdoIndex one",
+        "FdoIndex two_U_Pm",
+        "FdoMerge one two_U_Pm",
+    ],
+    target_compatible_with = _SHARED_COMPATIBLE,
+    target_under_test = ":driver_profile",
+)
+
+weights_test(
+    name = "unweighted_single_test",
+    actions = ["FdoIndex indirect_Ua"],
+    target_compatible_with = _COMPATIBLE,
+    target_under_test = ":indirect_a_profile",
+)
+
+llvm_fdo_profile(
+    name = "indirect_a_profile",
+    program = ":indirect",
+    tags = ["manual"],
+    target_compatible_with = _COMPATIBLE,
+    workloads = [":indirect_a"],
+)
+
+llvm_workload(
+    name = "zero",
+    tags = ["manual"],
+    weight = 0,
+)
+
+failure_test(
+    name = "zero_weight_test",
+    message = "weight must be a positive integer, got 0",
+    target_under_test = ":zero",
+)
+
+filegroup(
+    name = "weighted_counts",
+    srcs = [":weighted"],
+    output_group = "fdo_profile",
+    target_compatible_with = _COMPATIBLE,
+)
+
+# One call from heavy counts three times, plus two calls from light.
+sh_test(
+    name = "weighted_test",
+    size = "small",
+    srcs = ["workloads_test.sh"],
+    args = [
+        "$(rootpath :weighted)",
+        "$(rootpath @llvm//tools:llvm-profdata)",
+        "$(rootpath :weighted_counts)",
+    ],
+    data = [
+        ":weighted",
+        ":weighted_counts",
+        "@llvm//tools:llvm-profdata",
+    ],
+    env = {"TWICE": "5"},
+    target_compatible_with = _COMPATIBLE,
+)
+
+filegroup(
+    name = "weighted_single_counts",
+    srcs = [":weighted_single"],
+    output_group = "fdo_profile",
+    target_compatible_with = _COMPATIBLE,
+)
+
+# One call from heavy counts three times. Unweighted it would be one.
+sh_test(
+    name = "weighted_single_train_test",
+    size = "small",
+    srcs = ["workloads_test.sh"],
+    args = [
+        "$(rootpath :weighted_single)",
+        "$(rootpath @llvm//tools:llvm-profdata)",
+        "$(rootpath :weighted_single_counts)",
+    ],
+    data = [
+        ":weighted_single",
+        ":weighted_single_counts",
+        "@llvm//tools:llvm-profdata",
+    ],
+    env = {"TWICE": "3"},
+    target_compatible_with = _COMPATIBLE,
+)
+
+cc_binary(
+    name = "indirect",
+    srcs = ["indirect.cc"],
+)
+
+llvm_workload(
+    name = "indirect_a",
+    args = ["alpha"],
+)
+
+llvm_workload(
+    name = "indirect_z",
+    args = ["beta"],
+    weight = 3,
+)
+
+llvm_fdo_profile(
+    name = "indirect_profile",
+    instrumentation = "ir",
+    program = ":indirect",
+    target_compatible_with = _COMPATIBLE,
+    workloads = [
+        ":indirect_a",
+        ":indirect_z",
+    ],
+)
+
+# The heavier workload sorts second and introduces a new indirect target.
+sh_test(
+    name = "indirect_weight_test",
+    size = "small",
+    srcs = ["indirect_test.sh"],
+    args = [
+        "$(rootpath @llvm//tools:llvm-profdata)",
+        "$(rootpath :indirect_profile)",
+    ],
+    data = [
+        ":indirect_profile",
+        "@llvm//tools:llvm-profdata",
+    ],
+    target_compatible_with = _COMPATIBLE,
+)
