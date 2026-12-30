@@ -88,3 +88,30 @@ directory_info = rule(
     attrs = {"src": attr.label(mandatory = True)},
     provides = [DirectoryInfo],
 )
+
+def clang_resource_directory():
+    """Declare the complete resource tree and its separate compile inputs."""
+    root = native.glob(["lib/clang/*"], exclude_directories = 0)[0]
+    headers_directory(
+        name = "builtin_resource_dir",
+        path = root,
+        visibility = ["//visibility:public"],
+    )
+
+    files_directory(
+        name = "builtin_resource_include_dir",
+        path = root + "/include",
+        srcs = native.glob([root + "/include/**"]),
+        visibility = ["//visibility:public"],
+    )
+
+    # Clang reads sanitizer ignorelists and other driver resources implicitly.
+    native.filegroup(
+        name = "builtin_resource_data",
+        srcs = native.glob(
+            [root + "/**"],
+            exclude = [root + "/include/**"],
+            allow_empty = True,
+        ),
+        visibility = ["//visibility:public"],
+    )

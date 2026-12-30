@@ -2,7 +2,7 @@ load("@bazel_features//:features.bzl", "bazel_features")
 load("@llvm//runtimes:module_map.bzl", "include_path", "module_map")
 load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
-load("//:directory.bzl", "headers_directory")
+load("//:directory.bzl", "clang_resource_directory")
 load(":component_tools.bzl", "component_tools")
 
 _VALIDATE_STATIC_LIBRARY_TOOL = {
@@ -42,21 +42,13 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
             actual = "@{}//:builtin_resource_include_dir".format(resource_dir_repo),
             visibility = ["//visibility:public"],
         )
+        native.alias(
+            name = "builtin_resource_data",
+            actual = "@{}//:builtin_resource_data".format(resource_dir_repo),
+            visibility = ["//visibility:public"],
+        )
     else:
-        # Model the resource directory already installed beside this archive's
-        # compiler binaries.
-        headers_directory(
-            name = "builtin_resource_dir",
-            # Grab whichever version-specific dir is there.
-            path = native.glob(["lib/clang/*"], exclude_directories = 0)[0],
-            visibility = ["//visibility:public"],
-        )
-
-        headers_directory(
-            name = "builtin_resource_include_dir",
-            path = native.glob(["lib/clang/*/include"], exclude_directories = 0)[0],
-            visibility = ["//visibility:public"],
-        )
+        clang_resource_directory()
 
     # The root covers non-header compiler resources recorded in dependency
     # files, such as sanitizer ignorelists under share/. The include child is
@@ -93,7 +85,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         name = "header_parser",
         src = "@llvm//tools/internal:header-parser",
         data = [
-            ":builtin_resource_dir",
+            ":builtin_resource_data",
             ":clangxx_file",
         ],
         env = {
@@ -103,6 +95,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
             "clangxx": ":clangxx_file",
         },
         allowlist_include_directories = builtin_resource_allowlist_directories,
+        scanned_hdrs = [":builtin_resource_include_dir"],
     )
 
     cc_tool(
@@ -334,27 +327,29 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         name = "clang",
         src = "bin/clang" + suffix,
         data = [
-            ":builtin_resource_dir",
+            ":builtin_resource_data",
         ],
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
         allowlist_include_directories = builtin_resource_allowlist_directories,
+        scanned_hdrs = [":builtin_resource_include_dir"],
     )
 
     cc_tool(
         name = "clang++",
         src = "bin/clang++" + suffix,
         data = [
-            ":builtin_resource_dir",
+            ":builtin_resource_data",
         ],
         capabilities = ["@rules_cc//cc/toolchains/capabilities:supports_pic"],
         allowlist_include_directories = builtin_resource_allowlist_directories,
+        scanned_hdrs = [":builtin_resource_include_dir"],
     )
 
     cc_tool(
         name = "clang-cl",
         src = "bin/clang-cl" + suffix,
         data = [
-            ":builtin_resource_dir",
+            ":builtin_resource_data",
             "bin/lld-link" + suffix,
         ],
         capabilities = [
@@ -368,6 +363,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
             "LIB": "__hermetic_llvm_empty_lib__",
         },
         allowlist_include_directories = builtin_resource_allowlist_directories,
+        scanned_hdrs = [":builtin_resource_include_dir"],
     )
 
     # Assembles MASM (.asm) sources with llvm-ml and all others with clang-cl.
@@ -375,7 +371,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         name = "msvc-assembler",
         src = "@llvm//tools/internal:msvc-assembler",
         data = [
-            ":builtin_resource_dir",
+            ":builtin_resource_data",
             "bin/clang-cl" + suffix,
             "bin/llvm-ml" + suffix,
         ],
@@ -389,6 +385,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
             "llvm_ml": "bin/llvm-ml" + suffix,
         },
         allowlist_include_directories = builtin_resource_allowlist_directories,
+        scanned_hdrs = [":builtin_resource_include_dir"],
     )
 
     # The Windows ABI used by UEFI does not support Clang's -fPIC option.
@@ -398,9 +395,10 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         name = "uefi-clang",
         src = "bin/clang" + suffix,
         data = [
-            ":builtin_resource_dir",
+            ":builtin_resource_data",
         ],
-        allowlist_include_directories = [":builtin_resource_dir"],
+        allowlist_include_directories = builtin_resource_allowlist_directories,
+        scanned_hdrs = [":builtin_resource_include_dir"],
     )
 
     cc_tool(
@@ -408,9 +406,10 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         src = "bin/clang++" + suffix,
         data = [
             "bin/lld-link" + suffix,
-            ":builtin_resource_dir",
+            ":builtin_resource_data",
         ],
-        allowlist_include_directories = [":builtin_resource_dir"],
+        allowlist_include_directories = builtin_resource_allowlist_directories,
+        scanned_hdrs = [":builtin_resource_include_dir"],
     )
 
     cc_tool(

@@ -70,12 +70,12 @@ cc_args(
         "-Xclang",
         "{sanitizer_headers_include_search_paths}",
     ],
-    data = [
-        "//sanitizers:sanitizers_headers_include_search_directory",
-    ],
     format = {
         "sanitizer_headers_include_search_paths": "//sanitizers:sanitizers_headers_include_search_directory",
     },
+    scanned_hdrs = [
+        "//sanitizers:sanitizers_headers_include_search_directory",
+    ],
 )
 
 # TODO(cerisier): Extract those into proper semantic args list.

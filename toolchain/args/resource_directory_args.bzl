@@ -3,7 +3,7 @@
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 
-def resource_directory_args(name, compile_directory, compile_include_directory, link_directory):
+def resource_directory_args(name, compile_directory, compile_include_directory, link_directory, *, prebuilt = False):
     """Declare compiler-native compile and fully assembled link directories.
 
     Args:
@@ -11,14 +11,17 @@ def resource_directory_args(name, compile_directory, compile_include_directory, 
         compile_directory: Resource directory belonging to the selected compiler.
         compile_include_directory: The include/ child of compile_directory.
         link_directory: Label of an already assembled resource directory.
+        prebuilt: Whether the compiler exposes separate resource files.
     """
+
+    # Bootstrap compilers supply one generated tree containing both include/
+    # and share/. Keep it mandatory so Clang can always read the latter.
     cc_args(
         name = name + "_compile",
         actions = ["@rules_cc//cc/toolchains/actions:source_compile_actions"],
         # Keep this semantic for driver-independent consumers such as bindgen,
         # which cannot discover the selected compiler's adjacent resources.
         args = ["-resource-dir={directory}"],
-        data = [compile_directory],
         format = {"directory": compile_directory},
         # Allowlist the directory Clang is given: the root covers non-header
         # resources recorded in dependency files, such as sanitizer
@@ -28,6 +31,8 @@ def resource_directory_args(name, compile_directory, compile_include_directory, 
             compile_directory,
             compile_include_directory,
         ],
+        data = [compile_directory.same_package_label("builtin_resource_data") if prebuilt else compile_directory],
+        scanned_hdrs = [compile_include_directory] if prebuilt else [],
     )
 
     cc_args(

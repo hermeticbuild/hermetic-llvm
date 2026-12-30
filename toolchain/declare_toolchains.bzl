@@ -27,6 +27,7 @@ def declare_cc_toolchains(*, execs = SUPPORTED_EXECS):
         )
         resource_directory_args(
             name = cc_toolchain_name + "_resource_directory_args",
+            prebuilt = True,
             compile_directory = platform_resource_dir(exec_os, exec_cpu),
             compile_include_directory = platform_resource_include_dir(exec_os, exec_cpu),
             link_directory = cc_toolchain_name + "_resource_directory",

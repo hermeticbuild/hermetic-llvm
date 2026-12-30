@@ -30,18 +30,18 @@ cc_args(
         "-Xclang",
         "{mingw_w64_headers_crt}",
     ],
-    data = [
-        "@mingw//:mingw_generated_headers_crt_directory",
-        "@mingw//:mingw_w64_headers_crt_directory",
-        "@mingw//:mingw_w64_headers_include_directory",
-        "@mingw//:mingw_w64_winpthreads_include_directory",
-    ],
     format = {
         "mingw_generated_headers_crt": "@mingw//:mingw_generated_headers_crt_directory",
         "mingw_w64_headers_include": "@mingw//:mingw_w64_headers_include_directory",
         "mingw_w64_headers_crt": "@mingw//:mingw_w64_headers_crt_directory",
         "mingw_w64_winpthreads_include": "@mingw//:mingw_w64_winpthreads_include_directory",
     },
+    scanned_hdrs = [
+        "@mingw//:mingw_generated_headers_crt_directory",
+        "@mingw//:mingw_w64_headers_crt_directory",
+        "@mingw//:mingw_w64_headers_include_directory",
+        "@mingw//:mingw_w64_winpthreads_include_directory",
+    ],
 )
 
 cc_args(
