@@ -3,7 +3,9 @@ bazel_dep(name = "bazel_lib", version = "3.0.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 bazel_dep(name = "platforms", version = "1.0.0")
 bazel_dep(name = "rules_shell", version = "0.6.1")
-bazel_dep(name = "rules_qemu", version = "0.1.1")
+bazel_dep(name = "rules_platform", version = "0.1.0")
+bazel_dep(name = "rules_python", version = "1.7.0")
+bazel_dep(name = "rules_qemu", version = "0.3.0")
 bazel_dep(name = "with_cfg.bzl", version = "0.12.0")
 bazel_dep(name = "llvm", version = "")
 local_path_override(
@@ -11,13 +13,24 @@ local_path_override(
     path = "../../",
 )
 
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(
+    python_version = "3.12",
+)
+
 qemu = use_extension("@rules_qemu//qemu/extension:qemu.bzl", "qemu")
+qemu.system_toolchain(
+    system_target = "x86_64-softmmu",
+    target_settings = ["//uefi:qemu_system_x86_64"],
+)
 use_repo(
     qemu,
+    "qemu_system_toolchains",
     "qemu_user_toolchains",
 )
 
 register_toolchains(
     "@llvm//toolchain:all",
+    "@qemu_system_toolchains//:all",
     "@qemu_user_toolchains//:all",
 )
