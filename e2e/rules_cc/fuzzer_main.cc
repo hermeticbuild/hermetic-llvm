@@ -4,6 +4,8 @@
 #include <cstring>
 #include <fstream>
 
+static_assert(__has_feature(coverage_sanitizer), "fuzzer_main.cc must be built with SanitizerCoverage");
+
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     static constexpr char kSeed[] = "hello";
 
