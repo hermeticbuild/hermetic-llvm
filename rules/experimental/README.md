@@ -139,7 +139,7 @@ and has its own platform and link requirements.
 
 * Training requires a local or remote worker that can run the target program,
   including when cross-compiling. The training toolchain requires Bazel 8.2+.
-  MSVC targets are unsupported. To train locally on a compatible host while
+  To train locally on a compatible host while
   compiling remotely, use `--strategy=FdoTrain=sandboxed`. The wrapper's
   `exec_properties`, `exec_compatible_with` and execution tags apply to both
   training and profile merging.
@@ -152,6 +152,9 @@ and has its own platform and link requirements.
   Workload arguments apply only to training. Supply run arguments
   explicitly. For shared library lookup, see
   [Packaging optimized Linux executables](#packaging-optimized-linux-executables).
+  On Windows, the wrapper's executable is created in its own package without
+  the DLLs next to the original executable, so `bazel run` needs them beside
+  the wrapper or packaged from its runfiles, as for Linux shared libraries.
 
 ### Train a shared library
 

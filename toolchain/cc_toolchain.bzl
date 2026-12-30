@@ -36,9 +36,13 @@ def cc_toolchain(
             "@llvm//toolchain/features:fastbuild_stub",
             "@llvm//toolchain/features:archive_param_file",
             "@llvm//toolchain/features:copy_dynamic_libraries_to_binary",
+            "@llvm//toolchain/features:cs_fdo_instrument",
+            "@llvm//toolchain/features:cs_fdo_optimize",
             # The semantic feature is valid: clang-cl renders external include
             # directories through its /imsvc include-path replacement.
             "@llvm//toolchain/features:external_include_paths",
+            "@llvm//toolchain/features:fdo_instrument",
+            "@llvm//toolchain/features:fdo_optimize",
             "@llvm//toolchain/features:generate_pdb_file",
             "@llvm//toolchain/features:no_windows_export_all_symbols",
             "@llvm//toolchain/features:skip_virtual_includes",

@@ -21,6 +21,15 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
+config_setting(
+    name = "windows_msvc",
+    constraint_values = [
+        "@platforms//os:windows",
+        "//constraints/windows/abi:msvc",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 bzl_library(
     name = "declare_config_settings",
     srcs = ["declare_config_settings.bzl"],
