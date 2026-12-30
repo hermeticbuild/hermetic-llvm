@@ -15,6 +15,14 @@ GLIBC_HEADER_DIRS = [
     "time",
 ]
 
+# Before glibc 2.28, csu/init.c includes <_G_config.h> or <stdio.h>, which
+# need these headers.
+GLIBC_INIT_HEADER_DIRS = [
+    "iconv",
+    "libio",
+    "wcsmbs",
+]
+
 # Before glibc 2.33, libc_nonshared.a provided these stat and mknod
 # wrappers listed in io/Makefile.
 GLIBC_IO_COMPAT_SRCS = [
