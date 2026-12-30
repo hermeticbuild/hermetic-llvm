@@ -1,0 +1,10 @@
+load("@bazel_features//:features.bzl", "bazel_features")
+load(":test.bzl", "feature_sharing_test")
+
+_REQUIRES_RULE_EXTENSION = [] if bazel_features.rules.rule_extension_apis_available else ["@platforms//:incompatible"]
+
+feature_sharing_test(
+    name = "clang_test",
+    replacements = "//toolchain/features/legacy:experimental_replace_legacy_action_config_features",
+    target_compatible_with = _REQUIRES_RULE_EXTENSION,
+)
