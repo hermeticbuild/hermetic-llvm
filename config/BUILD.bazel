@@ -9,6 +9,12 @@ bzl_library(
     name = "defs",
     srcs = ["defs.bzl"],
     deps = [
+        ":instrumentation",
         "@bazel_skylib//rules:common_settings",
     ],
+)
+
+bzl_library(
+    name = "instrumentation",
+    srcs = ["instrumentation.bzl"],
 )

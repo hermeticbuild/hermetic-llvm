@@ -1,4 +1,8 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo", "bool_flag", "bool_setting", "string_flag")
+load(":instrumentation.bzl", _INSTRUMENTATION_SETTINGS = "INSTRUMENTATION_SETTINGS", _SANITIZERS = "SANITIZERS")
+
+INSTRUMENTATION_SETTINGS = _INSTRUMENTATION_SETTINGS
+SANITIZERS = _SANITIZERS
 
 OPTIMIZATION_MODES = [
     "debug",
@@ -13,22 +17,6 @@ FASTBUILD_OPTIMIZATION_MODES = [
     "Og",
     "Os",
     "Oz",
-]
-
-INSTRUMENTATION_SETTINGS = [
-    "ubsan",
-    "cfi",
-    "msan",
-    "dfsan",
-    "nsan",
-    "safestack",
-    "rtsan",
-    "tysan",
-    "tsan",
-    "asan",
-    "lsan",
-    "xray",
-    "fuzzer",
 ]
 
 def _is_exec_configuration(ctx):

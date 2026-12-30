@@ -1,5 +1,6 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
+load("//toolchain/args:instrumentation.bzl", "SANITIZER_COMPILE_ARGS")
 
 # gazelle:exclude cc_unsanitized_library.bzl
 
@@ -129,20 +130,7 @@ cc_args_list(
         # policy. Complete applications continue to rely on the target triple.
         "//toolchain:thread_model",
         "//toolchain:target_features",
-
-        # Optional sanitizers
-        "//toolchain/runtimes/args:ubsan_flags",
-        "//toolchain/runtimes/args:cfi_flags",
-        "//toolchain/runtimes/args:msan_flags",
-        "//toolchain/runtimes/args:dfsan_flags",
-        "//toolchain/runtimes/args:nsan_flags",
-        "//toolchain/runtimes/args:safestack_flags",
-        "//toolchain/runtimes/args:rtsan_flags",
-        "//toolchain/runtimes/args:tysan_flags",
-        "//toolchain/runtimes/args:tsan_flags",
-        "//toolchain/runtimes/args:asan_flags",
-        "//toolchain/runtimes/args:lsan_flags",
-
+    ] + SANITIZER_COMPILE_ARGS + [
         # Common default link flags.
         "//toolchain:deterministic_link_flags",
         ":linker",
@@ -188,20 +176,7 @@ cc_args_list(
         # Windows compiler, ABI, CRT, object-format, and C++ runtime semantics.
         "//toolchain/args/windows:crt_compile_defines",
         ":windows_headers_before_compiler_resource",
-
-        # Optional sanitizers
-        "//toolchain/runtimes/args:ubsan_flags",
-        "//toolchain/runtimes/args:cfi_flags",
-        "//toolchain/runtimes/args:msan_flags",
-        "//toolchain/runtimes/args:dfsan_flags",
-        "//toolchain/runtimes/args:nsan_flags",
-        "//toolchain/runtimes/args:safestack_flags",
-        "//toolchain/runtimes/args:rtsan_flags",
-        "//toolchain/runtimes/args:tysan_flags",
-        "//toolchain/runtimes/args:tsan_flags",
-        "//toolchain/runtimes/args:asan_flags",
-        "//toolchain/runtimes/args:lsan_flags",
-
+    ] + SANITIZER_COMPILE_ARGS + [
         # Common default link flags.
         "//toolchain:deterministic_link_flags",
         ":linker",
