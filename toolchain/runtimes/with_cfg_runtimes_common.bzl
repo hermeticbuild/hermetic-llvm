@@ -5,6 +5,32 @@ load(":fdo.bzl", "FDO_OPTIONS")
 # runtimes. The caller still decides whether to enable any of them.
 CXX_STDLIB_INHERITED_SANITIZERS = ["asan", "msan"]
 
+# Settings that split the configuration of the targets reaching a runtime but
+# must not change the runtime itself. Fixing them builds each runtime once
+# instead of once per value. Runtimes are never instrumented for coverage.
+RUNTIME_RESET_SETTINGS = {
+    "collect_code_coverage": False,
+    "instrument_test_targets": False,
+    "instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
+}
+
+def runtime_reset_transition_settings():
+    """Returns RUNTIME_RESET_SETTINGS keyed by transition setting names."""
+    return {
+        "//command_line_option:" + setting: value
+        for setting, value in RUNTIME_RESET_SETTINGS.items()
+    }
+
+# Release policy is expressed through compiler-personality features rather
+# than user compile options. Reset it at the same runtime boundary as the
+# user options: each runtime owns its exception, RTTI, and frame-pointer
+# requirements independently from the final LLVM product.
+RUNTIME_RESET_FEATURES = [
+    "-no_exceptions",
+    "-no_rtti",
+    "-omit_frame_pointer",
+]
+
 def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", inherit_sanitizers = []):
     # The problem is that compiler-rt and start libs can only be compiled with
     # a specific set of flags and compilation mode. It is not safe to let the user
@@ -22,20 +48,15 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", 
     for option in FDO_OPTIONS:
         builder.set(option, None)
 
-    # Release policy is expressed through compiler-personality features rather
-    # than user compile options. Reset it at the same runtime boundary as the
-    # options above: each runtime owns its exception, RTTI, and frame-pointer
-    # requirements independently from the final LLVM product.
-    builder.extend("features", [
-        "-no_exceptions",
-        "-no_rtti",
-        "-omit_frame_pointer",
-    ])
+    builder.extend("features", RUNTIME_RESET_FEATURES)
 
     # Even when reached from the private symbolizer, ordinary runtimes
     # are built with exception and RTTI support.
     builder.set(Label("//runtimes:cxx_exceptions"), True)
     builder.set(Label("//runtimes:cxx_rtti"), True)
+
+    for setting, value in RUNTIME_RESET_SETTINGS.items():
+        builder.set(setting, value)
 
     # We are compiling runtimes without any kind of other dependencies.
     builder.set(
