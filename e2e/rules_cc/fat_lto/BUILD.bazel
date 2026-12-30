@@ -1,0 +1,126 @@
+load("@llvm//:defs.bzl", "exec_test")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(":actions_test.bzl", "fat_lto_action_tests")
+
+package(features = [
+    "-thin_lto",
+    "fat_lto_objects",
+])
+
+platform(
+    name = "linux_fat_lto",
+    flags = ["--features=fat_lto_objects"],
+    parents = ["@llvm//platforms:linux_x86_64_gnu.2.34"],
+)
+
+cc_library(
+    name = "answer",
+    srcs = ["answer.c"],
+    copts = ["-O2"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# All links use exactly the same C and C++ objects.
+cc_library(
+    name = "program",
+    srcs = ["main.cc"],
+    copts = ["-O2"],
+    linkstatic = True,
+    deps = [":answer"],
+)
+
+cc_binary(
+    name = "tool",
+    deps = [":program"],
+)
+
+# The release marker alone must stay inert even with fat dependencies.
+cc_binary(
+    name = "marker_only",
+    features = [
+        "-fat_lto_objects",
+        "fat_lto_link",
+    ],
+    deps = [":program"],
+)
+
+cc_binary(
+    name = "release",
+    features = ["fat_lto_link"],
+    deps = [":program"],
+)
+
+cc_test(
+    name = "native_test",
+    size = "small",
+    # Even an inherited release marker must leave the test link native.
+    features = ["fat_lto_link"],
+    linkstatic = True,
+    deps = [":program"],
+)
+
+# Check both links of a dynamically linked test and a marked shared library.
+cc_test(
+    name = "dynamic_test",
+    size = "small",
+    srcs = [
+        "answer.c",
+        "main.cc",
+    ],
+    features = [
+        "dynamic_link_test_srcs",
+        "fat_lto_link",
+    ],
+    linkstatic = False,
+    tags = ["manual"],
+)
+
+cc_shared_library(
+    name = "shared_release",
+    features = ["fat_lto_link"],
+    tags = ["manual"],
+    deps = [":answer"],
+)
+
+cc_binary(
+    name = "sanitizer_probe",
+    testonly = True,
+    srcs = ["main.cc"],
+    features = ["fat_lto_link"],
+    tags = ["manual"],
+    deps = [":answer"],
+)
+
+fat_lto_action_tests()
+
+exec_test(
+    sh_test,
+    name = "fat_lto_test",
+    size = "small",
+    srcs = ["fat_lto_test.sh"],
+    data = [
+        ":answer",
+        ":marker_only",
+        ":native_test",
+        ":release",
+        ":tool",
+    ],
+    env = {
+        "ARCHIVE": "$(rootpath :answer)",
+        "MARKER_ONLY": "$(rootpath :marker_only)",
+        "NATIVE_TEST": "$(rootpath :native_test)",
+        "NM": "$(rootpath @llvm//tools:llvm-nm)",
+        "READELF": "$(rootpath @llvm//tools:llvm-readelf)",
+        "RELEASE": "$(rootpath :release)",
+        "TOOL": "$(rootpath :tool)",
+    },
+    tools = [
+        "@llvm//tools:llvm-nm",
+        "@llvm//tools:llvm-readelf",
+    ],
+)

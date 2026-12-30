@@ -138,6 +138,8 @@ def cc_toolchain(
         }) + select({
             "@platforms//os:linux": [
                 "@llvm//toolchain/features:emit_relocs",
+                "@llvm//toolchain/features:fat_lto_objects",
+                "@llvm//toolchain/features:fat_lto_link",
                 "@llvm//toolchain/features/interface_libraries:feature",
             ],
             "@platforms//os:macos": [

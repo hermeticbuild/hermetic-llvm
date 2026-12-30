@@ -1,11 +1,12 @@
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/private:graph_node_info.bzl", "GraphNodeInfo")  # buildifier: disable=bzl-visibility
 load("@rules_cc//cc/private/rules_impl:cc_shared_library.bzl", "graph_structure_aspect")  # buildifier: disable=bzl-visibility
+load(":lto.bzl", "raw_bitcode_features")
 
 def _reset_sanitizers_impl(settings, attr):
     features = settings["//command_line_option:features"]
     if attr.disable_thin_lto:
-        features = [f for f in features if f not in ["thin_lto", "-thin_lto"]] + ["-thin_lto"]
+        features = raw_bitcode_features(features)
     return {
         "//command_line_option:copt": settings["//command_line_option:copt"] + attr.copts,
         "//command_line_option:cxxopt": settings["//command_line_option:cxxopt"] + attr.cxxopts,
@@ -122,7 +123,7 @@ cc_unsanitized_library = rule(
             aspects = [graph_structure_aspect],
         ),
         "disable_thin_lto": attr.bool(
-            doc = "Disable the inherited ThinLTO feature for dep and its transitive dependencies. Full LTO requires -flto in copts.",
+            doc = "Disable inherited ThinLTO and FatLTO features for dep and its transitive dependencies. Full LTO requires -flto in copts.",
         ),
         "disable_fission": attr.bool(
             doc = "Compile without fission. Set when copts make the objects LTO bitcode, which never produce a .dwo.",

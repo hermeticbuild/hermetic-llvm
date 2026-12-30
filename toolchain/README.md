@@ -105,6 +105,88 @@ Extracting `libunwind.cpp.o` from the archive requests both `dl` and
 `pthread`. Driver options such as `-nodefaultlibs` still allow requests
 from explicitly linked objects.
 
+### FatLTO on Linux
+
+The complete Linux toolchain supports [LLVM FatLTO](https://llvm.org/docs/FatLTO.html).
+Use a common configuration for the targets that share objects. For example,
+add the following to your project's `.bazelrc`.
+
+```bazelrc
+build:fat -c opt --features=fat_lto_objects
+test:fat --build_tests_only
+```
+
+Run `bazel test --config=fat //...` and `bazel build --config=fat //:app`.
+You can also build tests and releases together. Use Bazel's `features`
+attribute to choose the final links.
+
+| Setting | Effect |
+| --- | --- |
+| `--features=fat_lto_objects` | Clang compiles C and C++ with `-flto=full -ffat-lto-objects`. Bazel handles the results as ordinary objects and archives. |
+| `features = ["fat_lto_link"]` on a `cc_binary` or `cc_shared_library` | With fat objects enabled, Clang passes the full LTO and fat object options to LLD. LLD reads `.llvm.lto` and optimizes across translation units in that link. |
+| `cc_test` or an unmarked link | LLD uses machine code. This includes the separate shared library that `dynamic_link_test_srcs` creates for a test's sources. |
+
+Keep `fat_lto_link` off the command line to avoid optimizing every helper
+binary and shared library. A marked binary needed as test data still gets
+its release link. Mark a separately shipped shared library on its own target.
+LTO cannot cross an already linked shared library boundary. Use `linkstatic = True`
+to include your libraries directly in a binary's link.
+
+Target features apply locally. To limit the extra compile cost, you can put
+`features = ["-fat_lto_objects"]` on tests or test-only libraries. Their
+dependencies still use the common configuration. If you enable FatLTO
+selectively, set `fat_lto_objects` on the libraries you want to optimize
+and on the final target itself, even if it has no sources. For example, a
+`cc_shared_library` in a separate package needs
+`features = ["fat_lto_objects", "fat_lto_link"]` when neither feature is
+enabled globally. Native-only inputs remain valid but cannot participate
+in cross-file optimization.
+
+Keep Bazel's `thin_lto` feature in a separate configuration. It takes precedence
+and schedules its own indexing and backend actions. This repository's
+`--config=release` uses that pipeline to build LLVM itself. CFI retains
+its required LTO pipeline, including for tests. ASan, DFSan, MSan and TSan
+also keep their usual compile and link flags because FatLTO can cause
+[duplicate sanitizer instrumentation](https://github.com/llvm/llvm-project/issues/159629).
+
+#### Optional mold test links
+
+The bundled LLD supports both link modes. To benchmark
+[mold 3.1.0](https://github.com/rui314/mold/releases/tag/v3.1.0) on native
+test links, pin the executable for your **execution platform**. This
+`MODULE.bazel` example assumes x86-64 Linux workers with glibc and libgcc_s.
+
+```starlark
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "mold",
+    build_file_content = 'exports_files(["bin/mold"])',
+    sha256 = "9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d",
+    strip_prefix = "mold-3.1.0-x86_64-linux",
+    urls = ["https://github.com/rui314/mold/releases/download/v3.1.0/mold-3.1.0-x86_64-linux.tar.gz"],
+)
+```
+
+Keep tests that rely on ELF `.deplibs` records on LLD. For example, static
+libunwind on glibc 2.17 uses these records to request libdl and libpthread.
+mold 3.1.0 skips them, which can leave `dladdr` and `pthread_rwlock_*`
+unresolved. For other tests, add these attributes to the selected `cc_test`
+rules or your test macro.
+
+```starlark
+additional_linker_inputs = ["@mold//:bin/mold"],
+linkopts = [
+    "--ld-path=$(execpath @mold//:bin/mold)",
+    "-Wl,--no-fat-lto-objects",
+],
+```
+
+This declares the linker as a sandbox input and keeps release links on LLD.
+[mold's ELF LTO implementation](https://github.com/rui314/mold/blob/v3.1.0/elf/lto.rs)
+requires a matching LLVMgold plugin to optimize bitcode. The minimal LLVM
+toolchain does not ship that plugin.
+
 ### WASI semantic routing
 
 `//constraints/wasi:variant` selects the coherent WASI profile: `p1` (the

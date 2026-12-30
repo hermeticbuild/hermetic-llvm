@@ -343,10 +343,16 @@ bzl_library(
     srcs = ["cc_internal_symbolizer_object.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        ":lto",
         "@rules_cc//cc:action_names_bzl",
         "@rules_cc//cc:find_cc_toolchain_bzl",
         "@rules_cc//cc/common",
     ],
+)
+
+bzl_library(
+    name = "lto",
+    srcs = ["lto.bzl"],
 )
 
 # TODO: Depends on private API that isn't visible
