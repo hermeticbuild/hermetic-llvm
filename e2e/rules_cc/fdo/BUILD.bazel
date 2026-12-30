@@ -13,7 +13,7 @@ load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":bolt_tests.bzl", "bolt_tests")
-load(":cs_fdo_tests.bzl", "cs_fdo_tests")
+load(":cs_fdo_tests.bzl", "cs_fdo_tests", "opt_sh_test")
 load(":failure_test.bzl", "failure_test")
 load(":temporal.bzl", "temporal_profile")
 
@@ -167,12 +167,23 @@ cc_binary(
 llvm_fdo_shared_library(
     name = "optimized_shared",
     driver = ":driver",
+    tags = ["manual"],
     target = ":shared",
     target_compatible_with = _SHARED_COMPATIBLE,
     workloads = [
         ":one",
         ":two_%m",
     ],
+)
+
+failure_test(
+    name = "shared_mode_test",
+    message = "requires building its consumer with -c opt",
+    target_compatible_with = _SHARED_COMPATIBLE + select({
+        ":opt": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    target_under_test = ":optimized_shared",
 )
 
 llvm_fdo_binary(
@@ -187,6 +198,7 @@ llvm_fdo_shared_library(
     name = "reused_shared",
     testonly = True,
     profile = ":optimized_shared_counts",
+    tags = ["manual"],
     target = ":shared",
     target_compatible_with = _SHARED_COMPATIBLE,
 )
@@ -205,6 +217,7 @@ llvm_fdo_profile(
 llvm_fdo_shared_library(
     name = "from_driver",
     profile = ":driver_profile",
+    tags = ["manual"],
     target = ":shared",
     target_compatible_with = _SHARED_COMPATIBLE,
 )
@@ -231,6 +244,7 @@ failure_test(
         testonly = True,
         srcs = ["main.cc"],
         dynamic_deps = [library],
+        tags = ["manual"],
         target_compatible_with = _SHARED_COMPATIBLE,
         deps = [":math"],
     )
@@ -255,13 +269,14 @@ _CASES = [
         testonly = target.startswith("reused"),
         srcs = [target],
         output_group = "fdo_profile",
+        tags = ["manual"],
         target_compatible_with = compatible,
     )
     for target, _, compatible in _CASES
 ]
 
 [
-    sh_test(
+    (opt_sh_test if executable.endswith("consumer") else sh_test)(
         name = target + "_test",
         size = "small",
         srcs = ["workloads_test.sh"],

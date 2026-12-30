@@ -35,13 +35,22 @@ def _prepare_impl(settings, attr):
     # counts from an earlier build that may have used a different setting.
     if attr.context_sensitive and settings[_INSTRUMENTATION] != "ir":
         fail("Context-sensitive FDO training requires --@llvm//config:fdo_instrumentation=ir")
-    return {_MODE: "opt"}
+
+    return {_MODE: settings.get(_MODE, "opt")}
 
 # Resolve select() on the wrapper's target in the same configuration as
 # the collector. An outgoing transition runs too late to affect that choice.
 prepare = transition(
     implementation = _prepare_impl,
     inputs = _CONFLICTS + [_INSTRUMENTATION],
+    outputs = [_MODE],
+)
+
+# Preserve the caller's mode so the library can check it before forwarding
+# an optimized DSO. A binary has no consumer on the other side of an ABI.
+prepare_library = transition(
+    implementation = _prepare_impl,
+    inputs = _CONFLICTS + [_INSTRUMENTATION, _MODE],
     outputs = [_MODE],
 )
 
