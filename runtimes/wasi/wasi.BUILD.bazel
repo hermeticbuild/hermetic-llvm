@@ -112,6 +112,8 @@ copy_to_directory(
 wasi_headers(
     name = "sysroot_headers",
     public_headers = ":headers_include_directory",
+    # compiler-rt's profile runtime builds against these on WASI.
+    visibility = ["@llvm-project//compiler-rt:__pkg__"],
 )
 
 # Keep musl's relative #includes resolvable while placing its private headers
