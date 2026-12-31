@@ -89,7 +89,7 @@ _LLVM_21_SOURCE_PATCHES = [
     "clang-modules-codegen-exclude-from-explicit-instantiation.patch",
     # Merged llvm/llvm-project#251337 on 2026-12-14.
     "llvm-enable-threads-flag.patch",
-    # Closed llvm/llvm-project#241841 + local changes.
+    # Open llvm/llvm-project#257738.
     "compiler-rt-truncxfhf2-round-once.patch",
 ]
 
@@ -176,7 +176,7 @@ _LLVM_22_SOURCE_PATCHES = [
     "clang-modules-codegen-exclude-from-explicit-instantiation.patch",
     # Merged llvm/llvm-project#251337 on 2026-12-14.
     "llvm-enable-threads-flag.patch",
-    # Closed llvm/llvm-project#241841 + local changes.
+    # Open llvm/llvm-project#257738.
     "compiler-rt-truncxfhf2-round-once.patch",
 ]
 
@@ -259,7 +259,7 @@ _LLVM_23_SOURCE_PATCHES = [
     "clang-modules-codegen-exclude-from-explicit-instantiation.patch",
     # Merged llvm/llvm-project#251337 on 2026-12-14.
     "llvm-enable-threads-flag.patch",
-    # Closed llvm/llvm-project#241841 + local changes.
+    # Open llvm/llvm-project#257738.
     "compiler-rt-truncxfhf2-round-once.patch",
 ]
 
@@ -306,7 +306,7 @@ _LLVM_24_SOURCE_PATCHES = [
     "llvm-dwp-contributing-byte-order.patch",
     # Open llvm/llvm-project#255508.
     "llvm-dwp-unitless-input.patch",
-    # Closed llvm/llvm-project#241841 + local changes.
+    # Open llvm/llvm-project#257738.
     "compiler-rt-truncxfhf2-round-once.patch",
 ]
 
