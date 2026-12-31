@@ -2516,6 +2516,8 @@ filegroup(
     name = "tsan_rtl_sources",
     srcs = ["lib/tsan/rtl/" + f for f in TSAN_RTL_SOURCES] + select({
         "@platforms//os:macos": [
+            "lib/BlocksRuntime/Block.h",
+            "lib/tsan/rtl/tsan_interceptors_libdispatch.cpp",
             "lib/tsan/rtl/tsan_interceptors_mac.cpp",
             "lib/tsan/rtl/tsan_interceptors_mach_vm.cpp",
             "lib/tsan/rtl/tsan_platform_mac.cpp",
@@ -2563,6 +2565,7 @@ TSAN_RTL_HEADERS = ([
 ] if int(LLVM_VERSION_MAJOR) >= 23 else []) + [
     "tsan_defs.h",
     "tsan_dense_alloc.h",
+    "tsan_dispatch_defs.h",
     "tsan_fd.h",
     "tsan_flags.h",
     "tsan_flags.inc",
