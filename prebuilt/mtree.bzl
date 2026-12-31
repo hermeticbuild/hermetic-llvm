@@ -2,10 +2,14 @@ def _mtree_impl(ctx):
     lines = []
 
     for tgt, dst in ctx.attr.files.items():
-        lines.append(
-            "%s uid=0 gid=0 time=1672560000 mode=0755 type=file content=$(location %s)" %
-            (dst, str(tgt.label)),
-        )
+        # bsdtar packs entries with the same content and nlink > 1 as hard
+        # links to the first one, up to nlink entries.
+        paths = [dst] + ctx.attr.hard_links.get(dst, [])
+        for path in paths:
+            lines.append(
+                "%s uid=0 gid=0 time=1672560000 mode=0755 type=file nlink=%d content=$(location %s)" %
+                (path, len(paths), str(tgt.label)),
+            )
 
     for link_path, target in ctx.attr.symlinks.items():
         lines.append(
@@ -35,6 +39,9 @@ mtree = rule(
     attrs = {
         "files": attr.label_keyed_string_dict(allow_files = True),
         "format": attr.string_dict(),
+        "hard_links": attr.string_list_dict(
+            doc = "Maps a path from `files` to the paths of its hard links.",
+        ),
         "symlinks": attr.string_dict(),
     },
 )
