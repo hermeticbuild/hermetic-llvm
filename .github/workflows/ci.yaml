@@ -364,7 +364,8 @@ jobs:
       # macOS).
       # TSan and LSan build, link and load on macOS, but their runtime support
       # is a follow-up, so we only validate that their instrumented binaries
-      # build (the runtime e2e tests stay Linux-only).
+      # build (the runtime e2e tests stay Linux-only). The exception is TSan's
+      # support for dispatch queues, which only exists on macOS.
       - name: bazel test macOS sanitizers
         working-directory: ${{ matrix.folder }}
         shell: bash
@@ -376,7 +377,8 @@ jobs:
             //:ubsan_output_test \
             //:fuzzer_output_test \
             //:fuzzer_asan_output_test \
-            //:fuzzer_ubsan_output_test
+            //:fuzzer_ubsan_output_test \
+            //:tsan_dispatch_queue_test
           bazel \
             --bazelrc=.bazelrc \
             build \

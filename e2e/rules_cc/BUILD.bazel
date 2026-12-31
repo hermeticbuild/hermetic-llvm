@@ -1295,6 +1295,19 @@ tsan_cc_binary(
     }),
 )
 
+tsan_cc_binary(
+    name = "tsan_dispatch_queue",
+    srcs = ["tsan_dispatch_queue.c"],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+# TSan exits with an error if it reports a race.
+sh_test(
+    name = "tsan_dispatch_queue_test",
+    srcs = [":tsan_dispatch_queue"],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
 sh_test(
     name = "tsan_output_test",
     srcs = ["tsan_output_test.sh"],
