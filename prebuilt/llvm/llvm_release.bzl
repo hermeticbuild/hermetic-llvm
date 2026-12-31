@@ -47,17 +47,24 @@ def _concat_mtrees(name, srcs):
 def llvm_release(name, bin_suffix = "", target_compatible_with = []):
     _builtin_headers_mtree(name = name + "_builtin_headers_mtree")
 
+    llvm = "llvm" + bin_suffix
     bin_files = {
-        "//toolchain/bootstrap/stage3:llvm": "bin/llvm" + bin_suffix,
+        "//toolchain/bootstrap/stage3:llvm": "bin/" + llvm,
     } | _RESOURCE_DIR_FILES
+    tools = [
+        "bin/" + binary + bin_suffix
+        for binary in ["clang-{llvm_major}"] + TOOLCHAIN_BINARIES
+    ]
+
+    # Bazel on Windows extracts a symlink as a full copy of its target by
+    # default, but keeps hard links.
+    hard_links = bin_suffix == ".exe"
 
     mtree(
         name = name + "_bins_mtree",
         files = bin_files,
-        symlinks = {
-            "bin/" + binary + bin_suffix: "llvm" + bin_suffix
-            for binary in ["clang-{llvm_major}"] + TOOLCHAIN_BINARIES
-        },
+        hard_links = {"bin/" + llvm: tools} if hard_links else {},
+        symlinks = {} if hard_links else {tool: llvm for tool in tools},
         format = {
             "llvm_major": LLVM_VERSION_MAJOR,
         },

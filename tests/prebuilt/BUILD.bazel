@@ -1,0 +1,29 @@
+load("@llvm//:defs.bzl", "exec_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tar.bzl", "tar")
+load("//prebuilt:mtree.bzl", "mtree")
+
+mtree(
+    name = "hard_links_mtree",
+    files = {"tool.txt": "bin/tool"},
+    hard_links = {"bin/tool": [
+        "bin/one",
+        "bin/two",
+    ]},
+    symlinks = {"bin/symlink": "tool"},
+)
+
+tar(
+    name = "hard_links",
+    srcs = ["tool.txt"],
+    compress = "gzip",
+    mtree = "hard_links_mtree",
+)
+
+exec_test(
+    sh_test,
+    name = "hard_links_test",
+    srcs = ["hard_links_test.sh"],
+    args = ["$(rootpath hard_links)"],
+    data = ["hard_links"],
+)
