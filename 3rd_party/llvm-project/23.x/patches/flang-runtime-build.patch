@@ -63,19 +63,22 @@ diff --git a/flang-rt/lib/runtime/BUILD.bazel b/flang-rt/lib/runtime/BUILD.bazel
 +    # Packaged runtime archives must contain machine code even in release mode.
 +    features = ["-thin_lto"],
      srcs = glob(
-@@ -66,6 +98,16 @@
+@@ -66,6 +98,19 @@
 -    copts = [
 -        "-fno-exceptions",
 -        "-fno-rtti",
 -    ],
++    # Match the C++17 default in flang-rt/CMakeLists.txt.
 +    # Match AddFlangRT.cmake: the STL override precedes standard headers.
 +    cxxopts = select({
 +        "@llvm//constraints/windows/abi:msvc": [
++            "/std:c++17",
 +            "/EHs-c-",
 +            "/GR-",
 +            "/FI$(location :stl-overrides.h)",
 +        ],
 +        "//conditions:default": [
++            "-std=c++17",
 +            "-fno-exceptions",
 +            "-fno-rtti",
 +            "-include",
