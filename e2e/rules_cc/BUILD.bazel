@@ -1860,6 +1860,11 @@ cc_library(
     name = "shared_library_probe",
     srcs = ["shared_library_probe.c"],
     hdrs = ["shared_library_probe.h"],
+    # Exercise interface generation in the Bazel 9 path mapping CI lane.
+    features = select({
+        "@platforms//os:linux": ["cpp_link_path_mapping"],
+        "//conditions:default": [],
+    }),
     local_defines = ["SHARED_LIBRARY_BUILD"],
 )
 

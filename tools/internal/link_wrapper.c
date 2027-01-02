@@ -260,7 +260,25 @@ static int generate_interface_library(const char *format, const char *input_path
 }
 
 int main(int argc, char **argv) {
-    (void)argc;
+    const char *generate_interface = getenv("LLVM_GENERATE_INTERFACE_LIBRARY");
+    const char *interface_library_input = NULL;
+    const char *interface_library_output = NULL;
+    if (generate_interface != NULL && strcmp(generate_interface, "yes") == 0) {
+        int i = 1;
+        while (i + 2 < argc && strcmp(argv[i], "--llvm-interface-library") != 0) {
+            ++i;
+        }
+        if (i + 2 < argc) {
+            interface_library_input = argv[i + 1];
+            interface_library_output = argv[i + 2];
+            // Forward the remaining arguments to Clang, including the terminating NULL.
+            memmove(&argv[i], &argv[i + 3], (argc - i - 2) * sizeof(*argv));
+        } else {
+            // Links using response files supply these paths in the environment.
+            interface_library_input = required_env("LLVM_INTERFACE_LIBRARY_INPUT");
+            interface_library_output = required_env("LLVM_INTERFACE_LIBRARY_OUTPUT");
+        }
+    }
 
     const char *clangxx = required_env("LLVM_CLANGXX");
     const char *strip_debug_symbols = getenv("LLVM_STRIP_DEBUG_SYMBOLS");
@@ -306,13 +324,10 @@ int main(int argc, char **argv) {
         }
     }
 
-    const char *generate_interface = getenv("LLVM_GENERATE_INTERFACE_LIBRARY");
-    if (generate_interface == NULL || strcmp(generate_interface, "yes") != 0) {
+    if (interface_library_input == NULL) {
         return 0;
     }
 
     const char *interface_library_format = required_env("LLVM_INTERFACE_LIBRARY_FORMAT");
-    const char *interface_library_input = required_env("LLVM_INTERFACE_LIBRARY_INPUT");
-    const char *interface_library_output = required_env("LLVM_INTERFACE_LIBRARY_OUTPUT");
     return generate_interface_library(interface_library_format, interface_library_input, interface_library_output);
 }

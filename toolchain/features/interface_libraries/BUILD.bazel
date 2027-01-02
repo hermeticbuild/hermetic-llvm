@@ -1,6 +1,7 @@
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
+load("@rules_cc//cc/toolchains:nested_args.bzl", "cc_nested_args")
 
 cc_feature_set(
     name = "feature",
@@ -20,8 +21,8 @@ cc_feature(
     name = "build_interface_libraries",
     args = [
         ":generate_interface_library",
-        ":interface_library_input",
-        ":interface_library_output",
+        ":interface_library_args",
+        ":interface_library_env",
     ],
     overrides = "@rules_cc//cc/toolchains/features/legacy:build_interface_libraries",
 )
@@ -41,20 +42,53 @@ cc_args(
     requires_not_none = "@rules_cc//cc/toolchains/variables:generate_interface_library",
 )
 
-cc_args(
+# rules_cc keeps Unix nodeps links with interface outputs off response files.
+# Pass their paths as arguments so Bazel maps them together with the link output.
+cc_nested_args(
     name = "interface_library_input",
-    actions = ["@rules_cc//cc/toolchains/actions:dynamic_library_link_actions"],
-    env = {"LLVM_INTERFACE_LIBRARY_INPUT": "{interface_library_input_path}"},
+    args = [
+        "--llvm-interface-library",
+        "{interface_library_input_path}",
+    ],
     format = {"interface_library_input_path": "@rules_cc//cc/toolchains/variables:interface_library_input_path"},
-    requires_any_of = ["@rules_cc//cc/toolchains/capabilities:supports_interface_shared_libraries"],
     requires_not_none = "@rules_cc//cc/toolchains/variables:interface_library_input_path",
 )
 
-cc_args(
+cc_nested_args(
     name = "interface_library_output",
-    actions = ["@rules_cc//cc/toolchains/actions:dynamic_library_link_actions"],
-    env = {"LLVM_INTERFACE_LIBRARY_OUTPUT": "{interface_library_output_path}"},
+    args = ["{interface_library_output_path}"],
     format = {"interface_library_output_path": "@rules_cc//cc/toolchains/variables:interface_library_output_path"},
-    requires_any_of = ["@rules_cc//cc/toolchains/capabilities:supports_interface_shared_libraries"],
     requires_not_none = "@rules_cc//cc/toolchains/variables:interface_library_output_path",
+)
+
+cc_args(
+    name = "interface_library_args",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp_link_nodeps_dynamic_library"],
+    nested = [
+        ":interface_library_input",
+        ":interface_library_output",
+    ],
+    requires_any_of = ["@rules_cc//cc/toolchains/capabilities:supports_interface_shared_libraries"],
+    requires_equal = "@rules_cc//cc/toolchains/variables:generate_interface_library",
+    requires_equal_value = "yes",
+)
+
+# Other links can pass a single @response file straight through to Clang.
+cc_args(
+    name = "interface_library_env",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:cpp_link_dynamic_library",
+        "@rules_cc//cc/toolchains/actions:lto_index_for_dynamic_library",
+        "@rules_cc//cc/toolchains/actions:lto_index_for_nodeps_dynamic_library",
+    ],
+    env = {
+        "LLVM_INTERFACE_LIBRARY_INPUT": "{interface_library_input_path}",
+        "LLVM_INTERFACE_LIBRARY_OUTPUT": "{interface_library_output_path}",
+    },
+    format = {
+        "interface_library_input_path": "@rules_cc//cc/toolchains/variables:interface_library_input_path",
+        "interface_library_output_path": "@rules_cc//cc/toolchains/variables:interface_library_output_path",
+    },
+    requires_any_of = ["@rules_cc//cc/toolchains/capabilities:supports_interface_shared_libraries"],
+    requires_not_none = "@rules_cc//cc/toolchains/variables:generate_interface_library",
 )
