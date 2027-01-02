@@ -95,7 +95,15 @@ expect_failure \
 bazel --bazelrc=.bazelrc build \
   "${common_flags[@]}" \
   --platforms=@llvm//platforms:windows_x86_64_msvc \
-  //:windows_msvc_generated_def_thinlto_binary
+  //:windows_msvc_generated_def_thinlto_binary \
+  //:windows_msvc_stage0_masm_probe
+
+bazel --bazelrc=.bazelrc build \
+  --nobuild \
+  "${common_flags[@]}" \
+  --host_platform=@llvm//platforms:windows_x86_64_msvc \
+  --platforms=@llvm//platforms:linux_x86_64 \
+  //:cxx_shared_library
 
 expect_failure \
   windows-msvc-header-parsing \

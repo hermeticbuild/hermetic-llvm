@@ -1,5 +1,5 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
-load("@bazel_skylib//rules:common_settings.bzl", "string_flag", "string_setting")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_setting", "string_flag", "string_setting")
 load("@rules_cc//cc/toolchains:actions.bzl", "cc_action_type_set")
 load("@rules_cc//cc/toolchains:artifacts.bzl", "cc_artifact_name_pattern")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
@@ -44,6 +44,24 @@ alias(
     name = "windows_crt_msvcrt",
     actual = "//constraints/windows/crt:msvcrt",
     deprecation = "Use //constraints/windows/crt:msvcrt instead.",
+    visibility = ["//visibility:public"],
+)
+
+# Disabled when building //tools/internal:msvc-assembler itself (and its
+# transitive runtime dependencies) so staged MSVC runtime libraries can still
+# assemble MASM (.asm) sources with msvc-assembler without cycling.
+bool_setting(
+    name = "use_msvc_assembler",
+    build_setting_default = True,
+    scope = "universal",
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "use_msvc_assembler_enabled",
+    flag_values = {
+        ":use_msvc_assembler": "true",
+    },
     visibility = ["//visibility:public"],
 )
 

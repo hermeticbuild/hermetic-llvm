@@ -3,6 +3,7 @@ load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//:defs.bzl", "exec_test")
 load("@llvm//3rd_party/gcc:version.bzl", "DEFAULT_GCC_VERSION", "libstdcxx_constraint_value")
+load("@llvm//toolchain/runtimes:cc_runtime_library.bzl", "cc_runtime_stage0_library")
 load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_import.bzl", "cc_import")
@@ -2096,6 +2097,17 @@ cc_library(
     srcs = ["windows_msvc_crt_default_probe.c"],
     target_compatible_with = [
         "@llvm//constraints/windows/abi:msvc",
+        "@platforms//os:windows",
+    ],
+)
+
+cc_runtime_stage0_library(
+    name = "windows_msvc_stage0_masm_probe",
+    testonly = True,
+    srcs = ["windows_msvc_masm_x86_64.asm"],
+    target_compatible_with = [
+        "@llvm//constraints/windows/abi:msvc",
+        "@platforms//cpu:x86_64",
         "@platforms//os:windows",
     ],
 )

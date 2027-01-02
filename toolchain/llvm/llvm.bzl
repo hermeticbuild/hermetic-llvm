@@ -189,8 +189,8 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
 
     # MSVC ABI actions use the CL/LINK dialect directly. Keep this map separate
     # from MinGW so target ABI, never execution OS, selects the personality.
-    MSVC_CONSTRUCTION_TOOLS = {
-        "@rules_cc//cc/toolchains/actions:assemble": ":msvc-assembler",
+    MSVC_CONSTRUCTION_TOOLS_WITHOUT_ASSEMBLER = {
+        "@rules_cc//cc/toolchains/actions:assemble": ":clang-cl",
         "@rules_cc//cc/toolchains/actions:c_compile": ":clang-cl",
         "@rules_cc//cc/toolchains/actions:cpp_compile": ":clang-cl",
         "@rules_cc//cc/toolchains/actions:linkstamp_compile": ":clang-cl",
@@ -206,6 +206,10 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         "@rules_cc//cc/toolchains/actions:lto_index_for_dynamic_library": ":clang-cl",
         "@rules_cc//cc/toolchains/actions:lto_index_for_nodeps_dynamic_library": ":clang-cl",
         "@rules_cc//cc/toolchains/actions:strip": ":llvm-strip",
+    }
+
+    MSVC_CONSTRUCTION_TOOLS = MSVC_CONSTRUCTION_TOOLS_WITHOUT_ASSEMBLER | {
+        "@rules_cc//cc/toolchains/actions:assemble": ":msvc-assembler",
     }
 
     MSVC_COMPLETE_TOOLS = MSVC_CONSTRUCTION_TOOLS | {
@@ -224,11 +228,25 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo = 
         visibility = ["//visibility:public"],
     )
 
+    cc_tool_map(
+        name = "construction_tools_for_msvc_without_assembler",
+        tools = MSVC_CONSTRUCTION_TOOLS_WITHOUT_ASSEMBLER,
+        visibility = ["//visibility:public"],
+    )
+
+    native.alias(
+        name = "construction_tools_for_msvc_for_runtime",
+        actual = select({
+            "@llvm//toolchain:use_msvc_assembler_enabled": ":construction_tools_for_msvc",
+            "//conditions:default": ":construction_tools_for_msvc_without_assembler",
+        }),
+    )
+
     native.alias(
         name = "tools_for_msvc_for_runtime",
         actual = select({
             "@llvm//toolchain:runtimes_all": ":complete_tools_for_msvc",
-            "//conditions:default": ":construction_tools_for_msvc",
+            "//conditions:default": ":construction_tools_for_msvc_for_runtime",
         }),
         visibility = ["//visibility:public"],
     )
